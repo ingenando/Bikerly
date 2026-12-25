@@ -1,0 +1,361 @@
+package com.example.ui.state
+
+import android.app.Application
+import android.net.Uri
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.data.BikeProfile
+import com.example.data.BikerlyDatabase
+import com.example.data.BikerlyRepository
+import com.example.data.DocumentEntity
+import com.example.data.ExpenseEntity
+import com.example.data.FuelLogEntity
+import com.example.data.IssueEntity
+import com.example.data.MaintenanceReminderEntity
+import com.example.data.PreferencesManager
+import com.example.data.PrivateImageStorage
+import com.example.data.ServiceLogEntity
+import com.example.data.TripEntity
+import com.example.domain.BikerlyCalculator
+import com.example.domain.FuelSummary
+import com.example.domain.MonthlyExpensesSummary
+import com.example.domain.ReminderStatus
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.util.Calendar
+
+data class SelectedMonth(val year: Int, val monthZeroIndexed: Int) {
+    fun previous(): SelectedMonth =
+        if (monthZeroIndexed == 0) SelectedMonth(year - 1, 11) else SelectedMonth(year, monthZeroIndexed - 1)
+
+    fun next(): SelectedMonth =
+        if (monthZeroIndexed == 11) SelectedMonth(year + 1, 0) else SelectedMonth(year, monthZeroIndexed + 1)
+}
+
+data class BikerlyUiState(
+    val isLoading: Boolean = true,
+    val onboardingComplete: Boolean = false,
+    val bike: BikeProfile? = null,
+    val fuelLogs: List<FuelLogEntity> = emptyList(),
+    val serviceLogs: List<ServiceLogEntity> = emptyList(),
+    val reminders: List<MaintenanceReminderEntity> = emptyList(),
+    val issues: List<IssueEntity> = emptyList(),
+    val trips: List<TripEntity> = emptyList(),
+    val manualExpenses: List<ExpenseEntity> = emptyList(),
+    val documents: List<DocumentEntity> = emptyList(),
+    val fuelSummary: FuelSummary = BikerlyCalculator.computeFuelSummary(null, emptyList(), emptyList(), emptyList()),
+    val reminderStatuses: List<ReminderStatus> = emptyList(),
+    val currentMonthExpenses: MonthlyExpensesSummary = BikerlyCalculator.computeMonthlyExpenses(2026, 11, emptyList(), emptyList(), emptyList()),
+    val selectedMonth: SelectedMonth = currentMonth(),
+    val selectedMonthExpenses: MonthlyExpensesSummary = BikerlyCalculator.computeMonthlyExpenses(2026, 11, emptyList(), emptyList(), emptyList()),
+    val hasExampleData: Boolean = false,
+    val statusMessage: String? = null
+)
+
+fun currentMonth(): SelectedMonth {
+    val c = Calendar.getInstance()
+    return SelectedMonth(c.get(Calendar.YEAR), c.get(Calendar.MONTH))
+}
+
+class BikerlyViewModel(application: Application) : AndroidViewModel(application) {
+    private val repository: BikerlyRepository
+
+    private val _selectedMonth = MutableStateFlow(currentMonth())
+    private val _statusMessage = MutableStateFlow<String?>(null)
+
+    init {
+        val db = BikerlyDatabase.getInstance(application)
+        val prefs = PreferencesManager(application)
+        val storage = PrivateImageStorage(application)
+        repository = BikerlyRepository(db.bikerlyDao(), prefs, storage)
+    }
+
+    private val coreDataFlow = combine(
+        repository.onboardingComplete,
+        repository.bikeProfile,
+        repository.fuelLogs,
+        repository.serviceLogs,
+        repository.reminders
+    ) { onboarding, bike, fuel, services, reminders ->
+        CoreData(onboarding, bike, fuel, services, reminders)
+    }
+
+    private val extraDataFlow = combine(
+        repository.issues,
+        repository.trips,
+        repository.expenses,
+        repository.documents,
+        _selectedMonth
+    ) { issues, trips, expenses, docs, selMonth ->
+        ExtraData(issues, trips, expenses, docs, selMonth)
+    }
+
+    val uiState: StateFlow<BikerlyUiState> = combine(
+        coreDataFlow,
+        extraDataFlow,
+        _statusMessage
+    ) { core, extra, message ->
+        val fuelSummary = BikerlyCalculator.computeFuelSummary(
+            bike = core.bike,
+            logsDesc = core.fuelLogs,
+            services = core.serviceLogs,
+            expenses = extra.expenses
+        )
+        val odo = core.bike?.odometerKm ?: 0.0
+        val reminderStatuses = core.reminders
+            .filter { it.isActive }
+            .map { BikerlyCalculator.evaluateReminder(it, odo) }
+
+        val nowMonth = currentMonth()
+        val currentMonthExp = BikerlyCalculator.computeMonthlyExpenses(
+            nowMonth.year, nowMonth.monthZeroIndexed,
+            core.fuelLogs, core.serviceLogs, extra.expenses
+        )
+        val selectedMonthExp = BikerlyCalculator.computeMonthlyExpenses(
+            extra.selectedMonth.year, extra.selectedMonth.monthZeroIndexed,
+            core.fuelLogs, core.serviceLogs, extra.expenses
+        )
+
+        val hasExamples = (core.bike?.isExample == true) ||
+            core.fuelLogs.any { it.isExample } ||
+            core.serviceLogs.any { it.isExample } ||
+            core.reminders.any { it.isExample } ||
+            extra.issues.any { it.isExample } ||
+            extra.trips.any { it.isExample } ||
+            extra.expenses.any { it.isExample } ||
+            extra.documents.any { it.isExample }
+
+        BikerlyUiState(
+            isLoading = false,
+            onboardingComplete = core.onboardingComplete && core.bike != null,
+            bike = core.bike,
+            fuelLogs = core.fuelLogs,
+            serviceLogs = core.serviceLogs,
+            reminders = core.reminders,
+            issues = extra.issues,
+            trips = extra.trips,
+            manualExpenses = extra.expenses,
+            documents = extra.documents,
+            fuelSummary = fuelSummary,
+            reminderStatuses = reminderStatuses,
+            currentMonthExpenses = currentMonthExp,
+            selectedMonth = extra.selectedMonth,
+            selectedMonthExpenses = selectedMonthExp,
+            hasExampleData = hasExamples,
+            statusMessage = message
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = BikerlyUiState(isLoading = true)
+    )
+
+    private data class CoreData(
+        val onboardingComplete: Boolean,
+        val bike: BikeProfile?,
+        val fuelLogs: List<FuelLogEntity>,
+        val serviceLogs: List<ServiceLogEntity>,
+        val reminders: List<MaintenanceReminderEntity>
+    )
+
+    private data class ExtraData(
+        val issues: List<IssueEntity>,
+        val trips: List<TripEntity>,
+        val expenses: List<ExpenseEntity>,
+        val documents: List<DocumentEntity>,
+        val selectedMonth: SelectedMonth
+    )
+
+    fun clearStatusMessage() {
+        _statusMessage.value = null
+    }
+
+    fun selectPreviousMonth() {
+        _selectedMonth.value = _selectedMonth.value.previous()
+    }
+
+    fun selectNextMonth() {
+        _selectedMonth.value = _selectedMonth.value.next()
+    }
+
+    fun completeOnboarding(bike: BikeProfile, firstFuel: FuelLogEntity?) {
+        viewModelScope.launch {
+            repository.saveBikeProfile(bike.copy(id = 1, isExample = false))
+            if (firstFuel != null) {
+                repository.saveFuelLog(firstFuel.copy(isExample = false), bumpOdometer = true)
+            }
+            repository.setOnboardingComplete(true)
+            _statusMessage.value = "¡Moto registrada!"
+        }
+    }
+
+    fun saveBikeProfile(profile: BikeProfile) {
+        viewModelScope.launch {
+            repository.saveBikeProfile(profile.copy(id = 1, isExample = false))
+            _statusMessage.value = "Perfil actualizado"
+        }
+    }
+
+    fun updateOdometer(newKm: Double) {
+        viewModelScope.launch {
+            repository.updateOdometer(newKm)
+            _statusMessage.value = "Odómetro actualizado"
+        }
+    }
+
+    fun saveFuelLog(log: FuelLogEntity) {
+        viewModelScope.launch {
+            repository.saveFuelLog(log, bumpOdometer = true)
+            _statusMessage.value = if (log.id == 0L) "Carga registrada" else "Carga actualizada"
+        }
+    }
+
+    fun deleteFuelLog(id: Long) {
+        viewModelScope.launch {
+            repository.deleteFuelLog(id)
+            _statusMessage.value = "Carga eliminada"
+        }
+    }
+
+    fun saveServiceLog(log: ServiceLogEntity, pendingImageUri: Uri? = null) {
+        viewModelScope.launch {
+            val path = if (pendingImageUri != null) {
+                repository.savePickedImage(pendingImageUri, "receipts") ?: log.receiptImagePath
+            } else {
+                log.receiptImagePath
+            }
+            repository.saveServiceLog(log.copy(receiptImagePath = path), bumpOdometer = true)
+            _statusMessage.value = if (log.id == 0L) "Servicio registrado" else "Servicio actualizado"
+        }
+    }
+
+    fun deleteServiceLog(log: ServiceLogEntity) {
+        viewModelScope.launch {
+            repository.deleteServiceLog(log)
+            _statusMessage.value = "Servicio eliminado"
+        }
+    }
+
+    fun saveReminder(reminder: MaintenanceReminderEntity) {
+        viewModelScope.launch {
+            repository.saveReminder(reminder)
+            _statusMessage.value = if (reminder.id == 0L) "Recordatorio creado" else "Recordatorio actualizado"
+        }
+    }
+
+    fun markReminderDone(reminder: MaintenanceReminderEntity) {
+        viewModelScope.launch {
+            val currentOdo = uiState.value.bike?.odometerKm ?: 0.0
+            val nextKm = reminder.intervalKm?.let { currentOdo + it }
+            val updated = reminder.copy(
+                lastDoneKm = if (reminder.intervalKm != null) currentOdo else reminder.lastDoneKm,
+                nextDueKm = nextKm ?: reminder.nextDueKm,
+                nextDueDateMillis = if (reminder.nextDueDateMillis != null) {
+                    System.currentTimeMillis() + 30L * 86_400_000L
+                } else null
+            )
+            repository.saveReminder(updated)
+            _statusMessage.value = "Mantenimiento renovado"
+        }
+    }
+
+    fun deleteReminder(id: Long) {
+        viewModelScope.launch {
+            repository.deleteReminder(id)
+            _statusMessage.value = "Recordatorio eliminado"
+        }
+    }
+
+    fun saveIssue(issue: IssueEntity) {
+        viewModelScope.launch {
+            repository.saveIssue(issue)
+            _statusMessage.value = if (issue.id == 0L) "Incidencia abierta" else "Incidencia actualizada"
+        }
+    }
+
+    fun toggleIssueResolved(issue: IssueEntity) {
+        viewModelScope.launch {
+            repository.toggleIssueResolved(issue)
+            _statusMessage.value = if (!issue.isResolved) "Marcada como resuelta" else "Reabierta"
+        }
+    }
+
+    fun deleteIssue(id: Long) {
+        viewModelScope.launch {
+            repository.deleteIssue(id)
+            _statusMessage.value = "Incidencia eliminada"
+        }
+    }
+
+    fun saveTrip(trip: TripEntity) {
+        viewModelScope.launch {
+            repository.saveTrip(trip)
+            _statusMessage.value = if (trip.id == 0L) "Viaje guardado" else "Viaje actualizado"
+        }
+    }
+
+    fun deleteTrip(id: Long) {
+        viewModelScope.launch {
+            repository.deleteTrip(id)
+            _statusMessage.value = "Viaje eliminado"
+        }
+    }
+
+    fun saveExpense(expense: ExpenseEntity) {
+        viewModelScope.launch {
+            repository.saveExpense(expense)
+            _statusMessage.value = if (expense.id == 0L) "Gasto registrado" else "Gasto actualizado"
+        }
+    }
+
+    fun deleteExpense(id: Long) {
+        viewModelScope.launch {
+            repository.deleteExpense(id)
+            _statusMessage.value = "Gasto eliminado"
+        }
+    }
+
+    fun saveDocument(doc: DocumentEntity, pendingImageUri: Uri? = null) {
+        viewModelScope.launch {
+            val path = if (pendingImageUri != null) {
+                repository.savePickedImage(pendingImageUri, "documents") ?: doc.imagePath
+            } else {
+                doc.imagePath
+            }
+            repository.saveDocument(doc.copy(imagePath = path))
+            _statusMessage.value = if (doc.id == 0L) "Documento guardado" else "Documento actualizado"
+        }
+    }
+
+    fun deleteDocument(doc: DocumentEntity) {
+        viewModelScope.launch {
+            repository.deleteDocument(doc)
+            _statusMessage.value = "Documento eliminado"
+        }
+    }
+
+    fun loadExampleData(createDemoBikeIfMissing: Boolean) {
+        viewModelScope.launch {
+            repository.loadExampleData(createDemoBikeIfMissing)
+            _statusMessage.value = "Datos de ejemplo cargados"
+        }
+    }
+
+    fun clearExampleData() {
+        viewModelScope.launch {
+            repository.clearExampleData()
+            _statusMessage.value = "Datos de ejemplo eliminados"
+        }
+    }
+
+    fun resetAllData() {
+        viewModelScope.launch {
+            repository.resetAllData()
+            _statusMessage.value = "Todos los datos locales fueron borrados"
+        }
+    }
+}

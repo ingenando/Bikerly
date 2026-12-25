@@ -1,0 +1,376 @@
+package com.example.ui
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.data.DocumentEntity
+import com.example.data.ExpenseEntity
+import com.example.data.FuelLogEntity
+import com.example.data.IssueEntity
+import com.example.data.MaintenanceReminderEntity
+import com.example.data.ReminderType
+import com.example.data.ServiceLogEntity
+import com.example.data.TripEntity
+import com.example.domain.Formatters
+import com.example.ui.components.AmbientOledBackdrop
+import com.example.ui.components.BikerlyTab
+import com.example.ui.components.FloatingGlassBottomBar
+import com.example.ui.components.IosConfirmDialog
+import com.example.ui.screens.BikeProfileScreen
+import com.example.ui.screens.DocumentVaultScreen
+import com.example.ui.screens.ExpensesScreen
+import com.example.ui.screens.FuelScreen
+import com.example.ui.screens.HomeScreen
+import com.example.ui.screens.OnboardingScreen
+import com.example.ui.screens.ServicesScreen
+import com.example.ui.screens.SettingsScreen
+import com.example.ui.screens.TripsScreen
+import com.example.ui.sheets.DocumentSheet
+import com.example.ui.sheets.ExpenseSheet
+import com.example.ui.sheets.FuelLogSheet
+import com.example.ui.sheets.FullScreenImageViewer
+import com.example.ui.sheets.IssueSheet
+import com.example.ui.sheets.OdometerSheet
+import com.example.ui.sheets.ReminderSheet
+import com.example.ui.sheets.ServiceLogSheet
+import com.example.ui.sheets.TripSheet
+import com.example.ui.state.BikerlyViewModel
+import com.example.ui.theme.GlassSurfaceElevated
+import com.example.ui.theme.IosBlue
+import com.example.ui.theme.OledBlack
+import com.example.ui.theme.TextPrimary
+import kotlinx.coroutines.delay
+
+private sealed interface SubScreen {
+    data object None : SubScreen
+    data object Expenses : SubScreen
+    data object DocumentVault : SubScreen
+    data object BikeProfile : SubScreen
+}
+
+private sealed interface ActiveSheet {
+    data object None : ActiveSheet
+    data object Odometer : ActiveSheet
+    data class Fuel(val existing: FuelLogEntity?) : ActiveSheet
+    data class Service(val existing: ServiceLogEntity?) : ActiveSheet
+    data class Reminder(val existing: MaintenanceReminderEntity?, val initialType: ReminderType) : ActiveSheet
+    data class Issue(val existing: IssueEntity?) : ActiveSheet
+    data class Trip(val existing: TripEntity?) : ActiveSheet
+    data class Expense(val existing: ExpenseEntity?) : ActiveSheet
+    data class Document(val existing: DocumentEntity?) : ActiveSheet
+}
+
+@Composable
+fun BikerlyApp(vm: BikerlyViewModel = viewModel()) {
+    val state by vm.uiState.collectAsStateWithLifecycle()
+
+    var selectedTab by remember { mutableStateOf(BikerlyTab.HOME) }
+    var subScreen by remember { mutableStateOf<SubScreen>(SubScreen.None) }
+    var activeSheet by remember { mutableStateOf<ActiveSheet>(ActiveSheet.None) }
+    var viewerImagePath by remember { mutableStateOf<String?>(null) }
+    var deleteConfirm by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
+
+    // Auto-dismiss subtle glass status toast
+    LaunchedEffect(state.statusMessage) {
+        if (state.statusMessage != null) {
+            delay(2200)
+            vm.clearStatusMessage()
+        }
+    }
+
+    if (state.isLoading) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(OledBlack),
+            contentAlignment = Alignment.Center
+        ) {
+            CircularProgressIndicator(color = IosBlue)
+        }
+        return
+    }
+
+    if (!state.onboardingComplete) {
+        OnboardingScreen(
+            onComplete = { bike, firstFuel -> vm.completeOnboarding(bike, firstFuel) },
+            onExploreWithDemo = { vm.loadExampleData(createDemoBikeIfMissing = true) }
+        )
+        return
+    }
+
+    val defaultOdo = state.bike?.odometerKm ?: 0.0
+    val defaultCostPerKm = state.fuelSummary.costPerKmTotal ?: 1.3
+
+    AmbientOledBackdrop {
+        AnimatedContent(
+            targetState = subScreen,
+            transitionSpec = { fadeIn() togetherWith fadeOut() },
+            label = "subScreenTransition"
+        ) { currentSub ->
+            when (currentSub) {
+                SubScreen.Expenses -> ExpensesScreen(
+                    state = state,
+                    onBack = { subScreen = SubScreen.None },
+                    onPrevMonth = vm::selectPreviousMonth,
+                    onNextMonth = vm::selectNextMonth,
+                    onAddExpense = { activeSheet = ActiveSheet.Expense(null) },
+                    onEditManualExpense = { activeSheet = ActiveSheet.Expense(it) },
+                    onDeleteManualExpense = { id ->
+                        deleteConfirm = "Eliminar este gasto" to { vm.deleteExpense(id) }
+                    }
+                )
+                SubScreen.DocumentVault -> DocumentVaultScreen(
+                    state = state,
+                    onBack = { subScreen = SubScreen.None },
+                    onAddDocument = { activeSheet = ActiveSheet.Document(null) },
+                    onEditDocument = { activeSheet = ActiveSheet.Document(it) },
+                    onDeleteDocument = { doc ->
+                        deleteConfirm = "Eliminar \"${doc.title}\"" to { vm.deleteDocument(doc) }
+                    },
+                    onViewImage = { path -> viewerImagePath = path }
+                )
+                SubScreen.BikeProfile -> BikeProfileScreen(
+                    bike = state.bike,
+                    onBack = { subScreen = SubScreen.None },
+                    onSave = vm::saveBikeProfile
+                )
+                SubScreen.None -> {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        AnimatedContent(
+                            targetState = selectedTab,
+                            transitionSpec = { fadeIn() togetherWith fadeOut() },
+                            label = "tabTransition"
+                        ) { tab ->
+                            when (tab) {
+                                BikerlyTab.HOME -> HomeScreen(
+                                    state = state,
+                                    onEditOdometer = { activeSheet = ActiveSheet.Odometer },
+                                    onQuickFuel = { activeSheet = ActiveSheet.Fuel(null) },
+                                    onQuickService = { activeSheet = ActiveSheet.Service(null) },
+                                    onQuickExpense = { activeSheet = ActiveSheet.Expense(null) },
+                                    onQuickTrip = { activeSheet = ActiveSheet.Trip(null) },
+                                    onOpenServices = { selectedTab = BikerlyTab.SERVICES },
+                                    onOpenExpenses = { subScreen = SubScreen.Expenses },
+                                    onOpenProfile = { subScreen = SubScreen.BikeProfile },
+                                    onClearExamples = {
+                                        deleteConfirm = "Borrar solo los datos marcados como Ejemplo" to vm::clearExampleData
+                                    }
+                                )
+                                BikerlyTab.FUEL -> FuelScreen(
+                                    state = state,
+                                    onAddFuel = { activeSheet = ActiveSheet.Fuel(null) },
+                                    onEditFuel = { activeSheet = ActiveSheet.Fuel(it) },
+                                    onDeleteFuel = { fuel ->
+                                        deleteConfirm = "Eliminar esta carga de gasolina" to { vm.deleteFuelLog(fuel.id) }
+                                    },
+                                    onClearExamples = {
+                                        deleteConfirm = "Borrar solo los datos marcados como Ejemplo" to vm::clearExampleData
+                                    }
+                                )
+                                BikerlyTab.TRIPS -> TripsScreen(
+                                    state = state,
+                                    onAddTrip = { activeSheet = ActiveSheet.Trip(null) },
+                                    onSaveCalculatedTrip = { km, cost, notes ->
+                                        vm.saveTrip(
+                                            TripEntity(
+                                                dateMillis = Formatters.todayMillis(),
+                                                origin = "Origen",
+                                                destination = "Destino trabajo",
+                                                distanceKm = km,
+                                                purpose = "Trabajo",
+                                                estimatedCost = cost,
+                                                notes = notes,
+                                                isExample = false
+                                            )
+                                        )
+                                    },
+                                    onEditTrip = { activeSheet = ActiveSheet.Trip(it) },
+                                    onDeleteTrip = { trip ->
+                                        deleteConfirm = "Eliminar este viaje manual" to { vm.deleteTrip(trip.id) }
+                                    },
+                                    onClearExamples = {
+                                        deleteConfirm = "Borrar solo los datos marcados como Ejemplo" to vm::clearExampleData
+                                    }
+                                )
+                                BikerlyTab.SERVICES -> ServicesScreen(
+                                    state = state,
+                                    onAddService = { activeSheet = ActiveSheet.Service(null) },
+                                    onEditService = { activeSheet = ActiveSheet.Service(it) },
+                                    onDeleteService = { svc ->
+                                        deleteConfirm = "Eliminar este servicio" to { vm.deleteServiceLog(svc) }
+                                    },
+                                    onViewReceiptImage = { path -> viewerImagePath = path },
+                                    onAddReminder = { type -> activeSheet = ActiveSheet.Reminder(null, type) },
+                                    onEditReminder = { r ->
+                                        val type = runCatching { ReminderType.valueOf(r.type) }.getOrDefault(ReminderType.KM)
+                                        activeSheet = ActiveSheet.Reminder(r, type)
+                                    },
+                                    onMarkReminderDone = vm::markReminderDone,
+                                    onDeleteReminder = { r ->
+                                        deleteConfirm = "Eliminar recordatorio \"${r.title}\"" to { vm.deleteReminder(r.id) }
+                                    },
+                                    onAddIssue = { activeSheet = ActiveSheet.Issue(null) },
+                                    onEditIssue = { activeSheet = ActiveSheet.Issue(it) },
+                                    onToggleIssueResolved = vm::toggleIssueResolved,
+                                    onDeleteIssue = { iss ->
+                                        deleteConfirm = "Eliminar incidencia \"${iss.title}\"" to { vm.deleteIssue(iss.id) }
+                                    },
+                                    onClearExamples = {
+                                        deleteConfirm = "Borrar solo los datos marcados como Ejemplo" to vm::clearExampleData
+                                    }
+                                )
+                                BikerlyTab.SETTINGS -> SettingsScreen(
+                                    state = state,
+                                    onOpenBikeProfile = { subScreen = SubScreen.BikeProfile },
+                                    onOpenDocumentVault = { subScreen = SubScreen.DocumentVault },
+                                    onOpenExpenses = { subScreen = SubScreen.Expenses },
+                                    onLoadExampleData = { vm.loadExampleData(createDemoBikeIfMissing = false) },
+                                    onClearExampleData = vm::clearExampleData,
+                                    onResetAllData = vm::resetAllData
+                                )
+                            }
+                        }
+
+                        // Floating Translucent Bottom Pill Bar
+                        FloatingGlassBottomBar(
+                            selectedTab = selectedTab,
+                            onTabSelected = { selectedTab = it },
+                            modifier = Modifier.align(Alignment.BottomCenter)
+                        )
+                    }
+                }
+            }
+        }
+
+        // Subtle iOS-style floating feedback pill
+        AnimatedVisibility(
+            visible = state.statusMessage != null,
+            enter = slideInVertically(
+                initialOffsetY = { it },
+                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy)
+            ) + fadeIn(),
+            exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = if (subScreen == SubScreen.None) 92.dp else 28.dp)
+        ) {
+            state.statusMessage?.let { msg ->
+                Surface(
+                    shape = CircleShape,
+                    color = GlassSurfaceElevated,
+                    shadowElevation = 12.dp
+                ) {
+                    Text(
+                        text = msg,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = TextPrimary,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
+                    )
+                }
+            }
+        }
+
+        // Full-screen private image viewer overlay
+        viewerImagePath?.let { path ->
+            FullScreenImageViewer(
+                path = path,
+                onClose = { viewerImagePath = null }
+            )
+        }
+    }
+
+    // Active Draggable Bottom Sheets
+    when (val sheet = activeSheet) {
+        ActiveSheet.None -> Unit
+        ActiveSheet.Odometer -> OdometerSheet(
+            currentOdometerKm = defaultOdo,
+            onDismiss = { activeSheet = ActiveSheet.None },
+            onSave = vm::updateOdometer
+        )
+        is ActiveSheet.Fuel -> FuelLogSheet(
+            existing = sheet.existing,
+            defaultOdometer = defaultOdo,
+            defaultPrice = state.fuelSummary.lastPricePerLiter,
+            onDismiss = { activeSheet = ActiveSheet.None },
+            onSave = vm::saveFuelLog
+        )
+        is ActiveSheet.Service -> ServiceLogSheet(
+            existing = sheet.existing,
+            defaultOdometer = defaultOdo,
+            onDismiss = { activeSheet = ActiveSheet.None },
+            onSave = vm::saveServiceLog
+        )
+        is ActiveSheet.Reminder -> ReminderSheet(
+            existing = sheet.existing,
+            initialType = sheet.initialType,
+            currentOdometer = defaultOdo,
+            onDismiss = { activeSheet = ActiveSheet.None },
+            onSave = vm::saveReminder
+        )
+        is ActiveSheet.Issue -> IssueSheet(
+            existing = sheet.existing,
+            currentOdometer = defaultOdo,
+            onDismiss = { activeSheet = ActiveSheet.None },
+            onSave = vm::saveIssue
+        )
+        is ActiveSheet.Trip -> TripSheet(
+            existing = sheet.existing,
+            defaultCostPerKm = defaultCostPerKm,
+            onDismiss = { activeSheet = ActiveSheet.None },
+            onSave = vm::saveTrip
+        )
+        is ActiveSheet.Expense -> ExpenseSheet(
+            existing = sheet.existing,
+            onDismiss = { activeSheet = ActiveSheet.None },
+            onSave = vm::saveExpense
+        )
+        is ActiveSheet.Document -> DocumentSheet(
+            existing = sheet.existing,
+            onDismiss = { activeSheet = ActiveSheet.None },
+            onSave = vm::saveDocument
+        )
+    }
+
+    // Delete Confirmation Dialog
+    deleteConfirm?.let { (message, action) ->
+        IosConfirmDialog(
+            title = "Confirmar eliminación",
+            message = "¿Deseas $message?",
+            confirmLabel = "Eliminar",
+            isDestructive = true,
+            onConfirm = {
+                action()
+                deleteConfirm = null
+            },
+            onDismiss = { deleteConfirm = null }
+        )
+    }
+}

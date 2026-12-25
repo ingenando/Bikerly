@@ -1,0 +1,554 @@
+package com.example.ui.sheets
+
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AddPhotoAlternate
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import com.example.data.DocumentEntity
+import com.example.data.DocumentType
+import com.example.data.IssueEntity
+import com.example.data.IssueSeverity
+import com.example.data.MaintenanceReminderEntity
+import com.example.data.ReminderType
+import com.example.data.ServiceLogEntity
+import com.example.domain.Formatters
+import com.example.ui.components.IosDateField
+import com.example.ui.components.IosTextField
+import com.example.ui.components.SecondaryGlassButton
+import com.example.ui.components.SheetHeader
+import com.example.ui.theme.GlassSurfaceElevated
+import com.example.ui.theme.IosBlue
+import com.example.ui.theme.IosBlueSoft
+import com.example.ui.theme.IosRed
+import com.example.ui.theme.OledBlack
+import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.TextTertiary
+import java.io.File
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ServiceLogSheet(
+    existing: ServiceLogEntity?,
+    defaultOdometer: Double,
+    onDismiss: () -> Unit,
+    onSave: (ServiceLogEntity, Uri?) -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var dateMillis by remember { mutableLongStateOf(existing?.dateMillis ?: Formatters.todayMillis()) }
+    var odometer by remember { mutableStateOf(existing?.let { Formatters.plainNumber(it.odometerKm) } ?: Formatters.plainNumber(defaultOdometer)) }
+    var cost by remember { mutableStateOf(existing?.let { Formatters.plainNumber(it.cost) } ?: "") }
+    var shop by remember { mutableStateOf(existing?.shopName ?: "") }
+    var parts by remember { mutableStateOf(existing?.parts ?: "") }
+    var notes by remember { mutableStateOf(existing?.notes ?: "") }
+    var pickedUri by remember { mutableStateOf<Uri?>(null) }
+    var existingImagePath by remember { mutableStateOf(existing?.receiptImagePath) }
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) pickedUri = uri
+    }
+
+    val costNum = Formatters.parseNumber(cost) ?: 0.0
+    val odoNum = Formatters.parseNumber(odometer) ?: 0.0
+    val isValid = parts.isNotBlank() && costNum >= 0.0
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = GlassSurfaceElevated,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        dragHandle = { BottomSheetDefaults.DragHandle(color = Color.White.copy(alpha = 0.25f)) }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            SheetHeader(
+                title = if (existing == null) "Registrar servicio" else "Editar servicio",
+                onCancel = onDismiss,
+                confirmEnabled = isValid,
+                onConfirm = {
+                    onSave(
+                        ServiceLogEntity(
+                            id = existing?.id ?: 0L,
+                            dateMillis = dateMillis,
+                            odometerKm = odoNum,
+                            cost = costNum,
+                            shopName = shop.trim(),
+                            parts = parts.trim(),
+                            notes = notes.trim(),
+                            receiptImagePath = existingImagePath,
+                            isExample = existing?.isExample ?: false
+                        ),
+                        pickedUri
+                    )
+                    onDismiss()
+                }
+            )
+            IosDateField("Fecha", dateMillis, onDateSelected = { dateMillis = it })
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                IosTextField(odometer, { odometer = it }, "Odómetro", suffix = "km", keyboardType = KeyboardType.Decimal, modifier = Modifier.weight(1f))
+                IosTextField(cost, { cost = it }, "Costo total", prefix = "$", keyboardType = KeyboardType.Decimal, modifier = Modifier.weight(1f), testTag = "service_cost_input")
+            }
+            IosTextField(parts, { parts = it }, "Trabajo o piezas", placeholder = "Ej. Cambio de aceite, balatas, cadena", testTag = "service_parts_input")
+            IosTextField(shop, { shop = it }, "Taller o lugar (opcional)")
+            IosTextField(notes, { notes = it }, "Notas (opcional)", singleLine = false)
+
+            // Zero-permission Photo Picker for receipt
+            SecondaryGlassButton(
+                text = if (pickedUri != null || existingImagePath != null) "Cambiar foto de comprobante" else "Adjuntar foto de comprobante",
+                icon = Icons.Rounded.AddPhotoAlternate,
+                tint = IosBlue,
+                onClick = {
+                    picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                }
+            )
+            val previewModel: Any? = pickedUri ?: existingImagePath?.let { File(it) }
+            if (previewModel != null) {
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    AsyncImage(
+                        model = previewModel,
+                        contentDescription = "Vista previa de comprobante",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(140.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                    )
+                    IconButton(
+                        onClick = {
+                            pickedUri = null
+                            existingImagePath = null
+                        },
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(6.dp)
+                            .background(OledBlack.copy(alpha = 0.65f), CircleShape)
+                    ) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Quitar foto", tint = IosRed)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun ReminderSheet(
+    existing: MaintenanceReminderEntity?,
+    initialType: ReminderType,
+    currentOdometer: Double,
+    onDismiss: () -> Unit,
+    onSave: (MaintenanceReminderEntity) -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var type by remember {
+        mutableStateOf(
+            existing?.let { runCatching { ReminderType.valueOf(it.type) }.getOrNull() } ?: initialType
+        )
+    }
+    var title by remember { mutableStateOf(existing?.title ?: "") }
+    var intervalKm by remember { mutableStateOf(existing?.intervalKm?.let { Formatters.plainNumber(it) } ?: "2500") }
+    var nextDueKm by remember {
+        mutableStateOf(
+            existing?.nextDueKm?.let { Formatters.plainNumber(it) }
+                ?: Formatters.plainNumber(currentOdometer + 2500.0)
+        )
+    }
+    var nextDateMillis by remember {
+        mutableLongStateOf(existing?.nextDueDateMillis ?: (Formatters.todayMillis() + 30L * 86_400_000L))
+    }
+    var useDate by remember { mutableStateOf(existing?.nextDueDateMillis != null || initialType == ReminderType.TIME) }
+    var notes by remember { mutableStateOf(existing?.notes ?: "") }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = GlassSurfaceElevated,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        dragHandle = { BottomSheetDefaults.DragHandle(color = Color.White.copy(alpha = 0.25f)) }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            SheetHeader(
+                title = if (existing == null) "Nuevo recordatorio" else "Editar recordatorio",
+                onCancel = onDismiss,
+                confirmEnabled = title.isNotBlank(),
+                onConfirm = {
+                    onSave(
+                        MaintenanceReminderEntity(
+                            id = existing?.id ?: 0L,
+                            title = title.trim(),
+                            type = type.name,
+                            intervalKm = if (type == ReminderType.KM) Formatters.parseNumber(intervalKm) else null,
+                            lastDoneKm = existing?.lastDoneKm ?: if (type == ReminderType.KM) currentOdometer else null,
+                            nextDueKm = if (type == ReminderType.KM) Formatters.parseNumber(nextDueKm) else null,
+                            nextDueDateMillis = if (type == ReminderType.TIME || (type == ReminderType.INSPECTION && useDate)) nextDateMillis else null,
+                            notes = notes.trim(),
+                            isActive = true,
+                            isExample = existing?.isExample ?: false
+                        )
+                    )
+                    onDismiss()
+                }
+            )
+            Text("Tipo", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ReminderType.entries.forEach { rt ->
+                    val selected = rt == type
+                    Surface(
+                        shape = CircleShape,
+                        color = if (selected) IosBlueSoft else Color.White.copy(alpha = 0.06f),
+                        onClick = {
+                            type = rt
+                            if (rt == ReminderType.TIME) useDate = true
+                        },
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) {
+                        Text(
+                            text = rt.label,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (selected) IosBlue else TextSecondary,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp)
+                        )
+                    }
+                }
+            }
+            IosTextField(title, { title = it }, "Título", placeholder = "Ej. Cambio de aceite, cadena, presión de llantas")
+            if (type == ReminderType.KM) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    IosTextField(intervalKm, { intervalKm = it }, "Intervalo", suffix = "km", keyboardType = KeyboardType.Decimal, modifier = Modifier.weight(1f))
+                    IosTextField(nextDueKm, { nextDueKm = it }, "Próximo a los", suffix = "km", keyboardType = KeyboardType.Decimal, modifier = Modifier.weight(1f))
+                }
+            } else if (type == ReminderType.TIME) {
+                IosDateField("Próxima fecha", nextDateMillis, onDateSelected = { nextDateMillis = it })
+            } else {
+                Text(
+                    text = "Útil para revisiones visuales rápidas (frenos, luces, llantas, tornillería).",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = TextTertiary
+                )
+            }
+            IosTextField(notes, { notes = it }, "Notas (opcional)", singleLine = false)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun IssueSheet(
+    existing: IssueEntity?,
+    currentOdometer: Double,
+    onDismiss: () -> Unit,
+    onSave: (IssueEntity) -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var title by remember { mutableStateOf(existing?.title ?: "") }
+    var severity by remember {
+        mutableStateOf(
+            existing?.let { runCatching { IssueSeverity.valueOf(it.severity) }.getOrNull() } ?: IssueSeverity.MEDIUM
+        )
+    }
+    var dateMillis by remember { mutableLongStateOf(existing?.dateMillis ?: Formatters.todayMillis()) }
+    var odometer by remember { mutableStateOf(existing?.let { Formatters.plainNumber(it.odometerKm) } ?: Formatters.plainNumber(currentOdometer)) }
+    var notes by remember { mutableStateOf(existing?.notes ?: "") }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = GlassSurfaceElevated,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        dragHandle = { BottomSheetDefaults.DragHandle(color = Color.White.copy(alpha = 0.25f)) }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            SheetHeader(
+                title = if (existing == null) "Reportar incidencia" else "Editar incidencia",
+                subtitle = "Permanecerá abierta hasta que la marques como resuelta.",
+                onCancel = onDismiss,
+                confirmEnabled = title.isNotBlank(),
+                onConfirm = {
+                    onSave(
+                        IssueEntity(
+                            id = existing?.id ?: 0L,
+                            title = title.trim(),
+                            severity = severity.name,
+                            dateMillis = dateMillis,
+                            odometerKm = Formatters.parseNumber(odometer) ?: currentOdometer,
+                            notes = notes.trim(),
+                            isResolved = existing?.isResolved ?: false,
+                            resolvedDateMillis = existing?.resolvedDateMillis,
+                            isExample = existing?.isExample ?: false
+                        )
+                    )
+                    onDismiss()
+                }
+            )
+            IosTextField(title, { title = it }, "Descripción corta", placeholder = "Ej. Vibración en espejo, freno esponjoso")
+            Text("Prioridad", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                IssueSeverity.entries.forEach { sev ->
+                    val selected = sev == severity
+                    Surface(
+                        shape = CircleShape,
+                        color = if (selected) IosBlueSoft else Color.White.copy(alpha = 0.06f),
+                        onClick = { severity = sev },
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) {
+                        Text(
+                            text = sev.label,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (selected) IosBlue else TextSecondary,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
+                        )
+                    }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                IosDateField("Fecha", dateMillis, onDateSelected = { dateMillis = it }, modifier = Modifier.weight(1f))
+                IosTextField(odometer, { odometer = it }, "Odómetro", suffix = "km", keyboardType = KeyboardType.Decimal, modifier = Modifier.weight(1f))
+            }
+            IosTextField(notes, { notes = it }, "Notas (opcional)", singleLine = false)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun DocumentSheet(
+    existing: DocumentEntity?,
+    onDismiss: () -> Unit,
+    onSave: (DocumentEntity, Uri?) -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var type by remember {
+        mutableStateOf(
+            existing?.let { runCatching { DocumentType.valueOf(it.type) }.getOrNull() } ?: DocumentType.SEGURO
+        )
+    }
+    var title by remember { mutableStateOf(existing?.title ?: "") }
+    var reference by remember { mutableStateOf(existing?.referenceNumber ?: "") }
+    var hasExpiration by remember { mutableStateOf(existing?.expiresAtMillis != null) }
+    var expiresAt by remember { mutableLongStateOf(existing?.expiresAtMillis ?: (Formatters.todayMillis() + 365L * 86_400_000L)) }
+    var notes by remember { mutableStateOf(existing?.notes ?: "") }
+    var pickedUri by remember { mutableStateOf<Uri?>(null) }
+    var existingImagePath by remember { mutableStateOf(existing?.imagePath) }
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) pickedUri = uri
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = GlassSurfaceElevated,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        dragHandle = { BottomSheetDefaults.DragHandle(color = Color.White.copy(alpha = 0.25f)) }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            SheetHeader(
+                title = if (existing == null) "Nuevo documento" else "Editar documento",
+                subtitle = "Guardado de forma privada solo en este dispositivo.",
+                onCancel = onDismiss,
+                confirmEnabled = title.isNotBlank(),
+                onConfirm = {
+                    onSave(
+                        DocumentEntity(
+                            id = existing?.id ?: 0L,
+                            type = type.name,
+                            title = title.trim(),
+                            referenceNumber = reference.trim(),
+                            expiresAtMillis = if (hasExpiration) expiresAt else null,
+                            notes = notes.trim(),
+                            imagePath = existingImagePath,
+                            isExample = existing?.isExample ?: false
+                        ),
+                        pickedUri
+                    )
+                    onDismiss()
+                }
+            )
+            Text("Tipo de documento", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                DocumentType.entries.forEach { dt ->
+                    val selected = dt == type
+                    Surface(
+                        shape = CircleShape,
+                        color = if (selected) IosBlueSoft else Color.White.copy(alpha = 0.06f),
+                        onClick = { type = dt },
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) {
+                        Text(
+                            text = dt.label,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (selected) IosBlue else TextSecondary,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp)
+                        )
+                    }
+                }
+            }
+            IosTextField(title, { title = it }, "Nombre", placeholder = "Ej. Póliza anual, Licencia tipo A")
+            IosTextField(reference, { reference = it }, "Folio o referencia (opcional)")
+            if (hasExpiration) {
+                IosDateField(
+                    label = "Fecha de vigencia",
+                    dateMillis = expiresAt,
+                    onDateSelected = { expiresAt = it },
+                    allowClear = true,
+                    onClear = { hasExpiration = false }
+                )
+            } else {
+                SecondaryGlassButton(
+                    text = "Agregar fecha de vigencia",
+                    tint = IosBlue,
+                    onClick = { hasExpiration = true }
+                )
+            }
+            IosTextField(notes, { notes = it }, "Notas privadas (opcional)", singleLine = false)
+
+            SecondaryGlassButton(
+                text = if (pickedUri != null || existingImagePath != null) "Cambiar imagen del documento" else "Adjuntar foto (bóveda local)",
+                icon = Icons.Rounded.AddPhotoAlternate,
+                tint = IosBlue,
+                onClick = {
+                    picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                }
+            )
+            val previewModel: Any? = pickedUri ?: existingImagePath?.let { File(it) }
+            if (previewModel != null) {
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    AsyncImage(
+                        model = previewModel,
+                        contentDescription = "Vista previa de documento",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(140.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                    )
+                    IconButton(
+                        onClick = {
+                            pickedUri = null
+                            existingImagePath = null
+                        },
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(6.dp)
+                            .background(OledBlack.copy(alpha = 0.65f), CircleShape)
+                    ) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Quitar imagen", tint = IosRed)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun FullScreenImageViewer(
+    path: String,
+    onClose: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(OledBlack.copy(alpha = 0.96f))
+            .clickable { onClose() }
+            .statusBarsPadding()
+            .navigationBarsPadding()
+    ) {
+        AsyncImage(
+            model = File(path),
+            contentDescription = "Vista completa de documento privado",
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(16.dp)
+        )
+        IconButton(
+            onClick = onClose,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(12.dp)
+                .background(Color.White.copy(alpha = 0.14f), CircleShape)
+        ) {
+            Icon(Icons.Rounded.Close, contentDescription = "Cerrar vista", tint = TextPrimary)
+        }
+    }
+}

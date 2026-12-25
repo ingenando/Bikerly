@@ -1,0 +1,638 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.CalendarToday
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Checklist
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.Receipt
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.example.data.IssueEntity
+import com.example.data.IssueSeverity
+import com.example.data.MaintenanceReminderEntity
+import com.example.data.ReminderType
+import com.example.data.ServiceLogEntity
+import com.example.domain.Formatters
+import com.example.domain.ReminderStatus
+import com.example.ui.components.EmptyGlassState
+import com.example.ui.components.ExampleBadge
+import com.example.ui.components.ExampleBanner
+import com.example.ui.components.GlassCard
+import com.example.ui.components.GroupCaption
+import com.example.ui.components.SegmentedPillBar
+import com.example.ui.components.StatusPill
+import com.example.ui.components.statusColorsFor
+import com.example.ui.state.BikerlyUiState
+import com.example.ui.theme.GroupDivider
+import com.example.ui.theme.IosBlue
+import com.example.ui.theme.IosCyan
+import com.example.ui.theme.IosCyanSoft
+import com.example.ui.theme.IosIndigo
+import com.example.ui.theme.IosIndigoSoft
+import com.example.ui.theme.IosMint
+import com.example.ui.theme.IosMintSoft
+import com.example.ui.theme.IosRed
+import com.example.ui.theme.IosRedSoft
+import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.TextTertiary
+import com.example.ui.theme.tabular
+import java.io.File
+
+@Composable
+fun ServicesScreen(
+    state: BikerlyUiState,
+    onAddService: () -> Unit,
+    onEditService: (ServiceLogEntity) -> Unit,
+    onDeleteService: (ServiceLogEntity) -> Unit,
+    onViewReceiptImage: (String) -> Unit,
+    onAddReminder: (ReminderType) -> Unit,
+    onEditReminder: (MaintenanceReminderEntity) -> Unit,
+    onMarkReminderDone: (MaintenanceReminderEntity) -> Unit,
+    onDeleteReminder: (MaintenanceReminderEntity) -> Unit,
+    onAddIssue: () -> Unit,
+    onEditIssue: (IssueEntity) -> Unit,
+    onToggleIssueResolved: (IssueEntity) -> Unit,
+    onDeleteIssue: (IssueEntity) -> Unit,
+    onClearExamples: () -> Unit
+) {
+    var selectedSegment by remember { mutableIntStateOf(0) } // 0=Próximos, 1=Incidencias, 2=Historial
+
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        LazyColumn(
+            modifier = Modifier
+                .widthIn(max = 620.dp)
+                .fillMaxSize()
+                .statusBarsPadding(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 112.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text(
+                            text = "Servicios",
+                            style = MaterialTheme.typography.displayLarge,
+                            color = TextPrimary
+                        )
+                        Text(
+                            text = "Mantenimiento e incidencias",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = TextSecondary
+                        )
+                    }
+                    Surface(
+                        shape = CircleShape,
+                        color = IosBlue,
+                        onClick = {
+                            when (selectedSegment) {
+                                0 -> onAddReminder(ReminderType.KM)
+                                1 -> onAddIssue()
+                                else -> onAddService()
+                            }
+                        },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("services_add_button")
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = "Agregar registro",
+                                tint = TextPrimary,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (state.hasExampleData) {
+                item { ExampleBanner(onClearExamples = onClearExamples) }
+            }
+
+            item {
+                SegmentedPillBar(
+                    options = listOf("Próximos", "Incidencias", "Historial"),
+                    selectedIndex = selectedSegment,
+                    onSelect = { selectedSegment = it },
+                    tagPrefix = "services_seg"
+                )
+            }
+
+            when (selectedSegment) {
+                0 -> {
+                    val kmReminders = state.reminderStatuses.filter { it.reminder.type == ReminderType.KM.name }
+                    val timeReminders = state.reminderStatuses.filter { it.reminder.type == ReminderType.TIME.name }
+                    val inspReminders = state.reminderStatuses.filter { it.reminder.type == ReminderType.INSPECTION.name }
+
+                    if (state.reminderStatuses.isEmpty()) {
+                        item {
+                            EmptyGlassState(
+                                icon = Icons.Rounded.Speed,
+                                title = "Sin recordatorios aún",
+                                message = "Organiza mantenimientos por kilometraje, por fecha o por inspección visual.",
+                                actionLabel = "Crear recordatorio",
+                                onAction = { onAddReminder(ReminderType.KM) }
+                            )
+                        }
+                    } else {
+                        if (kmReminders.isNotEmpty()) {
+                            item {
+                                ReminderGroupHeader(
+                                    title = "Por kilometraje",
+                                    icon = Icons.Rounded.Speed,
+                                    tint = IosBlue,
+                                    onAdd = { onAddReminder(ReminderType.KM) }
+                                )
+                            }
+                            items(kmReminders, key = { "km_${it.reminder.id}" }) { status ->
+                                ReminderCard(
+                                    status = status,
+                                    onDone = { onMarkReminderDone(status.reminder) },
+                                    onEdit = { onEditReminder(status.reminder) },
+                                    onDelete = { onDeleteReminder(status.reminder) }
+                                )
+                            }
+                        }
+                        if (timeReminders.isNotEmpty()) {
+                            item {
+                                ReminderGroupHeader(
+                                    title = "Por tiempo",
+                                    icon = Icons.Rounded.CalendarToday,
+                                    tint = IosCyan,
+                                    onAdd = { onAddReminder(ReminderType.TIME) }
+                                )
+                            }
+                            items(timeReminders, key = { "time_${it.reminder.id}" }) { status ->
+                                ReminderCard(
+                                    status = status,
+                                    onDone = { onMarkReminderDone(status.reminder) },
+                                    onEdit = { onEditReminder(status.reminder) },
+                                    onDelete = { onDeleteReminder(status.reminder) }
+                                )
+                            }
+                        }
+                        if (inspReminders.isNotEmpty()) {
+                            item {
+                                ReminderGroupHeader(
+                                    title = "Por inspección",
+                                    icon = Icons.Rounded.Checklist,
+                                    tint = IosIndigo,
+                                    onAdd = { onAddReminder(ReminderType.INSPECTION) }
+                                )
+                            }
+                            items(inspReminders, key = { "insp_${it.reminder.id}" }) { status ->
+                                ReminderCard(
+                                    status = status,
+                                    onDone = { onMarkReminderDone(status.reminder) },
+                                    onEdit = { onEditReminder(status.reminder) },
+                                    onDelete = { onDeleteReminder(status.reminder) }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                1 -> {
+                    val openIssues = state.issues.filter { !it.isResolved }
+                    val resolvedIssues = state.issues.filter { it.isResolved }
+
+                    if (state.issues.isEmpty()) {
+                        item {
+                            EmptyGlassState(
+                                icon = Icons.Rounded.WarningAmber,
+                                title = "Todo en orden",
+                                message = "Registra ruidos, desgastes o detalles pendientes para no olvidarlos hasta resolverlos.",
+                                actionLabel = "Reportar incidencia",
+                                onAction = onAddIssue
+                            )
+                        }
+                    } else {
+                        if (openIssues.isNotEmpty()) {
+                            item { GroupCaption("Abiertas (${openIssues.size})") }
+                            items(openIssues, key = { "iss_${it.id}" }) { issue ->
+                                IssueCard(
+                                    issue = issue,
+                                    onToggleResolved = { onToggleIssueResolved(issue) },
+                                    onEdit = { onEditIssue(issue) },
+                                    onDelete = { onDeleteIssue(issue) }
+                                )
+                            }
+                        }
+                        if (resolvedIssues.isNotEmpty()) {
+                            item { GroupCaption("Resueltas (${resolvedIssues.size})") }
+                            items(resolvedIssues, key = { "iss_${it.id}" }) { issue ->
+                                IssueCard(
+                                    issue = issue,
+                                    onToggleResolved = { onToggleIssueResolved(issue) },
+                                    onEdit = { onEditIssue(issue) },
+                                    onDelete = { onDeleteIssue(issue) }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                else -> {
+                    if (state.serviceLogs.isEmpty()) {
+                        item {
+                            EmptyGlassState(
+                                icon = Icons.Rounded.Build,
+                                title = "Sin servicios registrados",
+                                message = "Lleva un historial real de cambios de aceite, balatas, cadena y comprobantes.",
+                                actionLabel = "Registrar servicio",
+                                onAction = onAddService
+                            )
+                        }
+                    } else {
+                        items(state.serviceLogs, key = { "svc_${it.id}" }) { log ->
+                            ServiceHistoryCard(
+                                log = log,
+                                onEdit = { onEditService(log) },
+                                onDelete = { onDeleteService(log) },
+                                onViewReceipt = onViewReceiptImage
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReminderGroupHeader(
+    title: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    tint: Color,
+    onAdd: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = title.uppercase(),
+                style = MaterialTheme.typography.labelSmall,
+                color = TextTertiary
+            )
+        }
+        Box(
+            modifier = Modifier
+                .heightIn(min = 48.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .clickable(onClick = onAdd)
+                .padding(horizontal = 8.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("+ Agregar", style = MaterialTheme.typography.labelMedium, color = IosBlue)
+        }
+    }
+}
+
+@Composable
+private fun ReminderCard(
+    status: ReminderStatus,
+    onDone: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit
+) {
+    val r = status.reminder
+    val (uTint, uBg) = statusColorsFor(status.urgency.label)
+    val detailText = when {
+        status.remainingKm != null -> {
+            if (status.remainingKm < 0) "Vencido por ${Formatters.kmInt(-status.remainingKm)}"
+            else "Faltan ${Formatters.kmInt(status.remainingKm)}"
+        }
+        status.remainingDays != null -> {
+            if (status.remainingDays < 0) "Venció hace ${-status.remainingDays} días"
+            else "En ${status.remainingDays} días"
+        }
+        r.type == ReminderType.INSPECTION.name -> "Revisión visual recomendada"
+        else -> "Activo"
+    }
+
+    GlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        onClick = onEdit
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = r.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = TextPrimary,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (r.isExample) ExampleBadge()
+                }
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    text = detailText + (r.nextDueKm?.let { " · Meta ${Formatters.kmInt(it)}" } ?: ""),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextSecondary
+                )
+            }
+            StatusPill(label = status.urgency.label, tint = uTint, backgroundColor = uBg)
+        }
+        if (r.notes.isNotBlank()) {
+            Spacer(Modifier.height(4.dp))
+            Text(text = r.notes, style = MaterialTheme.typography.labelMedium, color = TextTertiary)
+        }
+        Spacer(Modifier.height(8.dp))
+        HorizontalDivider(thickness = 0.5.dp, color = GroupDivider)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = IosMintSoft,
+                border = BorderStroke(0.5.dp, IosMint.copy(alpha = 0.35f)),
+                onClick = onDone,
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.CheckCircle,
+                        contentDescription = null,
+                        tint = IosMint,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = "Hecho hoy",
+                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
+                        color = IosMint
+                    )
+                }
+            }
+            Row {
+                IconButton(onClick = onEdit) {
+                    Icon(Icons.Rounded.Edit, contentDescription = "Editar recordatorio", tint = TextSecondary, modifier = Modifier.size(19.dp))
+                }
+                IconButton(onClick = onDelete) {
+                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Eliminar recordatorio", tint = IosRed.copy(alpha = 0.85f), modifier = Modifier.size(19.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun IssueCard(
+    issue: IssueEntity,
+    onToggleResolved: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit
+) {
+    val sev = runCatching { IssueSeverity.valueOf(issue.severity) }.getOrDefault(IssueSeverity.LOW)
+    val (sTint, sBg) = when {
+        issue.isResolved -> IosMint to IosMintSoft
+        sev == IssueSeverity.HIGH -> IosRed to IosRedSoft
+        sev == IssueSeverity.MEDIUM -> IosCyan to IosCyanSoft
+        else -> IosIndigo to IosIndigoSoft
+    }
+
+    GlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        onClick = onEdit
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(
+                onClick = onToggleResolved,
+                modifier = Modifier.testTag("toggle_issue_${issue.id}")
+            ) {
+                Icon(
+                    imageVector = if (issue.isResolved) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                    contentDescription = if (issue.isResolved) "Marcar como abierta" else "Marcar como resuelta",
+                    tint = if (issue.isResolved) IosMint else TextTertiary,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = issue.title,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            textDecoration = if (issue.isResolved) TextDecoration.LineThrough else TextDecoration.None
+                        ),
+                        color = if (issue.isResolved) TextSecondary else TextPrimary,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (issue.isExample) ExampleBadge()
+                }
+                Text(
+                    text = "${Formatters.date(issue.dateMillis)} · ${Formatters.km(issue.odometerKm)}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextSecondary
+                )
+            }
+            StatusPill(
+                label = if (issue.isResolved) "Resuelta" else sev.label,
+                tint = sTint,
+                backgroundColor = sBg
+            )
+        }
+        if (issue.notes.isNotBlank()) {
+            Text(
+                text = issue.notes,
+                style = MaterialTheme.typography.labelMedium,
+                color = TextTertiary,
+                modifier = Modifier.padding(start = 48.dp, top = 4.dp)
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End
+        ) {
+            IconButton(onClick = onEdit) {
+                Icon(Icons.Rounded.Edit, contentDescription = "Editar incidencia", tint = TextSecondary, modifier = Modifier.size(18.dp))
+            }
+            IconButton(onClick = onDelete) {
+                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Eliminar incidencia", tint = IosRed.copy(alpha = 0.85f), modifier = Modifier.size(18.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ServiceHistoryCard(
+    log: ServiceLogEntity,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+    onViewReceipt: (String) -> Unit
+) {
+    GlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        onClick = onEdit
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Top
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = log.parts.ifBlank { "Servicio general" },
+                        style = MaterialTheme.typography.titleMedium,
+                        color = TextPrimary,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (log.isExample) ExampleBadge()
+                }
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = "${Formatters.date(log.dateMillis)} · ${Formatters.km(log.odometerKm)}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextSecondary
+                )
+                if (log.shopName.isNotBlank()) {
+                    Text(
+                        text = log.shopName,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = TextTertiary
+                    )
+                }
+            }
+            Text(
+                text = Formatters.currency(log.cost),
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold).tabular(),
+                color = TextPrimary
+            )
+        }
+        if (log.notes.isNotBlank()) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = log.notes,
+                style = MaterialTheme.typography.labelMedium,
+                color = TextTertiary,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        if (!log.receiptImagePath.isNullOrBlank()) {
+            Spacer(Modifier.height(10.dp))
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = Color.White.copy(alpha = 0.06f),
+                onClick = { onViewReceipt(log.receiptImagePath) }
+            ) {
+                Row(
+                    modifier = Modifier.padding(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    AsyncImage(
+                        model = File(log.receiptImagePath),
+                        contentDescription = "Comprobante del servicio",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Icon(Icons.Rounded.Receipt, contentDescription = null, tint = IosBlue, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Ver comprobante", style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp), color = IosBlue)
+                }
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End
+        ) {
+            IconButton(onClick = onEdit) {
+                Icon(Icons.Rounded.Edit, contentDescription = "Editar servicio", tint = TextSecondary, modifier = Modifier.size(19.dp))
+            }
+            IconButton(onClick = onDelete) {
+                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Eliminar servicio", tint = IosRed.copy(alpha = 0.85f), modifier = Modifier.size(19.dp))
+            }
+        }
+    }
+}

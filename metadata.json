@@ -1,0 +1,6 @@
+{
+  "name": "Bikerly",
+  "description": "Bitácora privada y minimalista para moto: gasolina, rendimiento, servicios, gastos, viajes y bóveda local de documentos.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

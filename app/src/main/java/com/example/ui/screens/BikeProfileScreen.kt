@@ -1,0 +1,160 @@
+package com.example.ui.screens
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import com.example.data.BikeProfile
+import com.example.domain.Formatters
+import com.example.ui.components.BikeColorSwatchPicker
+import com.example.ui.components.GlassCard
+import com.example.ui.components.IosTextField
+import com.example.ui.components.PrimaryIosButton
+import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.TextSecondary
+
+@Composable
+fun BikeProfileScreen(
+    bike: BikeProfile?,
+    onBack: () -> Unit,
+    onSave: (BikeProfile) -> Unit
+) {
+    BackHandler { onBack() }
+
+    var brand by remember(bike) { mutableStateOf(bike?.brand ?: "") }
+    var model by remember(bike) { mutableStateOf(bike?.model ?: "") }
+    var cc by remember(bike) { mutableStateOf(bike?.displacementCc?.toString() ?: "") }
+    var nickname by remember(bike) { mutableStateOf(bike?.nickname ?: "") }
+    var colorName by remember(bike) { mutableStateOf(bike?.colorName ?: "Verde oscuro") }
+    var colorHex by remember(bike) { mutableStateOf(bike?.colorHex ?: "#2D6A4F") }
+    var plate by remember(bike) { mutableStateOf(bike?.plate ?: "") }
+    var odometer by remember(bike) { mutableStateOf(bike?.let { Formatters.plainNumber(it.odometerKm) } ?: "") }
+    var tankCap by remember(bike) { mutableStateOf(bike?.let { Formatters.plainNumber(it.tankCapacityLiters) } ?: "14") }
+    var reserve by remember(bike) { mutableStateOf(bike?.let { Formatters.plainNumber(it.reserveLiters) } ?: "2") }
+    var wearCost by remember(bike) { mutableStateOf(bike?.let { Formatters.plainNumber(it.wearCostPerKm) } ?: "0.45") }
+
+    val isValid = brand.isNotBlank() && model.isNotBlank() && Formatters.parseNumber(odometer) != null
+
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        Column(
+            modifier = Modifier
+                .widthIn(max = 620.dp)
+                .fillMaxSize()
+                .statusBarsPadding()
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = onBack, modifier = Modifier.testTag("profile_back_button")) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Volver", tint = TextPrimary)
+                }
+                Text(
+                    text = "Perfil de la moto",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = TextPrimary
+                )
+            }
+
+            GlassCard(contentPadding = PaddingValues(16.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        IosTextField(brand, { brand = it }, "Marca", modifier = Modifier.weight(1f))
+                        IosTextField(model, { model = it }, "Modelo", modifier = Modifier.weight(1f))
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        IosTextField(cc, { cc = it }, "Cilindrada", suffix = "cc", keyboardType = KeyboardType.Number, modifier = Modifier.weight(0.9f))
+                        IosTextField(nickname, { nickname = it }, "Apodo", modifier = Modifier.weight(1.3f))
+                    }
+                    BikeColorSwatchPicker(
+                        selectedHex = colorHex,
+                        onSelect = { name, hex ->
+                            colorName = name
+                            colorHex = hex
+                        }
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        IosTextField(odometer, { odometer = it }, "Odómetro actual", suffix = "km", keyboardType = KeyboardType.Decimal, modifier = Modifier.weight(1.1f))
+                        IosTextField(plate, { plate = it }, "Placa (opcional)", modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+
+            GlassCard(contentPadding = PaddingValues(16.dp)) {
+                Text("Parámetros de estimación", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                Text(
+                    "Usados para calcular combustible estimado, margen de reserva y costo por recorrido.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextSecondary
+                )
+                Spacer(Modifier.height(10.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        IosTextField(tankCap, { tankCap = it }, "Capacidad tanque", suffix = "L", keyboardType = KeyboardType.Decimal, modifier = Modifier.weight(1f))
+                        IosTextField(reserve, { reserve = it }, "Reserva aprox.", suffix = "L", keyboardType = KeyboardType.Decimal, modifier = Modifier.weight(1f))
+                    }
+                    IosTextField(wearCost, { wearCost = it }, "Desgaste estimado por km", prefix = "$", suffix = "/km", keyboardType = KeyboardType.Decimal)
+                }
+            }
+
+            PrimaryIosButton(
+                text = "Guardar cambios",
+                enabled = isValid,
+                onClick = {
+                    onSave(
+                        BikeProfile(
+                            id = 1,
+                            brand = brand.trim(),
+                            model = model.trim(),
+                            displacementCc = cc.trim().toIntOrNull()?.coerceIn(49, 2500) ?: 150,
+                            nickname = nickname.trim().ifBlank { model.trim() },
+                            colorName = colorName,
+                            colorHex = colorHex,
+                            plate = plate.trim().uppercase(),
+                            odometerKm = Formatters.parseNumber(odometer) ?: 0.0,
+                            tankCapacityLiters = (Formatters.parseNumber(tankCap) ?: 14.0).coerceIn(3.0, 40.0),
+                            reserveLiters = (Formatters.parseNumber(reserve) ?: 2.0).coerceIn(0.5, 8.0),
+                            wearCostPerKm = (Formatters.parseNumber(wearCost) ?: 0.45).coerceIn(0.0, 10.0),
+                            isExample = false
+                        )
+                    )
+                    onBack()
+                },
+                testTag = "profile_save_button"
+            )
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+}
