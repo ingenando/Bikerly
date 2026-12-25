@@ -137,18 +137,24 @@ fun FuelScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "RENDIMIENTO PROMEDIO",
+                                text = "RENDIMIENTO ESTIMADO",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = TextTertiary
                             )
                             Text(
-                                text = summary.averageKmPerLiter?.let { Formatters.efficiency(it) } ?: "—",
+                                text = (summary.learnedKmPerLiter ?: summary.averageKmPerLiter)?.let { Formatters.efficiency(it) } ?: "—",
                                 style = MaterialTheme.typography.headlineLarge.tabular(),
                                 color = TextPrimary
                             )
+                            Text(
+                                text = summary.learningSummary,
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                                color = TextSecondary
+                            )
                         }
+                        Spacer(Modifier.width(8.dp))
                         StatusPill(label = summary.efficiencyStatus.label, tint = effTint, backgroundColor = effBg)
                     }
                     Spacer(Modifier.height(12.dp))

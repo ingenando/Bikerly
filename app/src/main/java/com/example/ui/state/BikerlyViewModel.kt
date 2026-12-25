@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.BikeProfile
 import com.example.data.BikerlyDatabase
 import com.example.data.BikerlyRepository
+import com.example.data.DailyCheckInEntity
 import com.example.data.DocumentEntity
 import com.example.data.ExpenseEntity
 import com.example.data.FuelLogEntity
@@ -20,6 +21,9 @@ import com.example.domain.BikerlyCalculator
 import com.example.domain.FuelSummary
 import com.example.domain.MonthlyExpensesSummary
 import com.example.domain.ReminderStatus
+import com.example.domain.TodayGpsSummary
+import com.example.domain.TripsOverview
+import com.example.gps.GpxImporter
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -45,9 +49,12 @@ data class BikerlyUiState(
     val reminders: List<MaintenanceReminderEntity> = emptyList(),
     val issues: List<IssueEntity> = emptyList(),
     val trips: List<TripEntity> = emptyList(),
+    val dailyCheckIns: List<DailyCheckInEntity> = emptyList(),
     val manualExpenses: List<ExpenseEntity> = emptyList(),
     val documents: List<DocumentEntity> = emptyList(),
     val fuelSummary: FuelSummary = BikerlyCalculator.computeFuelSummary(null, emptyList(), emptyList(), emptyList()),
+    val tripsOverview: TripsOverview = BikerlyCalculator.computeTripsOverview(emptyList()),
+    val todayGpsSummary: TodayGpsSummary? = null,
     val reminderStatuses: List<ReminderStatus> = emptyList(),
     val currentMonthExpenses: MonthlyExpensesSummary = BikerlyCalculator.computeMonthlyExpenses(2026, 11, emptyList(), emptyList(), emptyList()),
     val selectedMonth: SelectedMonth = currentMonth(),
@@ -87,24 +94,30 @@ class BikerlyViewModel(application: Application) : AndroidViewModel(application)
     private val extraDataFlow = combine(
         repository.issues,
         repository.trips,
+        repository.dailyCheckIns,
         repository.expenses,
-        repository.documents,
-        _selectedMonth
-    ) { issues, trips, expenses, docs, selMonth ->
-        ExtraData(issues, trips, expenses, docs, selMonth)
+        repository.documents
+    ) { issues, trips, checkIns, expenses, docs ->
+        ExtraData(issues, trips, checkIns, expenses, docs)
     }
 
     val uiState: StateFlow<BikerlyUiState> = combine(
         coreDataFlow,
         extraDataFlow,
+        _selectedMonth,
         _statusMessage
-    ) { core, extra, message ->
+    ) { core, extra, selMonth, message ->
         val fuelSummary = BikerlyCalculator.computeFuelSummary(
             bike = core.bike,
             logsDesc = core.fuelLogs,
             services = core.serviceLogs,
-            expenses = extra.expenses
+            expenses = extra.expenses,
+            trips = extra.trips,
+            checkIns = extra.checkIns
         )
+        val tripsOverview = BikerlyCalculator.computeTripsOverview(extra.trips)
+        val todayGps = BikerlyCalculator.computeTodayGpsSummary(extra.trips)
+
         val odo = core.bike?.odometerKm ?: 0.0
         val reminderStatuses = core.reminders
             .filter { it.isActive }
@@ -116,7 +129,7 @@ class BikerlyViewModel(application: Application) : AndroidViewModel(application)
             core.fuelLogs, core.serviceLogs, extra.expenses
         )
         val selectedMonthExp = BikerlyCalculator.computeMonthlyExpenses(
-            extra.selectedMonth.year, extra.selectedMonth.monthZeroIndexed,
+            selMonth.year, selMonth.monthZeroIndexed,
             core.fuelLogs, core.serviceLogs, extra.expenses
         )
 
@@ -126,6 +139,7 @@ class BikerlyViewModel(application: Application) : AndroidViewModel(application)
             core.reminders.any { it.isExample } ||
             extra.issues.any { it.isExample } ||
             extra.trips.any { it.isExample } ||
+            extra.checkIns.any { it.isExample } ||
             extra.expenses.any { it.isExample } ||
             extra.documents.any { it.isExample }
 
@@ -138,12 +152,15 @@ class BikerlyViewModel(application: Application) : AndroidViewModel(application)
             reminders = core.reminders,
             issues = extra.issues,
             trips = extra.trips,
+            dailyCheckIns = extra.checkIns,
             manualExpenses = extra.expenses,
             documents = extra.documents,
             fuelSummary = fuelSummary,
+            tripsOverview = tripsOverview,
+            todayGpsSummary = todayGps,
             reminderStatuses = reminderStatuses,
             currentMonthExpenses = currentMonthExp,
-            selectedMonth = extra.selectedMonth,
+            selectedMonth = selMonth,
             selectedMonthExpenses = selectedMonthExp,
             hasExampleData = hasExamples,
             statusMessage = message
@@ -165,9 +182,9 @@ class BikerlyViewModel(application: Application) : AndroidViewModel(application)
     private data class ExtraData(
         val issues: List<IssueEntity>,
         val trips: List<TripEntity>,
+        val checkIns: List<DailyCheckInEntity>,
         val expenses: List<ExpenseEntity>,
-        val documents: List<DocumentEntity>,
-        val selectedMonth: SelectedMonth
+        val documents: List<DocumentEntity>
     )
 
     fun clearStatusMessage() {
@@ -189,7 +206,7 @@ class BikerlyViewModel(application: Application) : AndroidViewModel(application)
                 repository.saveFuelLog(firstFuel.copy(isExample = false), bumpOdometer = true)
             }
             repository.setOnboardingComplete(true)
-            _statusMessage.value = "¡Moto registrada!"
+            _statusMessage.value = "Moto registrada"
         }
     }
 
@@ -302,6 +319,27 @@ class BikerlyViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             repository.deleteTrip(id)
             _statusMessage.value = "Viaje eliminado"
+        }
+    }
+
+    fun importGpxTrip(uri: Uri) {
+        viewModelScope.launch {
+            val summary = uiState.value.fuelSummary
+            val costPerKm = summary.costPerKmTotal ?: ((summary.lastPricePerLiter ?: 24.0) / 30.0)
+            val result = GpxImporter.importFromUri(getApplication(), uri, costPerKm)
+            result.onSuccess { imported ->
+                repository.saveTrip(imported.trip)
+                _statusMessage.value = "GPX importado (${imported.pointCount} puntos)"
+            }.onFailure { err ->
+                _statusMessage.value = err.message ?: "No se pudo leer el archivo GPX"
+            }
+        }
+    }
+
+    fun saveDailyCheckIn(checkIn: DailyCheckInEntity) {
+        viewModelScope.launch {
+            repository.saveDailyCheckIn(checkIn, bumpOdometer = true)
+            _statusMessage.value = "Cierre del día guardado"
         }
     }
 

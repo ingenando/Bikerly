@@ -95,6 +95,47 @@ data class TripEntity(
     val purpose: String, // Trabajo, Entrega, Mandado, Personal, Otro
     val estimatedCost: Double,
     val notes: String = "",
+    val isExample: Boolean = false,
+    // v2 GPS & detailed telemetry fields
+    val startTimeMillis: Long = 0L,
+    val endTimeMillis: Long = 0L,
+    val totalTimeSeconds: Long = 0L,
+    val movingTimeSeconds: Long = 0L,
+    val avgSpeedKmh: Double = 0.0,
+    val maxSpeedKmh: Double = 0.0,
+    val stopCount: Int = 0,
+    val stoppedTimeSeconds: Long = 0L,
+    val urbanDistanceKm: Double = 0.0,
+    val urbanTimeSeconds: Long = 0L,
+    val highwayDistanceKm: Double = 0.0,
+    val highwayTimeSeconds: Long = 0L,
+    val expresswayDistanceKm: Double = 0.0,
+    val expresswayTimeSeconds: Long = 0L,
+    val minAltitudeM: Double? = null,
+    val maxAltitudeM: Double? = null,
+    val hasGpsData: Boolean = false,
+    val isImportedGpx: Boolean = false,
+    val isPrivate: Boolean = true,
+    val pointsJson: String = "",
+    val hasPassenger: Boolean = false,
+    val hasExtraLoad: Boolean = false,
+    val heavyTraffic: Boolean = false
+)
+
+@Entity(tableName = "daily_checkins")
+data class DailyCheckInEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val dateMillis: Long,
+    val odometerKm: Double? = null,
+    val distanceSource: String = "MANUAL", // GPS, ODOMETRO, MANUAL
+    val distanceKm: Double = 0.0,
+    val didRefuel: Boolean = false,
+    val hasPassenger: Boolean = false,
+    val heavyTraffic: Boolean = false,
+    val hasExtraLoad: Boolean = false,
+    val routeType: String = "Ciudad", // Ciudad, Mixto, Carretera
+    val stopsEstimate: Int = 0,
+    val notes: String = "",
     val isExample: Boolean = false
 )
 

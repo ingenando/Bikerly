@@ -1,7 +1,6 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,7 +8,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -24,14 +22,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.AccountBalanceWallet
-import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.LocalGasStation
-import androidx.compose.material.icons.rounded.ReceiptLong
-import androidx.compose.material.icons.rounded.Route
-import androidx.compose.material.icons.rounded.Speed
-import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -41,57 +35,42 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
-import com.example.R
-import com.example.data.ReminderType
 import com.example.domain.Formatters
 import com.example.domain.ReminderUrgency
-import com.example.ui.components.EstimatedFuelGauge
-import com.example.ui.components.ExampleBadge
+import com.example.gps.LiveRecordingState
 import com.example.ui.components.ExampleBanner
-import com.example.ui.components.GlassCard
-import com.example.ui.components.SectionHeader
-import com.example.ui.components.StatusPill
-import com.example.ui.components.statusColorsFor
+import com.example.ui.components.PrimaryIosButton
+import com.example.ui.components.SecondaryGlassButton
 import com.example.ui.state.BikerlyUiState
 import com.example.ui.theme.GlassHairline
 import com.example.ui.theme.GroupDivider
 import com.example.ui.theme.IosBlue
-import com.example.ui.theme.IosBlueSoft
-import com.example.ui.theme.IosCyan
-import com.example.ui.theme.IosCyanSoft
-import com.example.ui.theme.IosIndigo
-import com.example.ui.theme.IosIndigoSoft
 import com.example.ui.theme.IosMint
-import com.example.ui.theme.IosMintSoft
 import com.example.ui.theme.IosRed
-import com.example.ui.theme.IosRedSoft
-import com.example.ui.theme.OledBlack
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TextTertiary
-import com.example.ui.theme.parseHexColor
 import com.example.ui.theme.tabular
 
+/**
+ * Ultra-clean iOS-inspired Inicio screen.
+ * Shows strictly: Moto, Odómetro, up to 3 key metrics, 1-line next maintenance,
+ * and 2 primary actions — zero clutter, zero glow spam, calm OLED black.
+ */
 @Composable
 fun HomeScreen(
     state: BikerlyUiState,
+    recordingState: LiveRecordingState,
     onEditOdometer: () -> Unit,
     onQuickFuel: () -> Unit,
-    onQuickService: () -> Unit,
-    onQuickExpense: () -> Unit,
-    onQuickTrip: () -> Unit,
+    onStartOrOpenTrip: () -> Unit,
+    onOpenDailyCheckIn: () -> Unit,
     onOpenServices: () -> Unit,
     onOpenExpenses: () -> Unit,
     onOpenProfile: () -> Unit,
@@ -99,7 +78,7 @@ fun HomeScreen(
 ) {
     val bike = state.bike
     val summary = state.fuelSummary
-    val openIssues = state.issues.filter { !it.isResolved }
+    val openIssuesCount = state.issues.count { !it.isResolved }
     val priorityReminder = state.reminderStatuses
         .sortedBy {
             when (it.urgency) {
@@ -110,78 +89,52 @@ fun HomeScreen(
             }
         }.firstOrNull()
 
-    val tankCapacity = bike?.tankCapacityLiters ?: 14.0
-    val reserveRatio = ((bike?.reserveLiters ?: 2.0) / tankCapacity).toFloat().coerceIn(0.05f, 0.35f)
-    val previewPainter = if (LocalInspectionMode.current) painterResource(R.drawable.img_moto_hero) else null
+    val displayKmPerL = summary.learnedKmPerLiter ?: summary.averageKmPerLiter
 
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
             modifier = Modifier
-                .widthIn(max = 620.dp)
+                .widthIn(max = 560.dp)
                 .fillMaxSize()
                 .statusBarsPadding(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 112.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 112.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
-            // Large iOS Title Header
+            // 1. Moto Header
             item {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 4.dp),
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(onClick = onOpenProfile)
+                        .testTag("home_profile_chip"),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Inicio",
+                            text = bike?.nickname ?: "Mi Moto",
                             style = MaterialTheme.typography.displayLarge,
-                            color = TextPrimary
+                            color = TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         if (bike != null) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Text(
-                                    text = "${bike.brand} ${bike.model} · ${bike.displacementCc} cc",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = TextSecondary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                if (bike.isExample) ExampleBadge()
-                            }
-                        }
-                    }
-                    Surface(
-                        shape = CircleShape,
-                        color = Color.White.copy(alpha = 0.08f),
-                        border = BorderStroke(0.75.dp, GlassHairline),
-                        onClick = onOpenProfile,
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag("home_profile_chip")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(10.dp)
-                                    .clip(CircleShape)
-                                    .background(parseHexColor(bike?.colorHex ?: "#2D6A4F"))
-                            )
-                            Spacer(Modifier.width(7.dp))
+                            val suffix = if (bike.isExample) " · Ejemplo" else ""
                             Text(
-                                text = bike?.nickname ?: "Mi Moto",
-                                style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
-                                color = TextPrimary,
-                                maxLines = 1
+                                text = "${bike.brand} ${bike.model} · ${bike.displacementCc} cc$suffix",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = TextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        contentDescription = "Perfil de la moto",
+                        tint = TextTertiary
+                    )
                 }
             }
 
@@ -191,412 +144,197 @@ fun HomeScreen(
                 }
             }
 
-            // Hero Motorcycle Glass Card
+            // 2. Odómetro (Clean single focus, tappable to update)
             item {
-                GlassCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(26.dp),
-                    containerColor = Color(0xE60B0D10),
-                    contentPadding = PaddingValues(0.dp)
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = Color(0xFF141416),
+                    border = BorderStroke(0.5.dp, GlassHairline),
+                    onClick = onEditOdometer,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("home_edit_odometer_button")
                 ) {
-                    Box(
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .aspectRatio(16f / 9f)
-                    ) {
-                        AsyncImage(
-                            model = R.drawable.img_moto_hero,
-                            contentDescription = "Ilustración de ${bike?.nickname ?: "motocicleta"}",
-                            placeholder = previewPainter,
-                            error = previewPainter,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(
-                                    Brush.verticalGradient(
-                                        colors = listOf(
-                                            Color.Transparent,
-                                            OledBlack.copy(alpha = 0.25f),
-                                            OledBlack.copy(alpha = 0.90f)
-                                        )
-                                    )
-                                )
-                        )
-                        // Top-left nickname tag
-                        Row(
-                            modifier = Modifier
-                                .align(Alignment.TopStart)
-                                .padding(16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Surface(
-                                shape = CircleShape,
-                                color = OledBlack.copy(alpha = 0.58f),
-                                border = BorderStroke(0.5.dp, GlassHairline)
-                            ) {
-                                Text(
-                                    text = bike?.nickname ?: "Mi Moto",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = TextPrimary,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                                )
-                            }
-                        }
-                        // Bottom editable odometer row
-                        Row(
-                            modifier = Modifier
-                                .align(Alignment.BottomStart)
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.Bottom
-                        ) {
-                            Column {
-                                Text(
-                                    text = "ODÓMETRO ACTUAL",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = TextTertiary
-                                )
-                                Text(
-                                    text = Formatters.km(bike?.odometerKm ?: 0.0),
-                                    style = MaterialTheme.typography.headlineLarge.tabular(),
-                                    color = TextPrimary
-                                )
-                            }
-                            Surface(
-                                shape = CircleShape,
-                                color = IosBlueSoft,
-                                border = BorderStroke(0.75.dp, IosBlue.copy(alpha = 0.45f)),
-                                onClick = onEditOdometer,
-                                modifier = Modifier
-                                    .heightIn(min = 48.dp)
-                                    .testTag("home_edit_odometer_button")
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Edit,
-                                        contentDescription = "Editar odómetro",
-                                        tint = IosBlue,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(
-                                        text = "Actualizar",
-                                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
-                                        color = IosBlue
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // 1. ¿Cómo va mi consumo? (Fuel & Range Glass Card)
-            item {
-                val (statusTint, statusBg) = statusColorsFor(summary.efficiencyStatus.label)
-                GlassCard(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
+                            .padding(horizontal = 20.dp, vertical = 22.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Rounded.LocalGasStation,
-                                contentDescription = null,
-                                tint = IosBlue,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(Modifier.width(8.dp))
+                        Column {
                             Text(
-                                text = "Consumo y autonomía",
-                                style = MaterialTheme.typography.titleMedium,
+                                text = "Odómetro",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = TextTertiary
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = Formatters.km(bike?.odometerKm ?: 0.0),
+                                style = MaterialTheme.typography.displayLarge.copy(
+                                    fontSize = 36.sp,
+                                    letterSpacing = (-1.0).sp
+                                ).tabular(),
                                 color = TextPrimary
                             )
                         }
-                        StatusPill(
-                            label = summary.efficiencyStatus.label,
-                            tint = statusTint,
-                            backgroundColor = statusBg
-                        )
-                    }
-
-                    Spacer(Modifier.height(14.dp))
-
-                    // Estimated fuel tank gauge — ALWAYS marked as ESTIMADO
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = "Combustible",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = TextSecondary
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            StatusPill(
-                                label = "ESTIMADO",
-                                tint = IosCyan,
-                                backgroundColor = IosCyanSoft
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Edit,
+                                contentDescription = "Actualizar odómetro",
+                                tint = IosBlue,
+                                modifier = Modifier.size(20.dp)
                             )
                         }
-                        Text(
-                            text = if (summary.estimatedFuelLiters != null) {
-                                "${Formatters.liters(summary.estimatedFuelLiters)} aprox."
-                            } else {
-                                "Sin datos aún"
-                            },
-                            style = MaterialTheme.typography.labelLarge.tabular(),
-                            color = TextPrimary
-                        )
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    EstimatedFuelGauge(
-                        percent = summary.estimatedFuelPercent,
-                        reservePercent = reserveRatio
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = if (summary.estimatedRangeKm != null) {
-                            "Autonomía aprox. ${Formatters.kmInt(summary.estimatedRangeKm)} · Antes de reserva (${Formatters.liters(bike?.reserveLiters ?: 2.0)}): ${Formatters.kmInt(summary.estimatedReserveRangeKm ?: 0.0)}"
-                        } else {
-                            "Cálculo orientativo, no es medición real. Registra un tanque lleno para estimar."
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = TextTertiary
-                    )
-
-                    Spacer(Modifier.height(14.dp))
-                    HorizontalDivider(thickness = 0.5.dp, color = GroupDivider)
-                    Spacer(Modifier.height(12.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        MetricColumn(
-                            label = "Rendimiento",
-                            value = summary.averageKmPerLiter?.let { Formatters.efficiency(it) } ?: "—",
-                            caption = if (summary.averageKmPerLiter != null) "Lleno a lleno" else "Faltan cargas",
-                            modifier = Modifier.weight(1f)
-                        )
-                        MetricColumn(
-                            label = "Costo / km",
-                            value = summary.costPerKmTotal?.let { "${Formatters.currency(it)}" } ?: "—",
-                            caption = if (summary.costPerKmFuel != null) "Gas: ${Formatters.currency(summary.costPerKmFuel)}" else "Aproximado",
-                            modifier = Modifier.weight(1f)
-                        )
-                        MetricColumn(
-                            label = "Autonomía",
-                            value = summary.estimatedReserveRangeKm?.let { "${it.toInt()} km" } ?: "—",
-                            caption = "Con reserva",
-                            modifier = Modifier.weight(1f)
-                        )
                     }
                 }
             }
 
-            // 3. ¿Qué necesito registrar hoy? (Quick Actions)
+            // 3. Tres datos clave máximo (Clean hairline-separated Apple group)
             item {
-                SectionHeader(title = "Acciones rápidas")
-                Spacer(Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = Color(0xFF141416),
+                    border = BorderStroke(0.5.dp, GlassHairline),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    QuickActionTile(
-                        label = "Gasolina",
-                        icon = Icons.Rounded.LocalGasStation,
-                        tint = IosBlue,
-                        bg = IosBlueSoft,
-                        onClick = onQuickFuel,
-                        tag = "quick_fuel_button",
-                        modifier = Modifier.weight(1f)
-                    )
-                    QuickActionTile(
-                        label = "Servicio",
-                        icon = Icons.Rounded.Build,
-                        tint = IosMint,
-                        bg = IosMintSoft,
-                        onClick = onQuickService,
-                        tag = "quick_service_button",
-                        modifier = Modifier.weight(1f)
-                    )
-                    QuickActionTile(
-                        label = "Gasto",
-                        icon = Icons.Rounded.ReceiptLong,
-                        tint = IosCyan,
-                        bg = IosCyanSoft,
-                        onClick = onQuickExpense,
-                        tag = "quick_expense_button",
-                        modifier = Modifier.weight(1f)
-                    )
-                    QuickActionTile(
-                        label = "Viaje",
-                        icon = Icons.Rounded.Route,
-                        tint = IosIndigo,
-                        bg = IosIndigoSoft,
-                        onClick = onQuickTrip,
-                        tag = "quick_trip_button",
-                        modifier = Modifier.weight(1f)
-                    )
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        KeyStatRow(
+                            label = "Consumo estimado",
+                            value = displayKmPerL?.let { Formatters.efficiency(it) } ?: "—",
+                            caption = summary.efficiencyStatus.label
+                        )
+                        HorizontalDivider(
+                            modifier = Modifier.padding(start = 20.dp),
+                            thickness = 0.5.dp,
+                            color = GroupDivider
+                        )
+                        KeyStatRow(
+                            label = "Combustible estimado",
+                            value = summary.estimatedFuelLiters?.let { Formatters.liters(it) } ?: "—",
+                            caption = summary.estimatedReserveRangeKm?.let { "≈ ${it.toInt()} km antes de reserva" } ?: "Cálculo orientativo"
+                        )
+                        HorizontalDivider(
+                            modifier = Modifier.padding(start = 20.dp),
+                            thickness = 0.5.dp,
+                            color = GroupDivider
+                        )
+                        KeyStatRow(
+                            label = "Gastos del mes",
+                            value = Formatters.currencyWhole(state.currentMonthExpenses.total),
+                            caption = Formatters.fullMonthYear(
+                                state.currentMonthExpenses.year,
+                                state.currentMonthExpenses.monthZeroIndexed
+                            ),
+                            onClick = onOpenExpenses,
+                            showChevron = true,
+                            testTag = "home_expenses_card"
+                        )
+                    }
                 }
             }
 
-            // 2. ¿Qué mantenimiento tengo pendiente?
+            // 4. Próximo mantenimiento en una línea
             item {
-                GlassCard(
-                    modifier = Modifier.fillMaxWidth(),
+                val maintenanceText = when {
+                    priorityReminder != null && priorityReminder.remainingKm != null -> {
+                        val rem = priorityReminder.remainingKm
+                        val suffix = if (rem < 0) "vencido" else "en ${Formatters.kmInt(rem)}"
+                        "${priorityReminder.reminder.title} · $suffix"
+                    }
+                    priorityReminder != null && priorityReminder.remainingDays != null -> {
+                        val d = priorityReminder.remainingDays
+                        val suffix = if (d < 0) "vencido" else "en $d d"
+                        "${priorityReminder.reminder.title} · $suffix"
+                    }
+                    priorityReminder != null -> priorityReminder.reminder.title
+                    openIssuesCount > 0 -> "$openIssuesCount incidencia(s) abierta(s)"
+                    else -> "Sin mantenimiento pendiente"
+                }
+
+                val isUrgent = priorityReminder?.urgency == ReminderUrgency.OVERDUE || openIssuesCount > 0
+
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = Color(0xFF141416),
+                    border = BorderStroke(0.5.dp, GlassHairline),
                     onClick = onOpenServices,
-                    testTag = "home_maintenance_card"
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp)
+                        .testTag("home_maintenance_card")
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(
-                                        if (openIssues.isNotEmpty() || priorityReminder?.urgency == ReminderUrgency.OVERDUE)
-                                            IosRedSoft else IosMintSoft
-                                    ),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = if (openIssues.isNotEmpty()) Icons.Rounded.WarningAmber else Icons.Rounded.Speed,
-                                    contentDescription = null,
-                                    tint = if (openIssues.isNotEmpty() || priorityReminder?.urgency == ReminderUrgency.OVERDUE)
-                                        IosRed else IosMint,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                            Spacer(Modifier.width(12.dp))
-                            Column {
-                                Text(
-                                    text = "Mantenimiento pendiente",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = TextPrimary
-                                )
-                                Text(
-                                    text = when {
-                                        priorityReminder != null -> priorityReminder.reminder.title
-                                        openIssues.isNotEmpty() -> "${openIssues.size} incidencia(s) abierta(s)"
-                                        else -> "Sin recordatorios configurados"
-                                    },
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = TextSecondary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
+                        Text(
+                            text = maintenanceText,
+                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                            color = if (isUrgent) IosRed else TextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Spacer(Modifier.width(8.dp))
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                             contentDescription = "Ver servicios",
-                            tint = TextTertiary
+                            tint = TextTertiary,
+                            modifier = Modifier.size(18.dp)
                         )
-                    }
-
-                    if (priorityReminder != null || openIssues.isNotEmpty()) {
-                        Spacer(Modifier.height(10.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (priorityReminder != null) {
-                                val (tint, bg) = statusColorsFor(priorityReminder.urgency.label)
-                                val detail = when {
-                                    priorityReminder.remainingKm != null -> {
-                                        val km = priorityReminder.remainingKm
-                                        if (km < 0) "Vencido por ${Formatters.kmInt(-km)}" else "En ${Formatters.kmInt(km)}"
-                                    }
-                                    priorityReminder.remainingDays != null -> {
-                                        val d = priorityReminder.remainingDays
-                                        if (d < 0) "Hace ${-d} días" else "En $d días"
-                                    }
-                                    priorityReminder.reminder.type == ReminderType.INSPECTION.name -> "Inspección visual"
-                                    else -> priorityReminder.urgency.label
-                                }
-                                StatusPill(label = detail, tint = tint, backgroundColor = bg)
-                            }
-                            if (openIssues.isNotEmpty()) {
-                                StatusPill(
-                                    label = "${openIssues.size} abierta${if (openIssues.size > 1) "s" else ""}",
-                                    tint = IosRed,
-                                    backgroundColor = IosRedSoft
-                                )
-                            }
-                        }
                     }
                 }
             }
 
-            // Monthly Expenses Summary Card
+            // 5. Dos acciones principales
             item {
-                val monthExp = state.currentMonthExpenses
-                GlassCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = onOpenExpenses,
-                    testTag = "home_expenses_card"
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    PrimaryIosButton(
+                        text = if (recordingState.isRecording) {
+                            "Viaje en curso · ${Formatters.durationShort(recordingState.elapsedSeconds)}"
+                        } else {
+                            "Iniciar viaje GPS"
+                        },
+                        icon = if (recordingState.isRecording) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
+                        containerColor = if (recordingState.isRecording) IosMint else IosBlue,
+                        contentColor = if (recordingState.isRecording) Color.Black else TextPrimary,
+                        onClick = onStartOrOpenTrip,
+                        testTag = "quick_trip_button"
+                    )
+                    SecondaryGlassButton(
+                        text = "Registrar gasolina",
+                        icon = Icons.Rounded.LocalGasStation,
+                        tint = TextPrimary,
+                        onClick = onQuickFuel,
+                        testTag = "quick_fuel_button"
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable(onClick = onOpenDailyCheckIn)
+                            .testTag("home_daily_checkin_button"),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(IosBlueSoft),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.AccountBalanceWallet,
-                                    contentDescription = null,
-                                    tint = IosBlue,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                            Spacer(Modifier.width(12.dp))
-                            Column {
-                                Text(
-                                    text = "Gastos del mes",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = TextPrimary
-                                )
-                                Text(
-                                    text = Formatters.fullMonthYear(monthExp.year, monthExp.monthZeroIndexed),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = TextSecondary
-                                )
-                            }
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = Formatters.currency(monthExp.total),
-                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold).tabular(),
-                                color = TextPrimary
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                                contentDescription = "Ver gastos",
-                                tint = TextTertiary
-                            )
-                        }
+                        Text(
+                            text = if (state.todayGpsSummary != null) {
+                                "Cierre rápido de hoy (${Formatters.km(state.todayGpsSummary.distanceKm)} GPS)"
+                            } else {
+                                "Cierre rápido del día"
+                            },
+                            style = MaterialTheme.typography.labelLarge,
+                            color = IosBlue
+                        )
                     }
                 }
             }
@@ -605,82 +343,54 @@ fun HomeScreen(
 }
 
 @Composable
-private fun MetricColumn(
+private fun KeyStatRow(
     label: String,
     value: String,
     caption: String,
-    modifier: Modifier = Modifier
+    onClick: (() -> Unit)? = null,
+    showChevron: Boolean = false,
+    testTag: String? = null
 ) {
-    Column(modifier = modifier) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = TextTertiary
-        )
-        Spacer(Modifier.height(2.dp))
-        Text(
-            text = value,
-            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold).tabular(),
-            color = TextPrimary,
-            maxLines = 1
-        )
-        Text(
-            text = caption,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-            color = TextSecondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
-}
-
-@Composable
-private fun QuickActionTile(
-    label: String,
-    icon: ImageVector,
-    tint: Color,
-    bg: Color,
-    onClick: () -> Unit,
-    tag: String,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        modifier = modifier
-            .heightIn(min = 82.dp)
-            .testTag(tag),
-        shape = RoundedCornerShape(18.dp),
-        color = Color(0xCC161618),
-        border = BorderStroke(0.75.dp, GlassHairline),
-        onClick = onClick
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 64.dp)
+            .let { if (testTag != null) it.testTag(testTag) else it }
+            .let { if (onClick != null) it.clickable(onClick = onClick) else it }
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(vertical = 12.dp, horizontal = 4.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(11.dp))
-                    .background(bg),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = label,
-                    tint = tint,
-                    modifier = Modifier.size(19.dp)
-                )
-            }
-            Spacer(Modifier.height(6.dp))
+        Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 12.sp),
-                color = TextPrimary,
-                maxLines = 1
+                style = MaterialTheme.typography.bodyLarge,
+                color = TextPrimary
             )
+            Text(
+                text = caption,
+                style = MaterialTheme.typography.labelMedium,
+                color = TextTertiary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold).tabular(),
+                color = TextPrimary
+            )
+            if (showChevron) {
+                Spacer(Modifier.width(4.dp))
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = TextTertiary,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
         }
     }
 }

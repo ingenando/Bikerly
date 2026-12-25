@@ -1,0 +1,295 @@
+package com.example.ui.screens
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.example.data.TripEntity
+import com.example.domain.Formatters
+import com.example.gps.TripMetricsAnalyzer
+import com.example.ui.components.AltitudeProfileChart
+import com.example.ui.components.ExampleBadge
+import com.example.ui.components.RoadBandBreakdownBar
+import com.example.ui.components.RouteMapCanvas
+import com.example.ui.components.SpeedProfileChart
+import com.example.ui.theme.GlassHairline
+import com.example.ui.theme.GroupDivider
+import com.example.ui.theme.IosBlue
+import com.example.ui.theme.IosRed
+import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.TextTertiary
+import com.example.ui.theme.tabular
+
+@Composable
+fun TripDetailScreen(
+    trip: TripEntity,
+    onBack: () -> Unit,
+    onUpdateTrip: (TripEntity) -> Unit,
+    onDeleteTrip: (TripEntity) -> Unit
+) {
+    BackHandler { onBack() }
+    val points = remember(trip.pointsJson) { TripMetricsAnalyzer.decodePoints(trip.pointsJson) }
+    val startMs = trip.startTimeMillis.takeIf { it > 0 } ?: trip.dateMillis
+    val endMs = trip.endTimeMillis.takeIf { it > 0 } ?: (startMs + trip.totalTimeSeconds * 1000L)
+
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        LazyColumn(
+            modifier = Modifier
+                .widthIn(max = 600.dp)
+                .fillMaxSize()
+                .statusBarsPadding(),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 44.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = onBack, modifier = Modifier.testTag("trip_detail_back_button")) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Volver", tint = TextPrimary)
+                    }
+                    Text(
+                        text = "Detalle del viaje",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = TextPrimary
+                    )
+                    IconButton(onClick = { onDeleteTrip(trip) }, modifier = Modifier.testTag("trip_detail_delete_button")) {
+                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "Eliminar viaje", tint = IosRed)
+                    }
+                }
+            }
+
+            // Title & Privacy status
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "${trip.origin} → ${trip.destination}",
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = TextPrimary,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (trip.isExample) ExampleBadge()
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.Lock, contentDescription = null, tint = TextTertiary, modifier = Modifier.size(13.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = buildString {
+                                append(if (trip.isPrivate) "Privado · " else "Local · ")
+                                append(Formatters.date(startMs))
+                                append(" · ${Formatters.timeOnly(startMs)}–${Formatters.timeOnly(endMs)}")
+                                if (trip.isImportedGpx) append(" · GPX")
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = TextTertiary
+                        )
+                    }
+                }
+            }
+
+            // Offline Vector Route Map
+            if (points.size >= 2) {
+                item {
+                    RouteMapCanvas(points = points)
+                }
+            }
+
+            // Primary Stats Grid
+            item {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = Color(0xFF141416),
+                    border = BorderStroke(0.5.dp, GlassHairline),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            StatCell("Distancia", Formatters.km(trip.distanceKm), Modifier.weight(1f))
+                            StatCell("Costo estimado", Formatters.currency(trip.estimatedCost), Modifier.weight(1f))
+                        }
+                        HorizontalDivider(thickness = 0.5.dp, color = GroupDivider)
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            StatCell("Tiempo total", Formatters.durationHoursMinutes(trip.totalTimeSeconds), Modifier.weight(1f))
+                            StatCell("En movimiento", Formatters.durationHoursMinutes(trip.movingTimeSeconds), Modifier.weight(1f))
+                        }
+                        HorizontalDivider(thickness = 0.5.dp, color = GroupDivider)
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            StatCell("Vel. promedio", Formatters.speed(trip.avgSpeedKmh), Modifier.weight(1f))
+                            StatCell("Vel. máxima", Formatters.speed(trip.maxSpeedKmh), Modifier.weight(1f))
+                        }
+                        HorizontalDivider(thickness = 0.5.dp, color = GroupDivider)
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            StatCell("Paradas", "${trip.stopCount}", Modifier.weight(1f))
+                            StatCell("Tiempo detenido", Formatters.durationHoursMinutes(trip.stoppedTimeSeconds), Modifier.weight(1f))
+                        }
+                        if (trip.minAltitudeM != null && trip.maxAltitudeM != null) {
+                            HorizontalDivider(thickness = 0.5.dp, color = GroupDivider)
+                            Row(modifier = Modifier.fillMaxWidth()) {
+                                StatCell("Altitud mínima", Formatters.altitude(trip.minAltitudeM), Modifier.weight(1f))
+                                StatCell("Altitud máxima", Formatters.altitude(trip.maxAltitudeM), Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Speed Band Breakdown (Urbana, Carretera, Autopista)
+            if (trip.urbanDistanceKm + trip.highwayDistanceKm + trip.expresswayDistanceKm > 0.01) {
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = Color(0xFF141416),
+                        border = BorderStroke(0.5.dp, GlassHairline),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        RoadBandBreakdownBar(
+                            urbanKm = trip.urbanDistanceKm,
+                            urbanSec = trip.urbanTimeSeconds,
+                            highwayKm = trip.highwayDistanceKm,
+                            highwaySec = trip.highwayTimeSeconds,
+                            expressKm = trip.expresswayDistanceKm,
+                            expressSec = trip.expresswayTimeSeconds,
+                            modifier = Modifier.padding(18.dp)
+                        )
+                    }
+                }
+            }
+
+            // Speed & Altitude Profile Charts
+            if (points.size >= 2) {
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = Color(0xFF141416),
+                        border = BorderStroke(0.5.dp, GlassHairline),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(20.dp)
+                        ) {
+                            SpeedProfileChart(points = points)
+                            if (points.count { it.altitudeM != null } >= 2) {
+                                HorizontalDivider(thickness = 0.5.dp, color = GroupDivider)
+                                AltitudeProfileChart(points = points)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Context variables for consumption learning
+            item {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = Color(0xFF141416),
+                    border = BorderStroke(0.5.dp, GlassHairline),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)) {
+                        Text(
+                            text = "Condiciones para aprender consumo",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = TextTertiary,
+                            modifier = Modifier.padding(vertical = 6.dp)
+                        )
+                        ToggleRow("Pasajero", trip.hasPassenger) { onUpdateTrip(trip.copy(hasPassenger = it)) }
+                        HorizontalDivider(thickness = 0.5.dp, color = GroupDivider)
+                        ToggleRow("Carga extra", trip.hasExtraLoad) { onUpdateTrip(trip.copy(hasExtraLoad = it)) }
+                        HorizontalDivider(thickness = 0.5.dp, color = GroupDivider)
+                        ToggleRow("Mucho tráfico", trip.heavyTraffic) { onUpdateTrip(trip.copy(heavyTraffic = it)) }
+                    }
+                }
+            }
+
+            if (trip.notes.isNotBlank()) {
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = Color(0xFF141416),
+                        border = BorderStroke(0.5.dp, GlassHairline),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Text("Notas", style = MaterialTheme.typography.labelMedium, color = TextTertiary)
+                            Spacer(Modifier.height(4.dp))
+                            Text(trip.notes, style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatCell(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(modifier = modifier) {
+        Text(label, style = MaterialTheme.typography.labelSmall, color = TextTertiary)
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold).tabular(),
+            color = TextPrimary
+        )
+    }
+}
+
+@Composable
+private fun ToggleRow(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, style = MaterialTheme.typography.bodyLarge, color = TextPrimary)
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = IosBlue)
+        )
+    }
+}

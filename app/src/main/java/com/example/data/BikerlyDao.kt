@@ -30,6 +30,9 @@ interface BikerlyDao {
     @Query("SELECT * FROM fuel_logs ORDER BY dateMillis DESC, id DESC")
     fun observeFuelLogs(): Flow<List<FuelLogEntity>>
 
+    @Query("SELECT * FROM fuel_logs ORDER BY dateMillis DESC, id DESC")
+    suspend fun getFuelLogsOnce(): List<FuelLogEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertFuelLog(log: FuelLogEntity): Long
 
@@ -121,6 +124,22 @@ interface BikerlyDao {
     @Query("DELETE FROM trips")
     suspend fun deleteAllTrips()
 
+    // Daily Check-ins
+    @Query("SELECT * FROM daily_checkins ORDER BY dateMillis DESC, id DESC")
+    fun observeDailyCheckIns(): Flow<List<DailyCheckInEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertDailyCheckIn(checkIn: DailyCheckInEntity): Long
+
+    @Query("DELETE FROM daily_checkins WHERE id = :id")
+    suspend fun deleteDailyCheckInById(id: Long)
+
+    @Query("DELETE FROM daily_checkins WHERE isExample = 1")
+    suspend fun deleteExampleDailyCheckIns()
+
+    @Query("DELETE FROM daily_checkins")
+    suspend fun deleteAllDailyCheckIns()
+
     // Expenses
     @Query("SELECT * FROM expenses ORDER BY dateMillis DESC, id DESC")
     fun observeExpenses(): Flow<List<ExpenseEntity>>
@@ -166,6 +185,7 @@ interface BikerlyDao {
         deleteExampleReminders()
         deleteExampleIssues()
         deleteExampleTrips()
+        deleteExampleDailyCheckIns()
         deleteExampleExpenses()
         deleteExampleDocuments()
         deleteExampleBikeProfile()
@@ -178,6 +198,7 @@ interface BikerlyDao {
         deleteAllReminders()
         deleteAllIssues()
         deleteAllTrips()
+        deleteAllDailyCheckIns()
         deleteAllExpenses()
         deleteAllDocuments()
         deleteBikeProfile()

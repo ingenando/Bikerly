@@ -38,7 +38,7 @@ import com.example.data.MaintenanceReminderEntity
 import com.example.data.ReminderType
 import com.example.data.ServiceLogEntity
 import com.example.data.TripEntity
-import com.example.domain.Formatters
+import com.example.gps.TripRecordingStateHolder
 import com.example.ui.components.AmbientOledBackdrop
 import com.example.ui.components.BikerlyTab
 import com.example.ui.components.FloatingGlassBottomBar
@@ -51,7 +51,9 @@ import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.OnboardingScreen
 import com.example.ui.screens.ServicesScreen
 import com.example.ui.screens.SettingsScreen
+import com.example.ui.screens.TripDetailScreen
 import com.example.ui.screens.TripsScreen
+import com.example.ui.sheets.DailyCheckInSheet
 import com.example.ui.sheets.DocumentSheet
 import com.example.ui.sheets.ExpenseSheet
 import com.example.ui.sheets.FuelLogSheet
@@ -73,11 +75,13 @@ private sealed interface SubScreen {
     data object Expenses : SubScreen
     data object DocumentVault : SubScreen
     data object BikeProfile : SubScreen
+    data class TripDetail(val tripId: Long) : SubScreen
 }
 
 private sealed interface ActiveSheet {
     data object None : ActiveSheet
     data object Odometer : ActiveSheet
+    data object DailyCheckIn : ActiveSheet
     data class Fuel(val existing: FuelLogEntity?) : ActiveSheet
     data class Service(val existing: ServiceLogEntity?) : ActiveSheet
     data class Reminder(val existing: MaintenanceReminderEntity?, val initialType: ReminderType) : ActiveSheet
@@ -90,6 +94,7 @@ private sealed interface ActiveSheet {
 @Composable
 fun BikerlyApp(vm: BikerlyViewModel = viewModel()) {
     val state by vm.uiState.collectAsStateWithLifecycle()
+    val recordingState by TripRecordingStateHolder.state.collectAsStateWithLifecycle()
 
     var selectedTab by remember { mutableStateOf(BikerlyTab.HOME) }
     var subScreen by remember { mutableStateOf<SubScreen>(SubScreen.None) }
@@ -97,7 +102,6 @@ fun BikerlyApp(vm: BikerlyViewModel = viewModel()) {
     var viewerImagePath by remember { mutableStateOf<String?>(null) }
     var deleteConfirm by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
 
-    // Auto-dismiss subtle glass status toast
     LaunchedEffect(state.statusMessage) {
         if (state.statusMessage != null) {
             delay(2200)
@@ -161,6 +165,24 @@ fun BikerlyApp(vm: BikerlyViewModel = viewModel()) {
                     onBack = { subScreen = SubScreen.None },
                     onSave = vm::saveBikeProfile
                 )
+                is SubScreen.TripDetail -> {
+                    val liveTrip = state.trips.firstOrNull { it.id == currentSub.tripId }
+                    if (liveTrip == null) {
+                        subScreen = SubScreen.None
+                    } else {
+                        TripDetailScreen(
+                            trip = liveTrip,
+                            onBack = { subScreen = SubScreen.None },
+                            onUpdateTrip = vm::saveTrip,
+                            onDeleteTrip = { trip ->
+                                deleteConfirm = "Eliminar este viaje" to {
+                                    vm.deleteTrip(trip.id)
+                                    subScreen = SubScreen.None
+                                }
+                            }
+                        )
+                    }
+                }
                 SubScreen.None -> {
                     Box(modifier = Modifier.fillMaxSize()) {
                         AnimatedContent(
@@ -171,11 +193,11 @@ fun BikerlyApp(vm: BikerlyViewModel = viewModel()) {
                             when (tab) {
                                 BikerlyTab.HOME -> HomeScreen(
                                     state = state,
+                                    recordingState = recordingState,
                                     onEditOdometer = { activeSheet = ActiveSheet.Odometer },
                                     onQuickFuel = { activeSheet = ActiveSheet.Fuel(null) },
-                                    onQuickService = { activeSheet = ActiveSheet.Service(null) },
-                                    onQuickExpense = { activeSheet = ActiveSheet.Expense(null) },
-                                    onQuickTrip = { activeSheet = ActiveSheet.Trip(null) },
+                                    onStartOrOpenTrip = { selectedTab = BikerlyTab.TRIPS },
+                                    onOpenDailyCheckIn = { activeSheet = ActiveSheet.DailyCheckIn },
                                     onOpenServices = { selectedTab = BikerlyTab.SERVICES },
                                     onOpenExpenses = { subScreen = SubScreen.Expenses },
                                     onOpenProfile = { subScreen = SubScreen.BikeProfile },
@@ -196,25 +218,10 @@ fun BikerlyApp(vm: BikerlyViewModel = viewModel()) {
                                 )
                                 BikerlyTab.TRIPS -> TripsScreen(
                                     state = state,
-                                    onAddTrip = { activeSheet = ActiveSheet.Trip(null) },
-                                    onSaveCalculatedTrip = { km, cost, notes ->
-                                        vm.saveTrip(
-                                            TripEntity(
-                                                dateMillis = Formatters.todayMillis(),
-                                                origin = "Origen",
-                                                destination = "Destino trabajo",
-                                                distanceKm = km,
-                                                purpose = "Trabajo",
-                                                estimatedCost = cost,
-                                                notes = notes,
-                                                isExample = false
-                                            )
-                                        )
-                                    },
-                                    onEditTrip = { activeSheet = ActiveSheet.Trip(it) },
-                                    onDeleteTrip = { trip ->
-                                        deleteConfirm = "Eliminar este viaje manual" to { vm.deleteTrip(trip.id) }
-                                    },
+                                    recordingState = recordingState,
+                                    onOpenTripDetail = { trip -> subScreen = SubScreen.TripDetail(trip.id) },
+                                    onAddManualTrip = { activeSheet = ActiveSheet.Trip(null) },
+                                    onImportGpx = vm::importGpxTrip,
                                     onClearExamples = {
                                         deleteConfirm = "Borrar solo los datos marcados como Ejemplo" to vm::clearExampleData
                                     }
@@ -258,7 +265,6 @@ fun BikerlyApp(vm: BikerlyViewModel = viewModel()) {
                             }
                         }
 
-                        // Floating Translucent Bottom Pill Bar
                         FloatingGlassBottomBar(
                             selectedTab = selectedTab,
                             onTabSelected = { selectedTab = it },
@@ -269,7 +275,6 @@ fun BikerlyApp(vm: BikerlyViewModel = viewModel()) {
             }
         }
 
-        // Subtle iOS-style floating feedback pill
         AnimatedVisibility(
             visible = state.statusMessage != null,
             enter = slideInVertically(
@@ -286,7 +291,7 @@ fun BikerlyApp(vm: BikerlyViewModel = viewModel()) {
                 Surface(
                     shape = CircleShape,
                     color = GlassSurfaceElevated,
-                    shadowElevation = 12.dp
+                    shadowElevation = 10.dp
                 ) {
                     Text(
                         text = msg,
@@ -298,7 +303,6 @@ fun BikerlyApp(vm: BikerlyViewModel = viewModel()) {
             }
         }
 
-        // Full-screen private image viewer overlay
         viewerImagePath?.let { path ->
             FullScreenImageViewer(
                 path = path,
@@ -307,13 +311,21 @@ fun BikerlyApp(vm: BikerlyViewModel = viewModel()) {
         }
     }
 
-    // Active Draggable Bottom Sheets
     when (val sheet = activeSheet) {
         ActiveSheet.None -> Unit
         ActiveSheet.Odometer -> OdometerSheet(
             currentOdometerKm = defaultOdo,
             onDismiss = { activeSheet = ActiveSheet.None },
             onSave = vm::updateOdometer
+        )
+        ActiveSheet.DailyCheckIn -> DailyCheckInSheet(
+            currentOdometerKm = defaultOdo,
+            todayGps = state.todayGpsSummary,
+            onDismiss = { activeSheet = ActiveSheet.None },
+            onSave = { checkIn, openFuelAfter ->
+                vm.saveDailyCheckIn(checkIn)
+                activeSheet = if (openFuelAfter) ActiveSheet.Fuel(null) else ActiveSheet.None
+            }
         )
         is ActiveSheet.Fuel -> FuelLogSheet(
             existing = sheet.existing,
@@ -359,7 +371,6 @@ fun BikerlyApp(vm: BikerlyViewModel = viewModel()) {
         )
     }
 
-    // Delete Confirmation Dialog
     deleteConfirm?.let { (message, action) ->
         IosConfirmDialog(
             title = "Confirmar eliminación",

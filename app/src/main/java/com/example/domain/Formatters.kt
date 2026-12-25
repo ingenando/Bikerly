@@ -73,6 +73,34 @@ object Formatters {
         return sdf.format(Date(millis)).replace(".", "")
     }
 
+    fun timeOnly(millis: Long): String {
+        val sdf = SimpleDateFormat("HH:mm", esMx)
+        return sdf.format(Date(millis))
+    }
+
+    fun durationShort(seconds: Long): String {
+        val safe = seconds.coerceAtLeast(0L)
+        val hours = safe / 3600L
+        val mins = (safe % 3600L) / 60L
+        val secs = safe % 60L
+        return when {
+            hours > 0 -> "${hours} h ${mins} min"
+            mins > 0 -> String.format(Locale.US, "%02d:%02d", mins, secs)
+            else -> String.format(Locale.US, "00:%02d", secs)
+        }
+    }
+
+    fun durationHoursMinutes(seconds: Long): String {
+        val safe = seconds.coerceAtLeast(0L)
+        val hours = safe / 3600L
+        val mins = (safe % 3600L) / 60L
+        return if (hours > 0) "${hours} h ${mins} m" else "${mins} min"
+    }
+
+    fun speed(kmh: Double): String = "${numberFmt1.format(kmh)} km/h"
+
+    fun altitude(meters: Double): String = "${meters.toInt()} m"
+
     fun shortMonthName(monthZeroIndexed: Int): String =
         monthNamesShort.getOrElse(monthZeroIndexed) { "" }
 

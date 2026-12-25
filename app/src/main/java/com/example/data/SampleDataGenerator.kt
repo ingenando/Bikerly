@@ -158,25 +158,53 @@ object SampleDataGenerator {
         )
     )
 
-    fun demoTrips(): List<TripEntity> = listOf(
-        TripEntity(
-            dateMillis = daysAgo(2),
-            origin = "Punto A (Ejemplo)",
-            destination = "Zona Centro (Ejemplo)",
-            distanceKm = 24.5,
+    fun demoTrips(): List<TripEntity> {
+        val gpsPoints = com.example.gps.TripMetricsAnalyzer.generateDemoRoutePoints(daysAgo(2))
+        val gpsTrip = com.example.gps.TripMetricsAnalyzer.toTripEntity(
+            points = gpsPoints,
+            estimatedCostPerKm = 1.22,
             purpose = "Trabajo",
-            estimatedCost = 31.20,
-            notes = "Recorrido manual de ejemplo — no usa GPS",
-            isExample = true
-        ),
-        TripEntity(
-            dateMillis = daysAgo(5),
-            origin = "Taller (Ejemplo)",
-            destination = "Bodega Sur (Ejemplo)",
-            distanceKm = 18.0,
-            purpose = "Entrega",
-            estimatedCost = 22.90,
-            notes = "Recorrido manual de ejemplo",
+            notes = "Ruta sintética ficticia de ejemplo — sin ubicación real",
+            isImportedGpx = false,
+            isExample = true,
+            originOverride = "Punto A (Ejemplo)",
+            destinationOverride = "Punto B (Ejemplo)"
+        ).copy(heavyTraffic = true)
+        return listOf(
+            gpsTrip,
+            TripEntity(
+                dateMillis = daysAgo(5),
+                startTimeMillis = daysAgo(5),
+                endTimeMillis = daysAgo(5) + 1_900_000L,
+                totalTimeSeconds = 1900L,
+                movingTimeSeconds = 1600L,
+                avgSpeedKmh = 40.5,
+                maxSpeedKmh = 64.0,
+                origin = "Taller (Ejemplo)",
+                destination = "Zona Sur (Ejemplo)",
+                distanceKm = 18.0,
+                purpose = "Entrega",
+                estimatedCost = 22.90,
+                notes = "Recorrido manual de ejemplo",
+                isPrivate = true,
+                isExample = true
+            )
+        )
+    }
+
+    fun demoCheckIns(baseOdometer: Double): List<DailyCheckInEntity> = listOf(
+        DailyCheckInEntity(
+            dateMillis = daysAgo(2),
+            odometerKm = baseOdometer - 25.0,
+            distanceSource = "GPS",
+            distanceKm = 24.5,
+            didRefuel = false,
+            hasPassenger = false,
+            heavyTraffic = true,
+            hasExtraLoad = false,
+            routeType = "Mixto",
+            stopsEstimate = 2,
+            notes = "Cierre diario ficticio de ejemplo",
             isExample = true
         )
     )

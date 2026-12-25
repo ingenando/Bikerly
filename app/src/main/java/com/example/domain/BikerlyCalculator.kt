@@ -1,6 +1,7 @@
 package com.example.domain
 
 import com.example.data.BikeProfile
+import com.example.data.DailyCheckInEntity
 import com.example.data.DocumentEntity
 import com.example.data.ExpenseCategory
 import com.example.data.ExpenseEntity
@@ -8,6 +9,7 @@ import com.example.data.FuelLogEntity
 import com.example.data.MaintenanceReminderEntity
 import com.example.data.ReminderType
 import com.example.data.ServiceLogEntity
+import com.example.data.TripEntity
 import java.util.Calendar
 import kotlin.math.abs
 
@@ -27,7 +29,9 @@ data class FuelLogMetrics(
 
 data class FuelSummary(
     val averageKmPerLiter: Double?,
+    val learnedKmPerLiter: Double?,
     val efficiencyStatus: FuelStatus,
+    val learningSummary: String,
     val estimatedFuelLiters: Double?,
     val estimatedFuelPercent: Float?,
     val estimatedRangeKm: Double?,
@@ -39,6 +43,22 @@ data class FuelSummary(
     val efficiencySeries: List<Pair<String, Double>>,
     val monthlySpendSeries: List<Pair<String, Double>>,
     val perLogMetrics: Map<Long, FuelLogMetrics>
+)
+
+data class TripsOverview(
+    val totalDistanceKm: Double,
+    val tripCount: Int,
+    val totalTimeSeconds: Long,
+    val avgSpeedKmh: Double,
+    val groupedByMonth: List<Pair<String, List<TripEntity>>>
+)
+
+data class TodayGpsSummary(
+    val tripCount: Int,
+    val distanceKm: Double,
+    val totalTimeSeconds: Long,
+    val stopCount: Int,
+    val detectedRouteType: String
 )
 
 enum class ReminderUrgency(val label: String) {
@@ -86,7 +106,9 @@ object BikerlyCalculator {
         bike: BikeProfile?,
         logsDesc: List<FuelLogEntity>,
         services: List<ServiceLogEntity>,
-        expenses: List<ExpenseEntity>
+        expenses: List<ExpenseEntity>,
+        trips: List<TripEntity> = emptyList(),
+        checkIns: List<DailyCheckInEntity> = emptyList()
     ): FuelSummary {
         val sortedAsc = logsDesc.sortedWith(
             compareBy<FuelLogEntity> { it.dateMillis }.thenBy { it.id }
@@ -126,7 +148,6 @@ object BikerlyCalculator {
                         )
                     }
                 } else {
-                    // First full tank anchor
                     metricsMap[log.id] = FuelLogMetrics(
                         log = log,
                         status = FuelStatus.INSUFFICIENT,
@@ -138,7 +159,6 @@ object BikerlyCalculator {
                 lastFullLog = log
                 accumulatedLitersSinceFull = 0.0
             } else {
-                // Partial fill or missing odometer
                 accumulatedLitersSinceFull += log.liters
                 val estStatus = if (confirmedSegments.isNotEmpty() || lastFullLog != null) {
                     FuelStatus.ESTIMATED
@@ -159,12 +179,67 @@ object BikerlyCalculator {
         val totalConfirmedLiters = confirmedSegments.sumOf { it.second }
         val confirmedAvg = if (totalConfirmedLiters > 0.0) totalConfirmedKm / totalConfirmedLiters else null
 
+        // Adaptive consumption learning combining full-to-full + GPS trips + daily check-ins
+        val gpsTrips = trips.filter { it.hasGpsData && it.distanceKm > 0.1 }
+        val recentCheckIns = checkIns.take(14)
+        var adjustmentFactor = 1.0
+        val signalsUsed = mutableListOf<String>()
+
+        if (recentCheckIns.isNotEmpty()) {
+            val passengerRatio = recentCheckIns.count { it.hasPassenger }.toDouble() / recentCheckIns.size
+            val trafficRatio = recentCheckIns.count { it.heavyTraffic }.toDouble() / recentCheckIns.size
+            val loadRatio = recentCheckIns.count { it.hasExtraLoad }.toDouble() / recentCheckIns.size
+            val cityRatio = recentCheckIns.count { it.routeType == "Ciudad" }.toDouble() / recentCheckIns.size
+            val hwyRatio = recentCheckIns.count { it.routeType == "Carretera" }.toDouble() / recentCheckIns.size
+
+            adjustmentFactor -= passengerRatio * 0.05
+            adjustmentFactor -= trafficRatio * 0.07
+            adjustmentFactor -= loadRatio * 0.04
+            adjustmentFactor -= cityRatio * 0.03
+            adjustmentFactor += hwyRatio * 0.04
+            signalsUsed.add("${recentCheckIns.size} cierres del día")
+        }
+
+        if (gpsTrips.isNotEmpty()) {
+            val totalGpsDist = gpsTrips.sumOf { it.distanceKm }
+            val totalStops = gpsTrips.sumOf { it.stopCount }
+            val stopsPerKm = if (totalGpsDist > 0.5) totalStops / totalGpsDist else 0.0
+            if (stopsPerKm > 0.8) {
+                adjustmentFactor -= 0.04
+            } else if (stopsPerKm < 0.25 && gpsTrips.any { it.highwayDistanceKm > it.urbanDistanceKm }) {
+                adjustmentFactor += 0.03
+            }
+            signalsUsed.add("${gpsTrips.size} viajes GPS")
+        }
+
+        adjustmentFactor = adjustmentFactor.coerceIn(0.80, 1.15)
+        val learnedAvg = when {
+            confirmedAvg != null -> confirmedAvg * adjustmentFactor
+            totalGpsDist(trips) > 10.0 && sortedAsc.isNotEmpty() -> {
+                val sumLiters = sortedAsc.sumOf { it.liters }.coerceAtLeast(0.5)
+                (totalGpsDist(trips) / sumLiters).coerceIn(12.0, 60.0)
+            }
+            else -> null
+        }
+
         val overallStatus = when {
             confirmedAvg != null -> FuelStatus.CONFIRMED
-            sortedAsc.isNotEmpty() -> FuelStatus.ESTIMATED
+            learnedAvg != null || sortedAsc.isNotEmpty() -> FuelStatus.ESTIMATED
             else -> FuelStatus.INSUFFICIENT
         }
 
+        val learningSummary = when {
+            confirmedAvg != null && signalsUsed.isNotEmpty() ->
+                "Estimado con lleno a lleno + ${signalsUsed.joinToString(" y ")}"
+            confirmedAvg != null ->
+                "Estimado con método lleno a lleno (${confirmedSegments.size} tramo${if (confirmedSegments.size > 1) "s" else ""})"
+            learnedAvg != null ->
+                "Estimado preliminar usando distancia GPS/cargas"
+            else ->
+                "Registra cargas lleno a lleno o viajes GPS para aprender tu consumo"
+        }
+
+        val activeAvg = learnedAvg ?: confirmedAvg
         val lastPrice = sortedAsc.lastOrNull { it.pricePerLiter > 0.0 }?.pricePerLiter
 
         // Estimated remaining fuel (ALWAYS marked as estimated in UI, never real sensor data)
@@ -172,13 +247,11 @@ object BikerlyCalculator {
         val reserve = bike?.reserveLiters ?: 2.0
         val currentOdo = bike?.odometerKm
 
-        val estimatedFuelLiters: Double? = if (confirmedAvg != null && lastFullLog != null && currentOdo != null && lastFullLog.odometerKm != null) {
+        val estimatedFuelLiters: Double? = if (activeAvg != null && lastFullLog != null && currentOdo != null && lastFullLog.odometerKm != null) {
             val kmSinceFull = (currentOdo - lastFullLog.odometerKm).coerceAtLeast(0.0)
-            val consumedSinceFull = kmSinceFull / confirmedAvg
-            val rawRemaining = tankCapacity + accumulatedLitersSinceFull - consumedSinceFull
-            rawRemaining.coerceIn(0.0, tankCapacity)
+            val consumedSinceFull = kmSinceFull / activeAvg
+            (tankCapacity + accumulatedLitersSinceFull - consumedSinceFull).coerceIn(0.0, tankCapacity)
         } else if (lastFullLog != null && currentOdo != null && lastFullLog.odometerKm != null) {
-            // Fallback conservative estimate when only one full tank exists
             val kmSinceFull = (currentOdo - lastFullLog.odometerKm).coerceAtLeast(0.0)
             val approxUsed = kmSinceFull / 30.0
             (tankCapacity + accumulatedLitersSinceFull - approxUsed).coerceIn(0.0, tankCapacity)
@@ -191,18 +264,17 @@ object BikerlyCalculator {
         }
 
         val usableLiters = estimatedFuelLiters?.let { (it - reserve).coerceAtLeast(0.0) }
-        val estimatedRangeKm = if (estimatedFuelLiters != null && confirmedAvg != null) {
-            estimatedFuelLiters * confirmedAvg
+        val estimatedRangeKm = if (estimatedFuelLiters != null && activeAvg != null) {
+            estimatedFuelLiters * activeAvg
         } else null
-        val estimatedReserveRangeKm = if (usableLiters != null && confirmedAvg != null) {
-            usableLiters * confirmedAvg
-        } else null
-
-        val fuelCostPerKm = if (confirmedAvg != null && confirmedAvg > 0.0 && lastPrice != null) {
-            lastPrice / confirmedAvg
+        val estimatedReserveRangeKm = if (usableLiters != null && activeAvg != null) {
+            usableLiters * activeAvg
         } else null
 
-        // Total approximate cost/km = fuel/km + wear/km (or observed services + expenses over tracked km)
+        val fuelCostPerKm = if (activeAvg != null && activeAvg > 0.0 && lastPrice != null) {
+            lastPrice / activeAvg
+        } else null
+
         val totalCostPerKm = fuelCostPerKm?.let { fuelCpKm ->
             val trackedKm = totalConfirmedKm
             if (trackedKm >= 200.0 && (services.isNotEmpty() || expenses.isNotEmpty())) {
@@ -222,7 +294,6 @@ object BikerlyCalculator {
             c.get(Calendar.YEAR) == currentYear && c.get(Calendar.MONTH) == currentMonth
         }.sumOf { it.totalPaid }
 
-        // Monthly fuel spend chart (up to last 6 months that have data, or last 4 months)
         val spendByMonthKey = sortedAsc.groupBy {
             val c = Calendar.getInstance().apply { timeInMillis = it.dateMillis }
             c.get(Calendar.YEAR) to c.get(Calendar.MONTH)
@@ -234,7 +305,9 @@ object BikerlyCalculator {
 
         return FuelSummary(
             averageKmPerLiter = confirmedAvg,
+            learnedKmPerLiter = learnedAvg,
             efficiencyStatus = overallStatus,
+            learningSummary = learningSummary,
             estimatedFuelLiters = estimatedFuelLiters,
             estimatedFuelPercent = estimatedFuelPercent,
             estimatedRangeKm = estimatedRangeKm,
@@ -246,6 +319,68 @@ object BikerlyCalculator {
             efficiencySeries = efficiencySeries.takeLast(8),
             monthlySpendSeries = monthlySpendSeries,
             perLogMetrics = metricsMap
+        )
+    }
+
+    private fun totalGpsDist(trips: List<TripEntity>): Double =
+        trips.filter { it.hasGpsData }.sumOf { it.distanceKm }
+
+    fun computeTripsOverview(trips: List<TripEntity>): TripsOverview {
+        val totalDist = trips.sumOf { it.distanceKm }
+        val totalTimeSec = trips.sumOf { if (it.movingTimeSeconds > 0) it.movingTimeSeconds else it.totalTimeSeconds }
+        val avgSpeed = if (totalTimeSec > 0) {
+            totalDist / (totalTimeSec / 3600.0)
+        } else {
+            val withSpeed = trips.filter { it.avgSpeedKmh > 0.1 }
+            if (withSpeed.isNotEmpty()) withSpeed.map { it.avgSpeedKmh }.average() else 0.0
+        }
+
+        val grouped = trips
+            .sortedByDescending { it.startTimeMillis.takeIf { s -> s > 0 } ?: it.dateMillis }
+            .groupBy { trip ->
+                val ms = trip.startTimeMillis.takeIf { it > 0 } ?: trip.dateMillis
+                val c = Calendar.getInstance().apply { timeInMillis = ms }
+                Formatters.fullMonthYear(c.get(Calendar.YEAR), c.get(Calendar.MONTH))
+            }
+            .entries.map { it.key to it.value }
+
+        return TripsOverview(
+            totalDistanceKm = totalDist,
+            tripCount = trips.size,
+            totalTimeSeconds = trips.sumOf { it.totalTimeSeconds },
+            avgSpeedKmh = avgSpeed,
+            groupedByMonth = grouped
+        )
+    }
+
+    fun computeTodayGpsSummary(trips: List<TripEntity>): TodayGpsSummary? {
+        val today = Calendar.getInstance()
+        val y = today.get(Calendar.YEAR)
+        val d = today.get(Calendar.DAY_OF_YEAR)
+
+        val todayTrips = trips.filter { trip ->
+            if (!trip.hasGpsData) return@filter false
+            val c = Calendar.getInstance().apply {
+                timeInMillis = trip.startTimeMillis.takeIf { it > 0 } ?: trip.dateMillis
+            }
+            c.get(Calendar.YEAR) == y && c.get(Calendar.DAY_OF_YEAR) == d
+        }
+        if (todayTrips.isEmpty()) return null
+
+        val urbanDist = todayTrips.sumOf { it.urbanDistanceKm }
+        val hwyDist = todayTrips.sumOf { it.highwayDistanceKm + it.expresswayDistanceKm }
+        val routeType = when {
+            urbanDist > hwyDist * 1.4 -> "Ciudad"
+            hwyDist > urbanDist * 1.4 -> "Carretera"
+            else -> "Mixto"
+        }
+
+        return TodayGpsSummary(
+            tripCount = todayTrips.size,
+            distanceKm = todayTrips.sumOf { it.distanceKm },
+            totalTimeSeconds = todayTrips.sumOf { it.totalTimeSeconds },
+            stopCount = todayTrips.sumOf { it.stopCount },
+            detectedRouteType = routeType
         )
     }
 

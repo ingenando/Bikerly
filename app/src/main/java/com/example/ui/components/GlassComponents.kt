@@ -88,27 +88,14 @@ fun AmbientOledBackdrop(
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            accentGlow.copy(alpha = 0.14f),
-                            accentGlow.copy(alpha = 0.04f),
+                            accentGlow.copy(alpha = 0.045f),
                             Color.Transparent
                         ),
-                        center = Offset(size.width * 0.85f, size.height * 0.06f),
-                        radius = size.width * 0.9f
+                        center = Offset(size.width * 0.5f, 0f),
+                        radius = size.width * 0.95f
                     ),
-                    center = Offset(size.width * 0.85f, size.height * 0.06f),
-                    radius = size.width * 0.9f
-                )
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            IosMint.copy(alpha = 0.07f),
-                            Color.Transparent
-                        ),
-                        center = Offset(size.width * 0.12f, size.height * 0.22f),
-                        radius = size.width * 0.65f
-                    ),
-                    center = Offset(size.width * 0.12f, size.height * 0.22f),
-                    radius = size.width * 0.65f
+                    center = Offset(size.width * 0.5f, 0f),
+                    radius = size.width * 0.95f
                 )
             },
         content = content

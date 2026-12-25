@@ -15,8 +15,21 @@ class BikerlyRepository(
     val reminders: Flow<List<MaintenanceReminderEntity>> = dao.observeReminders()
     val issues: Flow<List<IssueEntity>> = dao.observeIssues()
     val trips: Flow<List<TripEntity>> = dao.observeTrips()
+    val dailyCheckIns: Flow<List<DailyCheckInEntity>> = dao.observeDailyCheckIns()
     val expenses: Flow<List<ExpenseEntity>> = dao.observeExpenses()
     val documents: Flow<List<DocumentEntity>> = dao.observeDocuments()
+
+    suspend fun saveDailyCheckIn(checkIn: DailyCheckInEntity, bumpOdometer: Boolean = true) {
+        dao.insertDailyCheckIn(checkIn)
+        if (bumpOdometer && checkIn.odometerKm != null) {
+            val bike = dao.getBikeProfileOnce()
+            if (bike != null && checkIn.odometerKm > bike.odometerKm) {
+                dao.upsertBikeProfile(bike.copy(odometerKm = checkIn.odometerKm))
+            }
+        }
+    }
+
+    suspend fun deleteDailyCheckIn(id: Long) = dao.deleteDailyCheckInById(id)
 
     suspend fun setOnboardingComplete(complete: Boolean) = prefs.setOnboardingComplete(complete)
 
@@ -147,6 +160,7 @@ class BikerlyRepository(
         SampleDataGenerator.demoReminders(baseOdo).forEach { dao.insertReminder(it) }
         SampleDataGenerator.demoIssues(baseOdo).forEach { dao.insertIssue(it) }
         SampleDataGenerator.demoTrips().forEach { dao.insertTrip(it) }
+        SampleDataGenerator.demoCheckIns(baseOdo).forEach { dao.insertDailyCheckIn(it) }
         SampleDataGenerator.demoExpenses().forEach { dao.insertExpense(it) }
         SampleDataGenerator.demoDocuments().forEach { dao.insertDocument(it) }
         if (createDemoBikeIfMissing) {
