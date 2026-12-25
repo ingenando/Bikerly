@@ -51,6 +51,7 @@ import com.example.ui.state.BikerlyUiState
 import com.example.ui.theme.GlassHairline
 import com.example.ui.theme.GroupDivider
 import com.example.ui.theme.IosBlue
+import com.example.ui.theme.IosCard
 import com.example.ui.theme.IosMint
 import com.example.ui.theme.IosRed
 import com.example.ui.theme.TextPrimary
@@ -97,7 +98,7 @@ fun HomeScreen(
                 .widthIn(max = 560.dp)
                 .fillMaxSize()
                 .statusBarsPadding(),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 112.dp),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 128.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
             // 1. Moto Header
@@ -121,6 +122,11 @@ fun HomeScreen(
                         )
                         if (bike != null) {
                             val suffix = if (bike.isExample) " · Ejemplo" else ""
+                            Text(
+                                text = if (openIssuesCount > 0) "Tienes incidencias abiertas" else "Todo en orden",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = if (openIssuesCount > 0) IosRed else TextSecondary
+                            )
                             Text(
                                 text = "${bike.brand} ${bike.model} · ${bike.displacementCc} cc$suffix",
                                 style = MaterialTheme.typography.bodyMedium,
@@ -147,9 +153,8 @@ fun HomeScreen(
             // 2. Odómetro (Clean single focus, tappable to update)
             item {
                 Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = Color(0xFF141416),
-                    border = BorderStroke(0.5.dp, GlassHairline),
+                    shape = RoundedCornerShape(16.dp),
+                    color = IosCard,
                     onClick = onEditOdometer,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -195,19 +200,48 @@ fun HomeScreen(
                 }
             }
 
-            // 3. Tres datos clave máximo (Clean hairline-separated Apple group)
-            item {
+            // 3. Tres datos clave máximo, o un solo estado vacío claro
+            if (state.fuelLogs.isEmpty()) {
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = IosCard,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                text = "Registra tu primera carga",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = TextPrimary
+                            )
+                            Text(
+                                text = "Con una carga de tanque lleno empezamos a estimar tu consumo y autonomía.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = TextSecondary
+                            )
+                            PrimaryIosButton(
+                                text = "Registrar carga",
+                                icon = Icons.Rounded.LocalGasStation,
+                                onClick = onQuickFuel,
+                                testTag = "home_empty_register_fuel"
+                            )
+                        }
+                    }
+                }
+            } else item {
                 Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = Color(0xFF141416),
-                    border = BorderStroke(0.5.dp, GlassHairline),
+                    shape = RoundedCornerShape(16.dp),
+                    color = IosCard,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         KeyStatRow(
                             label = "Consumo estimado",
                             value = displayKmPerL?.let { Formatters.efficiency(it) } ?: "—",
-                            caption = summary.efficiencyStatus.label
+                            caption = if (displayKmPerL == null) "Aún sin cálculo" else summary.efficiencyStatus.label
                         )
                         HorizontalDivider(
                             modifier = Modifier.padding(start = 20.dp),
@@ -261,8 +295,7 @@ fun HomeScreen(
 
                 Surface(
                     shape = RoundedCornerShape(16.dp),
-                    color = Color(0xFF141416),
-                    border = BorderStroke(0.5.dp, GlassHairline),
+                    color = IosCard,
                     onClick = onOpenServices,
                     modifier = Modifier
                         .fillMaxWidth()
