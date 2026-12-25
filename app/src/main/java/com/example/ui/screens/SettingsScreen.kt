@@ -71,7 +71,6 @@ fun SettingsScreen(
 ) {
     var confirmClearExamples by remember { mutableStateOf(false) }
     var confirmResetAll by remember { mutableStateOf(false) }
-    var confirmLoadExamples by remember { mutableStateOf(false) }
 
     val bike = state.bike
 
@@ -81,7 +80,7 @@ fun SettingsScreen(
                 .widthIn(max = 620.dp)
                 .fillMaxSize()
                 .statusBarsPadding(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 112.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 128.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
             item {
@@ -99,64 +98,12 @@ fun SettingsScreen(
                 }
             }
 
-            // Bike Profile Summary Card
-            item {
-                GlassCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = onOpenBikeProfile,
-                    testTag = "settings_bike_card"
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(50.dp)
-                                .clip(CircleShape)
-                                .background(parseHexColor(bike?.colorHex ?: "#2D6A4F")),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.TwoWheeler,
-                                contentDescription = null,
-                                tint = TextPrimary,
-                                modifier = Modifier.size(26.dp)
-                            )
-                        }
-                        Spacer(Modifier.width(14.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Text(
-                                    text = bike?.nickname ?: "Mi Moto",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    color = TextPrimary
-                                )
-                                if (bike?.isExample == true) ExampleBadge()
-                            }
-                            Text(
-                                text = if (bike != null) {
-                                    "${bike.brand} ${bike.model} · ${bike.displacementCc} cc · ${Formatters.kmInt(bike.odometerKm)}"
-                                } else {
-                                    "Configura los datos de tu motocicleta"
-                                },
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = TextSecondary
-                            )
-                        }
-                    }
-                }
-            }
-
             // Main Sections
             item {
                 GlassGroupedSection(header = "Gestión") {
                     GroupedRow(
                         title = "Perfil de la moto",
-                        subtitle = if (!bike?.plate.isNullOrBlank()) "Placa ${bike?.plate} · Tanque ${Formatters.liters(bike?.tankCapacityLiters ?: 14.0)}" else "Marca, modelo, color, placa y tanque",
+                        subtitle = if (bike != null) "${bike.nickname} · ${bike.brand} ${bike.model} · Tanque ${Formatters.liters(bike.tankCapacityLiters)}" else "Marca, modelo, color, placa y tanque",
                         leadingIcon = Icons.Rounded.TwoWheeler,
                         leadingTint = IosMint,
                         leadingBg = IosMintSoft,
@@ -190,22 +137,12 @@ fun SettingsScreen(
                 }
             }
 
-            // Data & Privacy
-            item {
+            // Data & Privacy (solo si quedan ejemplos por borrar)
+            if (state.hasExampleData) item {
                 GlassGroupedSection(
                     header = "Datos y privacidad",
                     footer = "Todos tus registros y fotos se almacenan exclusivamente en el almacenamiento privado de este dispositivo. Sin cuenta, sin nube y sin rastreo."
                 ) {
-                    GroupedRow(
-                        title = "Cargar datos de ejemplo",
-                        subtitle = "Agrega registros ficticios marcados como Ejemplo",
-                        leadingIcon = Icons.Rounded.AutoAwesome,
-                        leadingTint = IosIndigo,
-                        leadingBg = IosIndigoSoft,
-                        showChevron = true,
-                        onClick = { confirmLoadExamples = true },
-                        testTag = "settings_load_examples_row"
-                    )
                     if (state.hasExampleData) {
                         GroupedRow(
                             title = "Borrar datos de ejemplo",
@@ -218,6 +155,14 @@ fun SettingsScreen(
                             testTag = "settings_clear_examples_row"
                         )
                     }
+                }
+            }
+
+            item {
+                GlassGroupedSection(
+                    header = "Zona de peligro",
+                    footer = "Reiniciar borra todos los datos locales de esta app. No se puede deshacer."
+                ) {
                     GroupedRow(
                         title = "Reiniciar aplicación",
                         subtitle = "Borra todos los datos locales y vuelve a la bienvenida",
@@ -264,19 +209,6 @@ fun SettingsScreen(
                 }
             }
         }
-    }
-
-    if (confirmLoadExamples) {
-        IosConfirmDialog(
-            title = "Cargar datos de ejemplo",
-            message = "Se agregarán cargas, servicios, viajes, gastos y documentos ficticios claramente marcados como “Ejemplo”. Tus registros reales no se borrarán.",
-            confirmLabel = "Cargar",
-            onConfirm = {
-                confirmLoadExamples = false
-                onLoadExampleData()
-            },
-            onDismiss = { confirmLoadExamples = false }
-        )
     }
 
     if (confirmClearExamples) {
