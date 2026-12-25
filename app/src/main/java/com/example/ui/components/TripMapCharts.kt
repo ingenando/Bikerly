@@ -32,6 +32,17 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
+import org.osmdroid.config.Configuration
+import org.osmdroid.tileprovider.tilesource.TileSourceFactory
+import org.osmdroid.util.BoundingBox
+import org.osmdroid.util.GeoPoint
+import org.osmdroid.views.MapView
+import org.osmdroid.views.overlay.Marker
+import org.osmdroid.views.overlay.Polyline
 import com.example.domain.Formatters
 import com.example.gps.TripPoint
 import com.example.ui.theme.GlassHairline
@@ -44,9 +55,9 @@ import com.example.ui.theme.tabular
 import kotlin.math.cos
 
 /**
- * Offline, zero-API-key vector route map rendered natively on OLED dark Canvas.
- * Uses aspect-preserving cosine-latitude projection and colors segments by speed band:
- * Urbana (<50 km/h) = Blue, Carretera (50-90 km/h) = Mint, Autopista (>90 km/h) = Cyan.
+ * Mapa real OpenStreetMap (osmdroid, sin llave de Google) con la ruta sobre calles.
+ * Si no hay internet, osmdroid usa su caché de mosaicos; la ruta y los pines se
+ * siguen dibujando aunque el fondo no cargue.
  */
 @Composable
 fun RouteMapCanvas(
@@ -54,10 +65,11 @@ fun RouteMapCanvas(
     modifier: Modifier = Modifier
 ) {
     val shape = RoundedCornerShape(18.dp)
+    val context = LocalContext.current
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(220.dp)
+            .height(240.dp)
             .clip(shape)
             .background(Color(0xFF0A0C10))
             .border(0.75.dp, GlassHairline, shape)
@@ -72,112 +84,61 @@ fun RouteMapCanvas(
             }
             return@Box
         }
-
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val w = size.width
-            val h = size.height
-            val pad = 26.dp.toPx()
-
-            // Subtle Apple Maps-inspired dark cartographic grid
-            val gridStep = 36.dp.toPx()
-            val gridColor = Color.White.copy(alpha = 0.045f)
-            var gx = gridStep
-            while (gx < w) {
-                drawLine(gridColor, Offset(gx, 0f), Offset(gx, h), strokeWidth = 1f)
-                gx += gridStep
+        val geoPoints = remember(points) { points.map { GeoPoint(it.latitude, it.longitude) } }
+        val mapView = remember {
+            Configuration.getInstance().userAgentValue = context.packageName
+            MapView(context).apply {
+                setTileSource(TileSourceFactory.MAPNIK)
+                setMultiTouchControls(true)
+                isHorizontalMapRepetitionEnabled = false
+                isVerticalMapRepetitionEnabled = false
             }
-            var gy = gridStep
-            while (gy < h) {
-                drawLine(gridColor, Offset(0f, gy), Offset(w, gy), strokeWidth = 1f)
-                gy += gridStep
-            }
-
-            val minLat = points.minOf { it.latitude }
-            val maxLat = points.maxOf { it.latitude }
-            val minLon = points.minOf { it.longitude }
-            val maxLon = points.maxOf { it.longitude }
-
-            val midLatRad = Math.toRadians((minLat + maxLat) / 2.0)
-            val cosLat = cos(midLatRad).coerceAtLeast(0.2)
-
-            val spanLon = ((maxLon - minLon) * cosLat).coerceAtLeast(0.0005)
-            val spanLat = (maxLat - minLat).coerceAtLeast(0.0005)
-
-            val drawW = (w - pad * 2).coerceAtLeast(1f)
-            val drawH = (h - pad * 2).coerceAtLeast(1f)
-            val scale = minOf(drawW / spanLon, drawH / spanLat)
-
-            val offsetX = (w - spanLon * scale) / 2.0
-            val offsetY = (h - spanLat * scale) / 2.0
-
-            fun project(pt: TripPoint): Offset {
-                val x = (offsetX + (pt.longitude - minLon) * cosLat * scale).toFloat()
-                val y = (offsetY + (maxLat - pt.latitude) * scale).toFloat()
-                return Offset(x, y)
-            }
-
-            // Soft underlay path for polish
-            val fullPath = Path().apply {
-                val first = project(points.first())
-                moveTo(first.x, first.y)
-                for (i in 1 until points.size) {
-                    val p = project(points[i])
-                    lineTo(p.x, p.y)
-                }
-            }
-            drawPath(
-                path = fullPath,
-                color = IosBlue.copy(alpha = 0.16f),
-                style = Stroke(width = 9.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-            )
-
-            // Speed-colored route segments
-            for (i in 1 until points.size) {
-                val p0 = project(points[i - 1])
-                val p1 = project(points[i])
-                val spd = points[i].speedKmh
-                val segColor = when {
-                    spd > 90.0 -> IosCyan
-                    spd >= 50.0 -> IosMint
-                    else -> IosBlue
-                }
-                drawLine(
-                    color = segColor,
-                    start = p0,
-                    end = p1,
-                    strokeWidth = 3.5.dp.toPx(),
-                    cap = StrokeCap.Round
-                )
-            }
-
-            // Start pin
-            val startPt = project(points.first())
-            drawCircle(color = IosMint.copy(alpha = 0.28f), radius = 10.dp.toPx(), center = startPt)
-            drawCircle(color = IosMint, radius = 5.dp.toPx(), center = startPt)
-            drawCircle(color = Color.White, radius = 2.dp.toPx(), center = startPt)
-
-            // End pin
-            val endPt = project(points.last())
-            drawCircle(color = Color.White.copy(alpha = 0.25f), radius = 10.dp.toPx(), center = endPt)
-            drawCircle(color = Color.White, radius = 5.dp.toPx(), center = endPt)
-            drawCircle(color = Color(0xFF0A0C10), radius = 2.dp.toPx(), center = endPt)
         }
-
-        // Minimal legend at bottom-left
-        Row(
+        DisposableEffect(mapView) {
+            mapView.onResume()
+            onDispose { mapView.onPause(); mapView.onDetach() }
+        }
+        AndroidView(
+            factory = { mapView },
+            modifier = Modifier.fillMaxSize(),
+            update = { map ->
+                map.overlays.clear()
+                val line = Polyline(map).apply {
+                    setPoints(geoPoints)
+                    outlinePaint.color = android.graphics.Color.rgb(10, 132, 255)
+                    outlinePaint.strokeWidth = 10f
+                    outlinePaint.strokeCap = android.graphics.Paint.Cap.ROUND
+                    outlinePaint.strokeJoin = android.graphics.Paint.Join.ROUND
+                }
+                map.overlays.add(line)
+                map.overlays.add(Marker(map).apply {
+                    position = geoPoints.first(); title = "Inicio"
+                    setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
+                })
+                map.overlays.add(Marker(map).apply {
+                    position = geoPoints.last(); title = "Fin"
+                    setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
+                })
+                map.post {
+                    runCatching {
+                        val box = BoundingBox.fromGeoPoints(geoPoints)
+                        map.zoomToBoundingBox(box, false, 72)
+                    }
+                }
+                map.invalidate()
+            }
+        )
+        Text(
+            text = "© OpenStreetMap contributors",
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+            color = TextSecondary,
             modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(10.dp)
+                .align(Alignment.BottomEnd)
+                .padding(8.dp)
                 .clip(CircleShape)
                 .background(Color.Black.copy(alpha = 0.65f))
-                .padding(horizontal = 10.dp, vertical = 5.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            LegendDot("Urbana", IosBlue)
-            LegendDot("Carretera", IosMint)
-            LegendDot("Autopista", IosCyan)
-        }
+                .padding(horizontal = 8.dp, vertical = 4.dp)
+        )
     }
 }
 

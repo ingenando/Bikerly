@@ -30,6 +30,17 @@ import androidx.compose.material.icons.rounded.FolderShared
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.TwoWheeler
+import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material3.Switch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import com.example.BuildConfig
+import com.example.backup.DriveBackup
+import com.example.update.UpdateInfo
+import com.example.update.UpdateManager
+import kotlinx.coroutines.launch
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -87,6 +98,13 @@ fun SettingsScreen(
     ) { uri -> if (uri != null) pendingImportUri = uri }
 
     val bike = state.bike
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var autoDrive by remember { mutableStateOf(DriveBackup.isAutoEnabled(context)) }
+    var showDriveHelp by remember { mutableStateOf(false) }
+    var updateStatus by remember { mutableStateOf<String?>(null) }
+    var availableUpdate by remember { mutableStateOf<UpdateInfo?>(null) }
+    var checkingUpdate by remember { mutableStateOf(false) }
 
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
@@ -203,6 +221,108 @@ fun SettingsScreen(
 
             item {
                 GlassGroupedSection(
+                    header = "Google Drive",
+                    footer = "El respaldo automático diario queda programado en el teléfono. Para subir a Drive falta conectar tu cuenta con OAuth de Google Cloud; las fotos de documentos no viajan en el JSON, solo metadatos."
+                ) {
+                    GroupedRow(
+                        title = "Conectar Google Drive",
+                        subtitle = if (DriveBackup.isConnected(context)) "Cuenta conectada" else "Pendiente: requiere cliente OAuth de Google Cloud",
+                        leadingIcon = Icons.Rounded.CloudDone,
+                        leadingTint = IosBlue,
+                        leadingBg = IosBlueSoft,
+                        showChevron = true,
+                        onClick = { showDriveHelp = true },
+                        testTag = "settings_drive_connect_row"
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Respaldo automático diario", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                            Text("Genera el respaldo cada día y lo subirá a Drive al conectar la cuenta", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                        }
+                        Switch(
+                            checked = autoDrive,
+                            onCheckedChange = { enabled ->
+                                autoDrive = enabled
+                                DriveBackup.setAutoEnabled(context, enabled)
+                            }
+                        )
+                    }
+                }
+            }
+
+            item {
+                GlassGroupedSection(
+                    header = "Actualizaciones",
+                    footer = "Busca la última Release de GitHub y, si hay APK nuevo, lo descarga y Android te pide confirmar la instalación. El repo privado no se puede descargar sin token; nunca metas un token en la app."
+                ) {
+                    GroupedRow(
+                        title = "Buscar actualización",
+                        subtitle = updateStatus ?: "Versión actual ${BuildConfig.VERSION_NAME}",
+                        leadingIcon = Icons.Rounded.SystemUpdate,
+                        leadingTint = IosCyan,
+                        leadingBg = IosCyanSoft,
+                        showChevron = true,
+                        onClick = {
+                            if (!checkingUpdate) {
+                                checkingUpdate = true
+                                updateStatus = "Buscando…"
+                                scope.launch {
+                                    val result = UpdateManager.check()
+                                    checkingUpdate = false
+                                    result.onSuccess { info ->
+                                        availableUpdate = info
+                                        updateStatus = if (info == null) "Ya tienes la última versión" else "Nueva versión ${info.version} disponible"
+                                    }.onFailure { e ->
+                                        updateStatus = e.message ?: "No se pudo buscar actualización"
+                                    }
+                                }
+                            }
+                        },
+                        testTag = "settings_check_update_row"
+                    )
+                    if (availableUpdate != null) {
+                        GroupedRow(
+                            title = "Descargar e instalar ${availableUpdate!!.version}",
+                            subtitle = "Android pedirá tu confirmación antes de instalar",
+                            leadingIcon = Icons.Rounded.FileDownload,
+                            leadingTint = IosMint,
+                            leadingBg = IosMintSoft,
+                            showChevron = true,
+                            showDivider = false,
+                            onClick = {
+                                val info = availableUpdate ?: return@GroupedRow
+                                updateStatus = "Descargando…"
+                                scope.launch {
+                                    UpdateManager.downloadAndInstall(context, info)
+                                        .onFailure { e -> updateStatus = e.message ?: "No se pudo descargar" }
+                                }
+                            },
+                            testTag = "settings_install_update_row"
+                        )
+                    }
+                }
+            }
+
+            item {
+                GlassGroupedSection(header = "Acerca de") {
+                    GroupedRow(
+                        title = "Copiloto NX",
+                        subtitle = "Versión ${BuildConfig.VERSION_NAME} · Paquete com.cloudnx.copiloto",
+                        leadingIcon = Icons.Rounded.Info,
+                        leadingTint = IosIndigo,
+                        leadingBg = IosIndigoSoft,
+                        showDivider = false,
+                        onClick = {},
+                        testTag = "settings_about_row"
+                    )
+                }
+            }
+
+            item {
+                GlassGroupedSection(
                     header = "Zona de peligro",
                     footer = "Reiniciar borra todos los datos locales de esta app. No se puede deshacer."
                 ) {
@@ -252,6 +372,17 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+
+    if (showDriveHelp) {
+        IosConfirmDialog(
+            title = "Conectar Google Drive",
+            message = "Falta crear el cliente OAuth en Google Cloud Console: proyecto, Drive API, pantalla de consentimiento y credencial Android con paquete com.cloudnx.copiloto y el SHA-1 de tu llave de firma. Alcance recomendado: drive.appdata. Sin eso, usa Guardar respaldo en Drive manualmente.",
+            confirmLabel = "Entendido",
+            isDestructive = false,
+            onConfirm = { showDriveHelp = false },
+            onDismiss = { showDriveHelp = false }
+        )
     }
 
     if (confirmClearExamples) {

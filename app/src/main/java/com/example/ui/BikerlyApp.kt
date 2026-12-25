@@ -92,7 +92,7 @@ private sealed interface ActiveSheet {
 }
 
 @Composable
-fun BikerlyApp(vm: BikerlyViewModel = viewModel()) {
+fun BikerlyApp(vm: BikerlyViewModel = viewModel(), shortcutAction: String? = null, onShortcutConsumed: () -> Unit = {}) {
     val state by vm.uiState.collectAsStateWithLifecycle()
     val recordingState by TripRecordingStateHolder.state.collectAsStateWithLifecycle()
 
@@ -106,6 +106,19 @@ fun BikerlyApp(vm: BikerlyViewModel = viewModel()) {
         if (state.statusMessage != null) {
             delay(2200)
             vm.clearStatusMessage()
+        }
+    }
+
+    LaunchedEffect(shortcutAction, state.onboardingComplete) {
+        if (shortcutAction != null && state.onboardingComplete) {
+            subScreen = SubScreen.None
+            when (shortcutAction) {
+                "fuel" -> { selectedTab = BikerlyTab.FUEL; activeSheet = ActiveSheet.Fuel(null) }
+                "expense" -> { selectedTab = BikerlyTab.HOME; activeSheet = ActiveSheet.Expense(null) }
+                "trip" -> { selectedTab = BikerlyTab.TRIPS }
+                "stations" -> { selectedTab = BikerlyTab.FUEL }
+            }
+            onShortcutConsumed()
         }
     }
 

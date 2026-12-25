@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="fuel" android:enabled="true" android:icon="@drawable/ic_shortcut_fuel"
+        android:shortcutShortLabel="@string/shortcut_fuel" android:shortcutLongLabel="@string/shortcut_fuel_long">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.cloudnx.copiloto" android:targetClass="com.example.MainActivity">
+            <extra android:name="shortcut_action" android:value="fuel" />
+        </intent>
+        <categories android:name="android.shortcut.conversation" />
+    </shortcut>
+    <shortcut android:shortcutId="expense" android:enabled="true" android:icon="@drawable/ic_shortcut_expense"
+        android:shortcutShortLabel="@string/shortcut_expense" android:shortcutLongLabel="@string/shortcut_expense_long">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.cloudnx.copiloto" android:targetClass="com.example.MainActivity">
+            <extra android:name="shortcut_action" android:value="expense" />
+        </intent>
+        <categories android:name="android.shortcut.conversation" />
+    </shortcut>
+    <shortcut android:shortcutId="trip" android:enabled="true" android:icon="@drawable/ic_shortcut_trip"
+        android:shortcutShortLabel="@string/shortcut_trip" android:shortcutLongLabel="@string/shortcut_trip_long">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.cloudnx.copiloto" android:targetClass="com.example.MainActivity">
+            <extra android:name="shortcut_action" android:value="trip" />
+        </intent>
+        <categories android:name="android.shortcut.conversation" />
+    </shortcut>
+    <shortcut android:shortcutId="stations" android:enabled="true" android:icon="@drawable/ic_shortcut_station"
+        android:shortcutShortLabel="@string/shortcut_stations" android:shortcutLongLabel="@string/shortcut_stations_long">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.cloudnx.copiloto" android:targetClass="com.example.MainActivity">
+            <extra android:name="shortcut_action" android:value="stations" />
+        </intent>
+        <categories android:name="android.shortcut.conversation" />
+    </shortcut>
+</shortcuts>

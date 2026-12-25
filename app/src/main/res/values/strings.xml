@@ -1,4 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Copiloto NX</string>
+    <string name="shortcut_fuel">Gasolina</string>
+    <string name="shortcut_fuel_long">Registrar gasolina</string>
+    <string name="shortcut_expense">Agregar gasto</string>
+    <string name="shortcut_expense_long">Agregar un gasto</string>
+    <string name="shortcut_trip">Grabación de viaje</string>
+    <string name="shortcut_trip_long">Grabar viaje GPS</string>
+    <string name="shortcut_stations">Gasolineras</string>
+    <string name="shortcut_stations_long">Ver gasolineras y cargas</string>
 </resources>

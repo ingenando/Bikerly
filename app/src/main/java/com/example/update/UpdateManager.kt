@@ -1,0 +1,88 @@
+package com.example.update
+
+import android.content.Context
+import android.content.Intent
+import androidx.core.content.FileProvider
+import com.example.BuildConfig
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+
+data class UpdateInfo(val version: String, val apkUrl: String, val notes: String)
+
+/**
+ * Actualizaciones internas desde GitHub Releases.
+ * OJO: el repo ingenando/Bikerly es privado; la API sin token responde 404.
+ * Nunca metas un token de GitHub en la app. Para que esto funcione de verdad
+ * hace falta un repo público solo de releases, un endpoint propio en Cloud NX
+ * que sirva el APK firmado, o descargar manualmente. El flujo de descarga e
+ * instalación ya queda listo para cualquiera de esas rutas públicas.
+ */
+object UpdateManager {
+    private const val LATEST_RELEASE_URL =
+        "https://api.github.com/repos/ingenando/Bikerly/releases/latest"
+
+    suspend fun check(): Result<UpdateInfo?> = withContext(Dispatchers.IO) {
+        runCatching {
+            val conn = (URL(LATEST_RELEASE_URL).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 12000; readTimeout = 12000
+                setRequestProperty("Accept", "application/vnd.github+json")
+                setRequestProperty("User-Agent", "CopilotoNX/${BuildConfig.VERSION_NAME}")
+            }
+            if (conn.responseCode == 404) {
+                throw IllegalStateException(
+                    "No se encontró una Release pública. El repo es privado: hace falta repo público de releases o endpoint en Cloud NX."
+                )
+            }
+            if (conn.responseCode !in 200..299) throw IllegalStateException("GitHub respondió ${conn.responseCode}")
+            val json = JSONObject(conn.inputStream.bufferedReader().readText())
+            val tag = json.optString("tag_name").removePrefix("v")
+            val assets = json.optJSONArray("assets")
+            var apkUrl: String? = null
+            if (assets != null) {
+                for (i in 0 until assets.length()) {
+                    val a = assets.getJSONObject(i)
+                    if (a.optString("name").endsWith(".apk", ignoreCase = true)) {
+                        apkUrl = a.optString("browser_download_url"); break
+                    }
+                }
+            }
+            if (tag.isBlank() || apkUrl.isNullOrBlank()) return@runCatching null
+            if (!isNewer(tag, BuildConfig.VERSION_NAME)) return@runCatching null
+            UpdateInfo(tag, apkUrl, json.optString("body"))
+        }
+    }
+
+    suspend fun downloadAndInstall(context: Context, info: UpdateInfo): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val dir = File(context.cacheDir, "updates").apply { mkdirs() }
+                val apk = File(dir, "copiloto-nx-${info.version}.apk")
+                val conn = (URL(info.apkUrl).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 20000; readTimeout = 60000
+                    setRequestProperty("User-Agent", "CopilotoNX/${BuildConfig.VERSION_NAME}")
+                }
+                if (conn.responseCode !in 200..299) throw IllegalStateException("Descarga falló: ${conn.responseCode}")
+                conn.inputStream.use { input -> apk.outputStream().use { input.copyTo(it) } }
+                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apk)
+                val intent = Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(uri, "application/vnd.android.package-archive")
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(intent)
+            }
+        }
+
+    private fun isNewer(candidate: String, current: String): Boolean {
+        fun parts(v: String) = v.split(".").map { it.filter { c -> c.isDigit() }.toIntOrNull() ?: 0 }
+        val a = parts(candidate); val b = parts(current)
+        for (i in 0 until maxOf(a.size, b.size)) {
+            val x = a.getOrElse(i) { 0 }; val y = b.getOrElse(i) { 0 }
+            if (x != y) return x > y
+        }
+        return false
+    }
+}
