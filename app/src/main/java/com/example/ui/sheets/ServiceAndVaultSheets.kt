@@ -29,15 +29,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -63,6 +60,7 @@ import com.example.domain.Formatters
 import com.example.ui.components.IosDateField
 import com.example.ui.components.IosTextField
 import com.example.ui.components.SecondaryGlassButton
+import com.example.ui.components.IosBottomSheet
 import com.example.ui.components.SheetHeader
 import com.example.ui.theme.GlassSurfaceElevated
 import com.example.ui.theme.IosBlue
@@ -82,7 +80,6 @@ fun ServiceLogSheet(
     onDismiss: () -> Unit,
     onSave: (ServiceLogEntity, Uri?) -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var dateMillis by remember { mutableLongStateOf(existing?.dateMillis ?: Formatters.todayMillis()) }
     var odometer by remember { mutableStateOf(existing?.let { Formatters.plainNumber(it.odometerKm) } ?: Formatters.plainNumber(defaultOdometer)) }
     var cost by remember { mutableStateOf(existing?.let { Formatters.plainNumber(it.cost) } ?: "") }
@@ -100,13 +97,7 @@ fun ServiceLogSheet(
     val odoNum = Formatters.parseNumber(odometer) ?: 0.0
     val isValid = parts.isNotBlank() && costNum >= 0.0
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = GlassSurfaceElevated,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        dragHandle = { BottomSheetDefaults.DragHandle(color = Color.White.copy(alpha = 0.25f)) }
-    ) {
+    IosBottomSheet(onDismiss = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -120,6 +111,7 @@ fun ServiceLogSheet(
                 title = if (existing == null) "Registrar servicio" else "Editar servicio",
                 onCancel = onDismiss,
                 confirmEnabled = isValid,
+                missingHint = if (parts.isBlank()) "Falta describir el servicio o las piezas." else null,
                 onConfirm = {
                     onSave(
                         ServiceLogEntity(
@@ -195,7 +187,6 @@ fun ReminderSheet(
     onDismiss: () -> Unit,
     onSave: (MaintenanceReminderEntity) -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var type by remember {
         mutableStateOf(
             existing?.let { runCatching { ReminderType.valueOf(it.type) }.getOrNull() } ?: initialType
@@ -215,13 +206,7 @@ fun ReminderSheet(
     var useDate by remember { mutableStateOf(existing?.nextDueDateMillis != null || initialType == ReminderType.TIME) }
     var notes by remember { mutableStateOf(existing?.notes ?: "") }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = GlassSurfaceElevated,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        dragHandle = { BottomSheetDefaults.DragHandle(color = Color.White.copy(alpha = 0.25f)) }
-    ) {
+    IosBottomSheet(onDismiss = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -235,6 +220,7 @@ fun ReminderSheet(
                 title = if (existing == null) "Nuevo recordatorio" else "Editar recordatorio",
                 onCancel = onDismiss,
                 confirmEnabled = title.isNotBlank(),
+                missingHint = "Falta el título del recordatorio.",
                 onConfirm = {
                     onSave(
                         MaintenanceReminderEntity(
@@ -303,7 +289,6 @@ fun IssueSheet(
     onDismiss: () -> Unit,
     onSave: (IssueEntity) -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var title by remember { mutableStateOf(existing?.title ?: "") }
     var severity by remember {
         mutableStateOf(
@@ -314,13 +299,7 @@ fun IssueSheet(
     var odometer by remember { mutableStateOf(existing?.let { Formatters.plainNumber(it.odometerKm) } ?: Formatters.plainNumber(currentOdometer)) }
     var notes by remember { mutableStateOf(existing?.notes ?: "") }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = GlassSurfaceElevated,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        dragHandle = { BottomSheetDefaults.DragHandle(color = Color.White.copy(alpha = 0.25f)) }
-    ) {
+    IosBottomSheet(onDismiss = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -335,6 +314,7 @@ fun IssueSheet(
                 subtitle = "Permanecerá abierta hasta que la marques como resuelta.",
                 onCancel = onDismiss,
                 confirmEnabled = title.isNotBlank(),
+                missingHint = "Falta describir la incidencia.",
                 onConfirm = {
                     onSave(
                         IssueEntity(
@@ -388,7 +368,6 @@ fun DocumentSheet(
     onDismiss: () -> Unit,
     onSave: (DocumentEntity, Uri?) -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var type by remember {
         mutableStateOf(
             existing?.let { runCatching { DocumentType.valueOf(it.type) }.getOrNull() } ?: DocumentType.SEGURO
@@ -406,13 +385,7 @@ fun DocumentSheet(
         if (uri != null) pickedUri = uri
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = GlassSurfaceElevated,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        dragHandle = { BottomSheetDefaults.DragHandle(color = Color.White.copy(alpha = 0.25f)) }
-    ) {
+    IosBottomSheet(onDismiss = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -427,6 +400,7 @@ fun DocumentSheet(
                 subtitle = "Guardado de forma privada solo en este dispositivo.",
                 onCancel = onDismiss,
                 confirmEnabled = title.isNotBlank(),
+                missingHint = "Falta el nombre del documento.",
                 onConfirm = {
                     onSave(
                         DocumentEntity(
