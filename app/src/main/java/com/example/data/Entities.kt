@@ -30,6 +30,8 @@ data class FuelLogEntity(
     val odometerKm: Double?,
     val isFullTank: Boolean,
     val notes: String = "",
+    val fuelType: String = "Magna",
+    val stationName: String = "",
     val isExample: Boolean = false
 )
 
@@ -58,6 +60,7 @@ data class MaintenanceReminderEntity(
     val title: String,
     val type: String, // ReminderType.name
     val intervalKm: Double? = null,
+    val intervalDays: Int? = null,
     val lastDoneKm: Double? = null,
     val nextDueKm: Double? = null,
     val nextDueDateMillis: Long? = null,

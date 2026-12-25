@@ -29,7 +29,9 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Calendar
 
 data class SelectedMonth(val year: Int, val monthZeroIndexed: Int) {
@@ -272,7 +274,7 @@ class BikerlyViewModel(application: Application) : AndroidViewModel(application)
                 lastDoneKm = if (reminder.intervalKm != null) currentOdo else reminder.lastDoneKm,
                 nextDueKm = nextKm ?: reminder.nextDueKm,
                 nextDueDateMillis = if (reminder.nextDueDateMillis != null) {
-                    System.currentTimeMillis() + 30L * 86_400_000L
+                    System.currentTimeMillis() + (reminder.intervalDays ?: 30).toLong() * 86_400_000L
                 } else null
             )
             repository.saveReminder(updated)
@@ -387,6 +389,34 @@ class BikerlyViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             repository.clearExampleData()
             _statusMessage.value = "Datos de ejemplo eliminados"
+        }
+    }
+
+    fun exportBackup(uri: Uri) {
+        viewModelScope.launch {
+            runCatching {
+                val json = repository.exportBackupJson()
+                withContext(Dispatchers.IO) {
+                    getApplication<Application>().contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(json.toByteArray(Charsets.UTF_8))
+                    } ?: error("No se pudo abrir el destino")
+                }
+            }.onSuccess { _statusMessage.value = "Respaldo guardado" }
+                .onFailure { _statusMessage.value = "No se pudo guardar el respaldo" }
+        }
+    }
+
+    fun importBackup(uri: Uri) {
+        viewModelScope.launch {
+            runCatching {
+                val text = withContext(Dispatchers.IO) {
+                    getApplication<Application>().contentResolver.openInputStream(uri)?.use { input ->
+                        input.readBytes().toString(Charsets.UTF_8)
+                    } ?: error("No se pudo abrir el archivo")
+                }
+                repository.importBackupJson(text)
+            }.onSuccess { _statusMessage.value = "Respaldo restaurado" }
+                .onFailure { _statusMessage.value = it.message ?: "No se pudo restaurar el respaldo" }
         }
     }
 

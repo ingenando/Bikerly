@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,6 +22,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.CloudUpload
+import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.FolderShared
@@ -67,10 +72,19 @@ fun SettingsScreen(
     onOpenExpenses: () -> Unit,
     onLoadExampleData: () -> Unit,
     onClearExampleData: () -> Unit,
-    onResetAllData: () -> Unit
+    onResetAllData: () -> Unit,
+    onExportBackup: (Uri) -> Unit = {},
+    onImportBackup: (Uri) -> Unit = {}
 ) {
     var confirmClearExamples by remember { mutableStateOf(false) }
     var confirmResetAll by remember { mutableStateOf(false) }
+    var pendingImportUri by remember { mutableStateOf<Uri?>(null) }
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri -> if (uri != null) onExportBackup(uri) }
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri -> if (uri != null) pendingImportUri = uri }
 
     val bike = state.bike
 
@@ -160,6 +174,35 @@ fun SettingsScreen(
 
             item {
                 GlassGroupedSection(
+                    header = "Respaldo",
+                    footer = "Guarda el respaldo en Drive, Descargas o donde quieras con el selector de Android. No pide tu cuenta ni contraseñas. Al restaurar se reemplazan los datos locales; las fotos de documentos no viajan en el archivo."
+                ) {
+                    GroupedRow(
+                        title = "Guardar respaldo en Drive",
+                        subtitle = "Exporta moto, gasolina, servicios, viajes y gastos en JSON",
+                        leadingIcon = Icons.Rounded.CloudUpload,
+                        leadingTint = IosBlue,
+                        leadingBg = IosBlueSoft,
+                        showChevron = true,
+                        onClick = { exportLauncher.launch("copiloto-nx-respaldo.json") },
+                        testTag = "settings_export_backup_row"
+                    )
+                    GroupedRow(
+                        title = "Restaurar respaldo",
+                        subtitle = "Elige un respaldo de Copiloto NX desde Drive o tu teléfono",
+                        leadingIcon = Icons.Rounded.FileDownload,
+                        leadingTint = IosCyan,
+                        leadingBg = IosCyanSoft,
+                        showChevron = true,
+                        showDivider = false,
+                        onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
+                        testTag = "settings_import_backup_row"
+                    )
+                }
+            }
+
+            item {
+                GlassGroupedSection(
                     header = "Zona de peligro",
                     footer = "Reiniciar borra todos los datos locales de esta app. No se puede deshacer."
                 ) {
@@ -200,7 +243,7 @@ fun SettingsScreen(
                             )
                             Spacer(Modifier.height(2.dp))
                             Text(
-                                text = "Respaldo automático desactivado para proteger tus documentos personales.",
+                                text = "Copiloto NX guarda tus datos en el dispositivo. El respaldo en Drive es manual y tú eliges el archivo.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = TextTertiary
                             )
@@ -222,6 +265,20 @@ fun SettingsScreen(
                 onClearExampleData()
             },
             onDismiss = { confirmClearExamples = false }
+        )
+    }
+
+    if (pendingImportUri != null) {
+        IosConfirmDialog(
+            title = "¿Restaurar este respaldo?",
+            message = "Se reemplazarán los datos locales actuales por los del archivo elegido. Si quieres conservar lo de hoy, guarda primero un respaldo nuevo.",
+            confirmLabel = "Restaurar",
+            isDestructive = true,
+            onConfirm = {
+                pendingImportUri?.let(onImportBackup)
+                pendingImportUri = null
+            },
+            onDismiss = { pendingImportUri = null }
         )
     }
 

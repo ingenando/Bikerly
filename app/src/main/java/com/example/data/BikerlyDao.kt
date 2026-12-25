@@ -52,6 +52,9 @@ interface BikerlyDao {
     @Query("SELECT * FROM service_logs ORDER BY dateMillis DESC, id DESC")
     fun observeServiceLogs(): Flow<List<ServiceLogEntity>>
 
+    @Query("SELECT * FROM service_logs")
+    suspend fun getServiceLogsOnce(): List<ServiceLogEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertServiceLog(log: ServiceLogEntity): Long
 
@@ -70,6 +73,9 @@ interface BikerlyDao {
     // Reminders
     @Query("SELECT * FROM maintenance_reminders ORDER BY isActive DESC, id DESC")
     fun observeReminders(): Flow<List<MaintenanceReminderEntity>>
+
+    @Query("SELECT * FROM maintenance_reminders")
+    suspend fun getRemindersOnce(): List<MaintenanceReminderEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertReminder(reminder: MaintenanceReminderEntity): Long
@@ -90,6 +96,9 @@ interface BikerlyDao {
     @Query("SELECT * FROM issues ORDER BY isResolved ASC, dateMillis DESC, id DESC")
     fun observeIssues(): Flow<List<IssueEntity>>
 
+    @Query("SELECT * FROM issues")
+    suspend fun getIssuesOnce(): List<IssueEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertIssue(issue: IssueEntity): Long
 
@@ -108,6 +117,9 @@ interface BikerlyDao {
     // Trips
     @Query("SELECT * FROM trips ORDER BY dateMillis DESC, id DESC")
     fun observeTrips(): Flow<List<TripEntity>>
+
+    @Query("SELECT * FROM trips")
+    suspend fun getTripsOnce(): List<TripEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertTrip(trip: TripEntity): Long
@@ -128,6 +140,9 @@ interface BikerlyDao {
     @Query("SELECT * FROM daily_checkins ORDER BY dateMillis DESC, id DESC")
     fun observeDailyCheckIns(): Flow<List<DailyCheckInEntity>>
 
+    @Query("SELECT * FROM daily_checkins")
+    suspend fun getDailyCheckInsOnce(): List<DailyCheckInEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertDailyCheckIn(checkIn: DailyCheckInEntity): Long
 
@@ -143,6 +158,9 @@ interface BikerlyDao {
     // Expenses
     @Query("SELECT * FROM expenses ORDER BY dateMillis DESC, id DESC")
     fun observeExpenses(): Flow<List<ExpenseEntity>>
+
+    @Query("SELECT * FROM expenses")
+    suspend fun getExpensesOnce(): List<ExpenseEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertExpense(expense: ExpenseEntity): Long
@@ -162,6 +180,9 @@ interface BikerlyDao {
     // Documents
     @Query("SELECT * FROM documents ORDER BY id DESC")
     fun observeDocuments(): Flow<List<DocumentEntity>>
+
+    @Query("SELECT * FROM documents")
+    suspend fun getDocumentsOnce(): List<DocumentEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertDocument(doc: DocumentEntity): Long

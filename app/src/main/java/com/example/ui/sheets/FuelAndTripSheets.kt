@@ -1,5 +1,6 @@
 package com.example.ui.sheets
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -101,6 +102,7 @@ fun FuelLogSheet(
     existing: FuelLogEntity?,
     defaultOdometer: Double?,
     defaultPrice: Double?,
+    favoriteStations: List<String> = emptyList(),
     onDismiss: () -> Unit,
     onSave: (FuelLogEntity) -> Unit
 ) {
@@ -111,6 +113,14 @@ fun FuelLogSheet(
     var odometer by remember { mutableStateOf(existing?.odometerKm?.let { Formatters.plainNumber(it) } ?: (if (existing == null) defaultOdometer?.let { Formatters.plainNumber(it) } ?: "" else "")) }
     var isFullTank by remember { mutableStateOf(existing?.isFullTank ?: true) }
     var notes by remember { mutableStateOf(existing?.notes ?: "") }
+    var fuelType by remember { mutableStateOf(existing?.fuelType?.ifBlank { "Magna" } ?: "Magna") }
+    var stationName by remember { mutableStateOf(existing?.stationName ?: "") }
+    var timeText by remember {
+        mutableStateOf(
+            java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
+                .format(java.util.Date(existing?.dateMillis ?: System.currentTimeMillis()))
+        )
+    }
 
     val litersNum = Formatters.parseNumber(liters) ?: 0.0
     val totalNum = Formatters.parseNumber(total) ?: 0.0
@@ -139,20 +149,88 @@ fun FuelLogSheet(
                     onSave(
                         FuelLogEntity(
                             id = existing?.id ?: 0L,
-                            dateMillis = dateMillis,
+                            dateMillis = run {
+                                val parts = timeText.split(":")
+                                val cal = java.util.Calendar.getInstance().apply { timeInMillis = dateMillis }
+                                val hh = parts.getOrNull(0)?.toIntOrNull()
+                                val mm = parts.getOrNull(1)?.toIntOrNull()
+                                if (hh != null && mm != null && hh in 0..23 && mm in 0..59) {
+                                    cal.set(java.util.Calendar.HOUR_OF_DAY, hh)
+                                    cal.set(java.util.Calendar.MINUTE, mm)
+                                }
+                                cal.timeInMillis
+                            },
                             liters = litersNum,
                             pricePerLiter = finalPrice,
                             totalPaid = finalTotal,
                             odometerKm = Formatters.parseNumber(odometer),
                             isFullTank = isFullTank,
                             notes = notes.trim(),
+                            fuelType = fuelType,
+                            stationName = stationName.trim(),
                             isExample = existing?.isExample ?: false
                         )
                     )
                     onDismiss()
                 }
             )
-            IosDateField("Fecha", dateMillis, onDateSelected = { dateMillis = it })
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                IosDateField("Fecha", dateMillis, onDateSelected = { dateMillis = it }, modifier = Modifier.weight(1.4f))
+                IosTextField(
+                    value = timeText,
+                    onValueChange = { timeText = it },
+                    label = "Hora",
+                    placeholder = "13:00",
+                    modifier = Modifier.weight(1f),
+                    testTag = "fuel_time_input"
+                )
+            }
+            Text("Tipo de gasolina", style = MaterialTheme.typography.labelLarge, color = TextSecondary)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                listOf("Magna", "Premium").forEach { option ->
+                    val selected = fuelType == option
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (selected) IosBlue else GlassSurfaceElevated,
+                        modifier = Modifier.weight(1f).clickable { fuelType = option }
+                    ) {
+                        Text(
+                            text = if (option == "Magna") "Magna (verde)" else "Premium (roja)",
+                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                            color = if (selected) Color.White else TextPrimary,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+                        )
+                    }
+                }
+            }
+            IosTextField(
+                value = stationName,
+                onValueChange = { stationName = it },
+                label = "Gasolinera (opcional)",
+                placeholder = "Ej. Pemex Tenango",
+                testTag = "fuel_station_input"
+            )
+            if (favoriteStations.isNotEmpty()) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    favoriteStations.take(6).forEach { station ->
+                        Surface(
+                            shape = CircleShape,
+                            color = if (stationName == station) IosBlueSoft else GlassSurfaceElevated,
+                            modifier = Modifier.clickable { stationName = station }
+                        ) {
+                            Text(station, style = MaterialTheme.typography.labelLarge, color = TextPrimary,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
+                        }
+                    }
+                }
+            }
+            if (defaultOdometer != null && existing == null) {
+                Text(
+                    text = "Último odómetro conocido: ${Formatters.kmInt(defaultOdometer)}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = TextTertiary
+                )
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 IosTextField(
                     value = liters,
@@ -194,7 +272,7 @@ fun FuelLogSheet(
                         total = raw
                         val l = Formatters.parseNumber(liters)
                         val t = Formatters.parseNumber(raw)
-                        if (l != null && t != null && l > 0 && price.isBlank()) {
+                        if (l != null && t != null && l > 0) {
                             price = Formatters.plainNumber(t / l)
                         }
                     },
@@ -242,7 +320,7 @@ fun FuelLogSheet(
                 value = notes,
                 onValueChange = { notes = it },
                 label = "Notas (opcional)",
-                placeholder = "Estación, observación, etc.",
+                placeholder = "Observación opcional",
                 singleLine = false
             )
         }

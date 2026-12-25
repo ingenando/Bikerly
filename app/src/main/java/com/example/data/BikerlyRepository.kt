@@ -176,6 +176,35 @@ class BikerlyRepository(
         }
     }
 
+    suspend fun exportBackupJson(): String = BackupManager.exportJson(
+        bike = dao.getBikeProfileOnce(),
+        fuel = dao.getFuelLogsOnce(),
+        services = dao.getServiceLogsOnce(),
+        reminders = dao.getRemindersOnce(),
+        issues = dao.getIssuesOnce(),
+        trips = dao.getTripsOnce(),
+        checkIns = dao.getDailyCheckInsOnce(),
+        expenses = dao.getExpensesOnce(),
+        documents = dao.getDocumentsOnce()
+    )
+
+    /** Restaura reemplazando los datos locales. Devuelve true si venía perfil de moto. */
+    suspend fun importBackupJson(text: String): Boolean {
+        val parsed = BackupManager.parse(text)
+        dao.clearAllData()
+        parsed.bike?.let { dao.upsertBikeProfile(it) }
+        parsed.fuel.forEach { dao.insertFuelLog(it) }
+        parsed.services.forEach { dao.insertServiceLog(it) }
+        parsed.reminders.forEach { dao.insertReminder(it) }
+        parsed.issues.forEach { dao.insertIssue(it) }
+        parsed.trips.forEach { dao.insertTrip(it) }
+        parsed.checkIns.forEach { dao.insertDailyCheckIn(it) }
+        parsed.expenses.forEach { dao.insertExpense(it) }
+        parsed.documents.forEach { dao.insertDocument(it) }
+        if (parsed.bike != null) prefs.setOnboardingComplete(true)
+        return parsed.bike != null
+    }
+
     suspend fun resetAllData() {
         dao.clearAllData()
         prefs.setOnboardingComplete(false)

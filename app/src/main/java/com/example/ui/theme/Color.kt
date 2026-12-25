@@ -21,6 +21,7 @@ val GroupDivider = Color(0xFF38383A)
 val IosBlue = Color(0xFF0A84FF)
 val IosBlueSoft = Color(0x290A84FF)
 val IosBlueBright = Color(0xFF409CFF)
+val NxBlueSoft = Color(0xFFA8C7FA) // Cloud NX / Pixel blue
 
 val IosMint = Color(0xFF30D158)              // Confirmed / Resolved / Optimal
 val IosMintSoft = Color(0x2630D158)

@@ -19,7 +19,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ExpenseEntity::class,
         DocumentEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class BikerlyDatabase : RoomDatabase() {
@@ -77,6 +77,14 @@ abstract class BikerlyDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE fuel_logs ADD COLUMN fuelType TEXT NOT NULL DEFAULT 'Magna'")
+                db.execSQL("ALTER TABLE fuel_logs ADD COLUMN stationName TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE maintenance_reminders ADD COLUMN intervalDays INTEGER")
+            }
+        }
+
         fun getInstance(context: Context): BikerlyDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -84,7 +92,7 @@ abstract class BikerlyDatabase : RoomDatabase() {
                     BikerlyDatabase::class.java,
                     "bikerly_local.db"
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .build()
                     .also { INSTANCE = it }
             }

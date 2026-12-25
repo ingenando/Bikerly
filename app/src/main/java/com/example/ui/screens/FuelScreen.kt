@@ -287,7 +287,7 @@ fun FuelScreen(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Text(
-                                        text = if (log.isFullTank) "Tanque lleno" else "Carga parcial",
+                                        text = (if (log.isFullTank) "Tanque lleno" else "Carga parcial") + " · " + log.fuelType.ifBlank { "Magna" } + (if (log.stationName.isNotBlank()) " · " + log.stationName else ""),
                                         style = MaterialTheme.typography.titleMedium,
                                         color = TextPrimary
                                     )

@@ -205,6 +205,7 @@ fun ReminderSheet(
     }
     var useDate by remember { mutableStateOf(existing?.nextDueDateMillis != null || initialType == ReminderType.TIME) }
     var notes by remember { mutableStateOf(existing?.notes ?: "") }
+    var intervalDays by remember { mutableStateOf(existing?.intervalDays?.toString() ?: "90") }
 
     IosBottomSheet(onDismiss = onDismiss) {
         Column(
@@ -228,6 +229,7 @@ fun ReminderSheet(
                             title = title.trim(),
                             type = type.name,
                             intervalKm = if (type == ReminderType.KM) Formatters.parseNumber(intervalKm) else null,
+                            intervalDays = if (type == ReminderType.TIME) intervalDays.toIntOrNull() else existing?.intervalDays,
                             lastDoneKm = existing?.lastDoneKm ?: if (type == ReminderType.KM) currentOdometer else null,
                             nextDueKm = if (type == ReminderType.KM) Formatters.parseNumber(nextDueKm) else null,
                             nextDueDateMillis = if (type == ReminderType.TIME || (type == ReminderType.INSPECTION && useDate)) nextDateMillis else null,
@@ -239,6 +241,45 @@ fun ReminderSheet(
                     onDismiss()
                 }
             )
+            if (existing == null) {
+                Text("Mantenimientos sugeridos · puedes editar el intervalo", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    data class Preset(val label: String, val km: Double?, val days: Int?, val presetType: ReminderType)
+                    listOf(
+                        Preset("Cambio de aceite", 3000.0, 90, ReminderType.KM),
+                        Preset("Tensión y lubricación de cadena", 500.0, 14, ReminderType.KM),
+                        Preset("Balatas / frenos", 5000.0, 180, ReminderType.KM),
+                        Preset("Llantas y presión", 1000.0, 30, ReminderType.INSPECTION),
+                        Preset("Bujía", 8000.0, 365, ReminderType.KM),
+                        Preset("Filtro de aire", 6000.0, 180, ReminderType.KM),
+                        Preset("Líquido de frenos", 10000.0, 365, ReminderType.TIME)
+                    ).forEach { preset ->
+                        val selected = title == preset.label
+                        Surface(
+                            shape = CircleShape,
+                            color = if (selected) IosBlueSoft else Color.White.copy(alpha = 0.06f),
+                            onClick = {
+                                title = preset.label
+                                type = preset.presetType
+                                if (preset.km != null) {
+                                    intervalKm = Formatters.plainNumber(preset.km)
+                                    nextDueKm = Formatters.plainNumber(currentOdometer + preset.km)
+                                }
+                                if (preset.days != null) {
+                                    intervalDays = preset.days.toString()
+                                    nextDateMillis = System.currentTimeMillis() + preset.days.toLong() * 86_400_000L
+                                    useDate = true
+                                }
+                            },
+                            modifier = Modifier.heightIn(min = 44.dp)
+                        ) {
+                            Text(preset.label, style = MaterialTheme.typography.labelLarge,
+                                color = if (selected) IosBlue else TextSecondary,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp))
+                        }
+                    }
+                }
+            }
             Text("Tipo", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ReminderType.entries.forEach { rt ->
@@ -268,7 +309,10 @@ fun ReminderSheet(
                     IosTextField(nextDueKm, { nextDueKm = it }, "Próximo a los", suffix = "km", keyboardType = KeyboardType.Decimal, modifier = Modifier.weight(1f))
                 }
             } else if (type == ReminderType.TIME) {
-                IosDateField("Próxima fecha", nextDateMillis, onDateSelected = { nextDateMillis = it })
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    IosTextField(intervalDays, { intervalDays = it.filter { c -> c.isDigit() } }, "Cada", suffix = "días", keyboardType = KeyboardType.Number, modifier = Modifier.weight(1f))
+                    IosDateField("Próxima fecha", nextDateMillis, onDateSelected = { nextDateMillis = it }, modifier = Modifier.weight(1.4f))
+                }
             } else {
                 Text(
                     text = "Útil para revisiones visuales rápidas (frenos, luces, llantas, tornillería).",

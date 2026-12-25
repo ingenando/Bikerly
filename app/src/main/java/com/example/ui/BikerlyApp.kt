@@ -196,6 +196,8 @@ fun BikerlyApp(vm: BikerlyViewModel = viewModel()) {
                                     recordingState = recordingState,
                                     onEditOdometer = { activeSheet = ActiveSheet.Odometer },
                                     onQuickFuel = { activeSheet = ActiveSheet.Fuel(null) },
+                                    onQuickService = { activeSheet = ActiveSheet.Service(null) },
+                                    onQuickExpense = { activeSheet = ActiveSheet.Expense(null) },
                                     onStartOrOpenTrip = { selectedTab = BikerlyTab.TRIPS },
                                     onOpenDailyCheckIn = { activeSheet = ActiveSheet.DailyCheckIn },
                                     onOpenServices = { selectedTab = BikerlyTab.SERVICES },
@@ -260,7 +262,9 @@ fun BikerlyApp(vm: BikerlyViewModel = viewModel()) {
                                     onOpenExpenses = { subScreen = SubScreen.Expenses },
                                     onLoadExampleData = { vm.loadExampleData(createDemoBikeIfMissing = false) },
                                     onClearExampleData = vm::clearExampleData,
-                                    onResetAllData = vm::resetAllData
+                                    onResetAllData = vm::resetAllData,
+                                    onExportBackup = vm::exportBackup,
+                                    onImportBackup = vm::importBackup
                                 )
                             }
                         }
@@ -331,6 +335,7 @@ fun BikerlyApp(vm: BikerlyViewModel = viewModel()) {
             existing = sheet.existing,
             defaultOdometer = defaultOdo,
             defaultPrice = state.fuelSummary.lastPricePerLiter,
+            favoriteStations = state.fuelLogs.map { it.stationName.trim() }.filter { it.isNotEmpty() }.distinct(),
             onDismiss = { activeSheet = ActiveSheet.None },
             onSave = vm::saveFuelLog
         )
