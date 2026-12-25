@@ -7,13 +7,14 @@ import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 
 private val BikerlyDarkScheme = darkColorScheme(
-    primary = IosBlue,
-    onPrimary = TextPrimary,
+    primary = NxBlueSoft,
+    onPrimary = Color(0xFF0B1B33),
     primaryContainer = IosBlueSoft,
     onPrimaryContainer = IosBlueBright,
     secondary = IosCyan,
@@ -44,10 +45,10 @@ private val BikerlyDarkScheme = darkColorScheme(
 )
 
 val BikerlyShapes = Shapes(
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(16.dp),
-    extraLarge = RoundedCornerShape(24.dp)
+    small = RoundedCornerShape(14.dp),
+    medium = RoundedCornerShape(20.dp),
+    large = RoundedCornerShape(24.dp),
+    extraLarge = RoundedCornerShape(32.dp)
 )
 
 @Composable

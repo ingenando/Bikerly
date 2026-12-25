@@ -21,7 +21,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Route
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -40,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.TripEntity
 import com.example.domain.Formatters
+import com.example.gps.PlaceNames
 import com.example.gps.TripMetricsAnalyzer
 import com.example.ui.components.AltitudeProfileChart
 import com.example.ui.components.ExampleBadge
@@ -104,7 +108,7 @@ fun TripDetailScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = "${trip.origin} → ${trip.destination}",
+                            text = "${PlaceNames.display(trip.origin, "Inicio del viaje")} → ${PlaceNames.display(trip.destination, "Meta del viaje")}",
                             style = MaterialTheme.typography.headlineMedium,
                             color = TextPrimary,
                             modifier = Modifier.weight(1f, fill = false)
@@ -124,6 +128,24 @@ fun TripDetailScreen(
                             style = MaterialTheme.typography.labelMedium,
                             color = TextTertiary
                         )
+                    }
+                }
+            }
+
+            item {
+                Surface(shape = RoundedCornerShape(20.dp), color = Color(0xFF14181F), border = BorderStroke(0.5.dp, GlassHairline), modifier = Modifier.fillMaxWidth()) {
+                    Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.PlayArrow, contentDescription = "Inicio", tint = IosBlue, modifier = Modifier.size(22.dp))
+                        Column(modifier = Modifier.weight(1f).padding(horizontal = 8.dp)) {
+                            Text("Inicio", style = MaterialTheme.typography.labelMedium, color = TextTertiary)
+                            Text(PlaceNames.display(trip.origin, "Inicio del viaje"), style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                        }
+                        Icon(Icons.Rounded.Route, contentDescription = null, tint = TextTertiary, modifier = Modifier.size(20.dp))
+                        Column(modifier = Modifier.weight(1f).padding(horizontal = 8.dp)) {
+                            Text("Meta", style = MaterialTheme.typography.labelMedium, color = TextTertiary)
+                            Text(PlaceNames.display(trip.destination, "Meta del viaje"), style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                        }
+                        Icon(Icons.Rounded.Flag, contentDescription = "Meta", tint = IosBlue, modifier = Modifier.size(22.dp))
                     }
                 }
             }

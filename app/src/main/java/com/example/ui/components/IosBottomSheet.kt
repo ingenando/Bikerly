@@ -1,53 +1,47 @@
 package com.example.ui.components
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.BottomSheetDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.example.ui.theme.IosSheet
 
 /**
- * Common iOS-style bottom sheet for every form in the app.
- *
- * The sheet surface is fully opaque and the scrim is dark enough that the
- * screen behind (including the floating tab bar) cannot be read through it.
- * This fixes the transparency bug seen in Servicios and Bóveda sheets.
+ * Formularios largos en pantalla completa Cloud NX.
+ * Antes eran hojas inferiores y el gesto de scroll peleaba con el arrastre,
+ * provocando rebote. El nombre se conserva para no tocar cada formulario.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun IosBottomSheet(
     onDismiss: () -> Unit,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
+    BackHandler { onDismiss() }
+    Dialog(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = IosSheet,
-        contentColor = Color.White,
-        scrimColor = Color.Black.copy(alpha = 0.72f),
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        dragHandle = { BottomSheetDefaults.DragHandle(color = Color.White.copy(alpha = 0.35f)) }
+        properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Column(
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
+                .fillMaxSize()
                 .background(IosSheet)
+                .statusBarsPadding()
                 .navigationBarsPadding()
-                .imePadding(),
-            content = content
-        )
+                .imePadding()
+        ) {
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                content = content
+            )
+        }
     }
 }

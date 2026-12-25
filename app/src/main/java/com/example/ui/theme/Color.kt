@@ -2,25 +2,25 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// iOS grouped dark surfaces on pure OLED black. Cards and sheets are opaque
+// Cloud NX / Passly Material Expressive surfaces on pure OLED black. Cards and sheets are opaque
 // so text behind them never shows through; only the floating tab bar is
 // translucent, and even there the fill is dense enough to stay legible.
 val OledBlack = Color(0xFF000000)
-val IosCard = Color(0xFF1C1C1E)
-val IosField = Color(0xFF2C2C2E)
-val IosSheet = Color(0xFF1C1C1E)
+val IosCard = Color(0xFF14181F)
+val IosField = Color(0xFF202633)
+val IosSheet = Color(0xFF0B0E14)
 val GlassSurface = IosCard
 val GlassSurfaceElevated = IosSheet
 val GlassSurfaceSubtle = IosField
-val GlassBarFill = Color(0xE61C1C1E)         // Floating translucent bottom bar
-val GlassHairline = Color(0xFF38383A)
-val GlassHairlineStrong = Color(0xFF48484A)
-val GroupDivider = Color(0xFF38383A)
+val GlassBarFill = Color(0xE6141820)         // Floating translucent bottom bar
+val GlassHairline = Color(0xFF2A3342)
+val GlassHairlineStrong = Color(0xFF3A465C)
+val GroupDivider = Color(0xFF2A3342)
 
 // Primary Accent & Cool Semantic Tones (NO ORANGE)
-val IosBlue = Color(0xFF0A84FF)
-val IosBlueSoft = Color(0x290A84FF)
-val IosBlueBright = Color(0xFF409CFF)
+val IosBlue = Color(0xFFA8C7FA)
+val IosBlueSoft = Color(0x332563EB)
+val IosBlueBright = Color(0xFFD3E3FD)
 val NxBlueSoft = Color(0xFFA8C7FA) // Cloud NX / Pixel blue
 
 val IosMint = Color(0xFF30D158)              // Confirmed / Resolved / Optimal

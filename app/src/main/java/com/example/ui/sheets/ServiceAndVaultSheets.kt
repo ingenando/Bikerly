@@ -4,6 +4,12 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.result.IntentSenderRequest
+import androidx.compose.ui.platform.LocalContext
+import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
+import com.example.logging.AppLog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -230,7 +236,7 @@ fun ReminderSheet(
                             type = type.name,
                             intervalKm = if (type == ReminderType.KM) Formatters.parseNumber(intervalKm) else null,
                             intervalDays = if (type == ReminderType.TIME) intervalDays.toIntOrNull() else existing?.intervalDays,
-                            lastDoneKm = existing?.lastDoneKm ?: if (type == ReminderType.KM) currentOdometer else null,
+                            lastDoneKm = existing?.lastDoneKm,
                             nextDueKm = if (type == ReminderType.KM) Formatters.parseNumber(nextDueKm) else null,
                             nextDueDateMillis = if (type == ReminderType.TIME || (type == ReminderType.INSPECTION && useDate)) nextDateMillis else null,
                             notes = notes.trim(),
@@ -429,6 +435,16 @@ fun DocumentSheet(
         if (uri != null) pickedUri = uri
     }
 
+    val context = LocalContext.current
+    val scannerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+        val scan = GmsDocumentScanningResult.fromActivityResultIntent(result.data)
+        val uri = scan?.pages?.firstOrNull()?.imageUri
+        if (uri != null) {
+            pickedUri = uri
+            AppLog.init(context); AppLog.log("escáner", "documento recortado")
+        }
+    }
+
     IosBottomSheet(onDismiss = onDismiss) {
         Column(
             modifier = Modifier
@@ -500,6 +516,25 @@ fun DocumentSheet(
             }
             IosTextField(notes, { notes = it }, "Notas privadas (opcional)", singleLine = false)
 
+            SecondaryGlassButton(
+                text = "Escanear documento",
+                icon = Icons.Rounded.AddPhotoAlternate,
+                tint = IosBlue,
+                onClick = {
+                    val activity = context as? android.app.Activity
+                    if (activity != null) {
+                        val options = GmsDocumentScannerOptions.Builder()
+                            .setGalleryImportAllowed(true)
+                            .setPageLimit(2)
+                            .setResultFormats(GmsDocumentScannerOptions.RESULT_FORMAT_JPEG)
+                            .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_FULL)
+                            .build()
+                        GmsDocumentScanning.getClient(options).getStartScanIntent(activity)
+                            .addOnSuccessListener { sender -> scannerLauncher.launch(IntentSenderRequest.Builder(sender).build()) }
+                            .addOnFailureListener { AppLog.init(context); AppLog.log("escáner", "no disponible: ${it.javaClass.simpleName}") }
+                    }
+                }
+            )
             SecondaryGlassButton(
                 text = if (pickedUri != null || existingImagePath != null) "Cambiar imagen del documento" else "Adjuntar foto (bóveda local)",
                 icon = Icons.Rounded.AddPhotoAlternate,

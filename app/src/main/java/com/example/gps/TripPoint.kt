@@ -114,9 +114,13 @@ object TripMetricsAnalyzer {
 
             val segDistKm = haversineKm(prev.latitude, prev.longitude, curr.latitude, curr.longitude)
             val derivedSpeed = if (dtSec > 0) (segDistKm / (dtSec / 3600.0)) else 0.0
+            // Deriva GPS: parado, la posición brinca metros y el sensor puede
+            // reportar velocidad aunque no haya desplazamiento real.
+            val isDrift = segDistKm < 0.018 || (segDistKm < 0.035 && derivedSpeed < STOP_SPEED_THRESHOLD_KMH)
             val speedKmh = when {
-                curr.speedKmh > 0.1 && curr.speedKmh < 220.0 -> curr.speedKmh
-                derivedSpeed in 0.0..220.0 -> derivedSpeed
+                isDrift -> 0.0
+                derivedSpeed in STOP_SPEED_THRESHOLD_KMH..220.0 -> derivedSpeed
+                curr.speedKmh in STOP_SPEED_THRESHOLD_KMH..220.0 && segDistKm >= 0.035 -> curr.speedKmh
                 else -> 0.0
             }
 
@@ -176,8 +180,8 @@ object TripMetricsAnalyzer {
             expresswayTimeSeconds = expressSec,
             minAltitudeM = alts.minOrNull(),
             maxAltitudeM = alts.maxOrNull(),
-            originLabel = formatCoordLabel(points.first().latitude, points.first().longitude),
-            destinationLabel = formatCoordLabel(points.last().latitude, points.last().longitude)
+            originLabel = "Inicio del viaje",
+            destinationLabel = "Meta del viaje"
         )
     }
 

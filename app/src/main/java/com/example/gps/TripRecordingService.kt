@@ -24,6 +24,7 @@ import com.example.MainActivity
 import com.example.data.BikerlyDatabase
 import com.example.domain.BikerlyCalculator
 import com.example.domain.Formatters
+import com.example.logging.AppLog
 import com.google.android.gms.location.FusedLocationProviderClient
 import com.google.android.gms.location.LocationCallback
 import com.google.android.gms.location.LocationRequest
@@ -175,6 +176,7 @@ class TripRecordingService : Service() {
     }
 
     private fun beginRecording() {
+        AppLog.init(this); AppLog.log("gps", "grabación iniciada")
         if (isRecording) return
         if (!hasLocationPermission()) {
             stopSelf()
@@ -261,9 +263,9 @@ class TripRecordingService : Service() {
     private fun handleNewLocation(loc: Location) {
         if (!isRecording || isPaused) return
         // Filter noisy low-accuracy fixes
-        if (loc.hasAccuracy() && loc.accuracy > 55f) return
+        if (loc.hasAccuracy() && loc.accuracy > 35f) return
 
-        val speedKmh = if (loc.hasSpeed()) (loc.speed * 3.6).coerceIn(0.0, 220.0) else 0.0
+        var speedKmh = if (loc.hasSpeed()) (loc.speed * 3.6).coerceIn(0.0, 220.0) else 0.0
         val altM = if (loc.hasAltitude()) loc.altitude else null
         val pt = TripPoint(
             timestampMillis = loc.time.takeIf { it > 0L } ?: System.currentTimeMillis(),
@@ -274,7 +276,14 @@ class TripRecordingService : Service() {
         )
 
         synchronized(collectedPoints) {
-            collectedPoints.add(pt)
+            val last = collectedPoints.lastOrNull()
+            if (last != null) {
+                val movedKm = TripMetricsAnalyzer.haversineKm(last.latitude, last.longitude, pt.latitude, pt.longitude)
+                val elapsedMs = pt.timestampMillis - last.timestampMillis
+                if (movedKm < 0.008 && elapsedMs < 15_000L) return
+                if (movedKm < 0.018) speedKmh = 0.0
+            }
+            collectedPoints.add(pt.copy(speedKmh = speedKmh))
             val snapshot = collectedPoints.toList()
             val analyzed = TripMetricsAnalyzer.analyze(snapshot)
             TripRecordingStateHolder.update { curr ->
@@ -296,6 +305,7 @@ class TripRecordingService : Service() {
     }
 
     private fun finishAndSave() {
+        AppLog.log("gps", "grabación finalizada")
         if (!isRecording) {
             stopSelf()
             return
@@ -316,6 +326,8 @@ class TripRecordingService : Service() {
 
                 val trip = TripMetricsAnalyzer.toTripEntity(
                     points = finalPoints,
+                    originOverride = PlaceNames.label(applicationContext, finalPoints.firstOrNull(), "Inicio del viaje"),
+                    destinationOverride = PlaceNames.label(applicationContext, finalPoints.lastOrNull(), "Meta del viaje"),
                     estimatedCostPerKm = costPerKm,
                     purpose = "Trabajo",
                     notes = "Grabado con GPS en el dispositivo",

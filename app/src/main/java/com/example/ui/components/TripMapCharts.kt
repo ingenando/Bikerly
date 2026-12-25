@@ -55,89 +55,101 @@ import com.example.ui.theme.tabular
 import kotlin.math.cos
 
 /**
- * Mapa real OpenStreetMap (osmdroid, sin llave de Google) con la ruta sobre calles.
- * Si no hay internet, osmdroid usa su caché de mosaicos; la ruta y los pines se
- * siguen dibujando aunque el fondo no cargue.
+ * Mapa real OpenStreetMap (osmdroid, sin llave de Google).
+ * Overlays y zoom se configuran una sola vez: reconfigurar en cada
+ * recomposición congelaba el detalle al hacer scroll y volver de recientes.
  */
 @Composable
 fun RouteMapCanvas(
     points: List<TripPoint>,
     modifier: Modifier = Modifier
 ) {
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(20.dp)
     val context = LocalContext.current
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     Box(
         modifier = modifier
             .fillMaxWidth()
             .height(240.dp)
             .clip(shape)
             .background(Color(0xFF0A0C10))
-            .border(0.75.dp, GlassHairline, shape)
+            .border(0.5.dp, GlassHairline, shape)
     ) {
         if (points.size < 2) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(
-                    text = "Sin trazo GPS para este viaje",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = TextTertiary
-                )
+                Text("Sin trazo GPS para este viaje", style = MaterialTheme.typography.bodyMedium, color = TextTertiary)
             }
             return@Box
         }
         val geoPoints = remember(points) { points.map { GeoPoint(it.latitude, it.longitude) } }
-        val mapView = remember {
-            Configuration.getInstance().userAgentValue = context.packageName
+        val mapView = remember(geoPoints) {
+            val config = Configuration.getInstance()
+            config.load(context, context.getSharedPreferences("osmdroid", android.content.Context.MODE_PRIVATE))
+            config.userAgentValue = "CopilotoNX/1.3.0 (Android; com.cloudnx.copiloto)"
+            config.osmdroidBasePath = java.io.File(context.cacheDir, "osmdroid").apply { mkdirs() }
+            config.osmdroidTileCache = java.io.File(config.osmdroidBasePath, "tiles").apply { mkdirs() }
+            config.tileFileSystemCacheMaxBytes = 80L * 1024L * 1024L
+            com.example.logging.AppLog.init(context)
+            com.example.logging.AppLog.log("mapa", "cargando tiles OSM")
             MapView(context).apply {
                 setTileSource(TileSourceFactory.MAPNIK)
+                setUseDataConnection(true)
                 setMultiTouchControls(true)
+                setBuiltInZoomControls(false)
                 isHorizontalMapRepetitionEnabled = false
                 isVerticalMapRepetitionEnabled = false
-            }
-        }
-        DisposableEffect(mapView) {
-            mapView.onResume()
-            onDispose { mapView.onPause(); mapView.onDetach() }
-        }
-        AndroidView(
-            factory = { mapView },
-            modifier = Modifier.fillMaxSize(),
-            update = { map ->
-                map.overlays.clear()
-                val line = Polyline(map).apply {
+                minZoomLevel = 3.0
+                maxZoomLevel = 19.0
+                overlays.add(Polyline(this).apply {
                     setPoints(geoPoints)
-                    outlinePaint.color = android.graphics.Color.rgb(10, 132, 255)
-                    outlinePaint.strokeWidth = 10f
+                    outlinePaint.color = android.graphics.Color.rgb(37, 99, 235)
+                    outlinePaint.strokeWidth = 11f
                     outlinePaint.strokeCap = android.graphics.Paint.Cap.ROUND
                     outlinePaint.strokeJoin = android.graphics.Paint.Join.ROUND
-                }
-                map.overlays.add(line)
-                map.overlays.add(Marker(map).apply {
-                    position = geoPoints.first(); title = "Inicio"
+                })
+                overlays.add(Marker(this).apply {
+                    position = geoPoints.first(); title = "Inicio"; snippet = "Salida"
                     setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
                 })
-                map.overlays.add(Marker(map).apply {
-                    position = geoPoints.last(); title = "Fin"
+                overlays.add(Marker(this).apply {
+                    position = geoPoints.last(); title = "Meta"; snippet = "Llegada"
                     setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
                 })
-                map.post {
+                post {
                     runCatching {
                         val box = BoundingBox.fromGeoPoints(geoPoints)
-                        map.zoomToBoundingBox(box, false, 72)
-                    }
+                        if (box.latNorth == box.latSouth && box.lonEast == box.lonWest) {
+                            controller.setZoom(16.0); controller.setCenter(geoPoints.first())
+                        } else {
+                            zoomToBoundingBox(box, false, 72)
+                        }
+                    }.onFailure { com.example.logging.AppLog.log("mapa", "zoom falló: ${it.javaClass.simpleName}") }
                 }
-                map.invalidate()
             }
-        )
+        }
+        DisposableEffect(mapView, lifecycleOwner) {
+            val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+                when (event) {
+                    androidx.lifecycle.Lifecycle.Event.ON_RESUME -> mapView.onResume()
+                    androidx.lifecycle.Lifecycle.Event.ON_PAUSE -> mapView.onPause()
+                    else -> Unit
+                }
+            }
+            lifecycleOwner.lifecycle.addObserver(observer)
+            mapView.onResume()
+            onDispose {
+                lifecycleOwner.lifecycle.removeObserver(observer)
+                mapView.onPause()
+                mapView.onDetach()
+            }
+        }
+        AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
         Text(
             text = "© OpenStreetMap contributors",
             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
             color = TextSecondary,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(8.dp)
-                .clip(CircleShape)
-                .background(Color.Black.copy(alpha = 0.65f))
-                .padding(horizontal = 8.dp, vertical = 4.dp)
+            modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp).clip(CircleShape)
+                .background(Color.Black.copy(alpha = 0.65f)).padding(horizontal = 8.dp, vertical = 4.dp)
         )
     }
 }

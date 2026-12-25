@@ -1,6 +1,18 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import android.net.Uri
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Slider
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,7 +21,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -44,8 +55,10 @@ import com.example.ui.theme.TextSecondary
 @Composable
 fun BikeProfileScreen(
     bike: BikeProfile?,
+    bikePhotoPath: String? = null,
     onBack: () -> Unit,
-    onSave: (BikeProfile) -> Unit
+    onSave: (BikeProfile) -> Unit,
+    onSavePhoto: (Uri, Float) -> Unit = { _, _ -> }
 ) {
     BackHandler { onBack() }
 
@@ -60,6 +73,11 @@ fun BikeProfileScreen(
     var tankCap by remember(bike) { mutableStateOf(bike?.let { Formatters.plainNumber(it.tankCapacityLiters) } ?: "14") }
     var reserve by remember(bike) { mutableStateOf(bike?.let { Formatters.plainNumber(it.reserveLiters) } ?: "2") }
     var wearCost by remember(bike) { mutableStateOf(bike?.let { Formatters.plainNumber(it.wearCostPerKm) } ?: "0.45") }
+    var pickedPhoto by remember { mutableStateOf<Uri?>(null) }
+    var photoZoom by remember { mutableStateOf(1f) }
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) pickedPhoto = uri
+    }
 
     val isValid = brand.isNotBlank() && model.isNotBlank() && Formatters.parseNumber(odometer) != null
     val initial = remember(bike) {
@@ -103,6 +121,31 @@ fun BikeProfileScreen(
                     text = "Perfil de la moto",
                     style = MaterialTheme.typography.headlineMedium,
                     color = TextPrimary
+                )
+            }
+
+            GlassCard(contentPadding = PaddingValues(16.dp)) {
+                Text("Foto de tu moto", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                Text("Opcional. Elige una foto horizontal, moto completa; se recorta 16:9 para Inicio.", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                Spacer(Modifier.height(10.dp))
+                Box(modifier = Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(18.dp)).background(androidx.compose.ui.graphics.Color(0xFF202633))) {
+                    when {
+                        pickedPhoto != null -> AsyncImage(model = pickedPhoto, contentDescription = "Vista previa", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                        !bikePhotoPath.isNullOrBlank() -> AsyncImage(model = java.io.File(bikePhotoPath), contentDescription = "Foto actual", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                        else -> Text("Sin foto · se usa la imagen genérica", color = TextSecondary, modifier = Modifier.align(Alignment.Center))
+                    }
+                }
+                if (pickedPhoto != null) {
+                    Text("Zoom del recorte", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
+                    Slider(value = photoZoom, onValueChange = { photoZoom = it }, valueRange = 1f..2.5f)
+                    PrimaryIosButton(text = "Usar esta foto", enabled = true, onClick = { pickedPhoto?.let { onSavePhoto(it, photoZoom) } }, testTag = "profile_photo_save")
+                }
+                Spacer(Modifier.height(8.dp))
+                PrimaryIosButton(
+                    text = if (bikePhotoPath.isNullOrBlank()) "Elegir foto" else "Cambiar foto",
+                    enabled = true,
+                    onClick = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                    testTag = "profile_photo_pick"
                 )
             }
 

@@ -46,6 +46,7 @@ data class BikerlyUiState(
     val isLoading: Boolean = true,
     val onboardingComplete: Boolean = false,
     val bike: BikeProfile? = null,
+    val bikePhotoPath: String? = null,
     val fuelLogs: List<FuelLogEntity> = emptyList(),
     val serviceLogs: List<ServiceLogEntity> = emptyList(),
     val reminders: List<MaintenanceReminderEntity> = emptyList(),
@@ -107,10 +108,12 @@ class BikerlyViewModel(application: Application) : AndroidViewModel(application)
         coreDataFlow,
         extraDataFlow,
         _selectedMonth,
-        _statusMessage
-    ) { core, extra, selMonth, message ->
+        _statusMessage,
+        repository.bikePhotoPath
+    ) { core, extra, selMonth, message, bikePhoto ->
         val fuelSummary = BikerlyCalculator.computeFuelSummary(
             bike = core.bike,
+            bikePhotoPath = bikePhoto,
             logsDesc = core.fuelLogs,
             services = core.serviceLogs,
             expenses = extra.expenses,
@@ -149,6 +152,7 @@ class BikerlyViewModel(application: Application) : AndroidViewModel(application)
             isLoading = false,
             onboardingComplete = core.onboardingComplete && core.bike != null,
             bike = core.bike,
+            bikePhotoPath = bikePhoto,
             fuelLogs = core.fuelLogs,
             serviceLogs = core.serviceLogs,
             reminders = core.reminders,
@@ -216,6 +220,12 @@ class BikerlyViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             repository.saveBikeProfile(profile.copy(id = 1, isExample = false))
             _statusMessage.value = "Perfil actualizado"
+        }
+    }
+
+    fun saveBikePhoto(uri: android.net.Uri, zoom: Float) {
+        viewModelScope.launch {
+            _statusMessage.value = if (repository.saveBikePhoto(uri, zoom)) "Foto de tu moto guardada" else "No se pudo guardar la foto"
         }
     }
 

@@ -61,6 +61,7 @@ import androidx.core.content.ContextCompat
 import com.example.data.TripEntity
 import com.example.domain.Formatters
 import com.example.gps.LiveRecordingState
+import com.example.gps.PlaceNames
 import com.example.gps.TripRecordingService
 import com.example.ui.components.EmptyGlassState
 import com.example.ui.components.ExampleBadge
@@ -378,7 +379,7 @@ private fun TripListRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
-                    text = "${trip.origin} → ${trip.destination}",
+                    text = "${PlaceNames.display(trip.origin, "Inicio")} → ${PlaceNames.display(trip.destination, "Meta")}",
                     style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
                     color = TextPrimary,
                     maxLines = 1,

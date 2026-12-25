@@ -361,7 +361,8 @@ private fun ReminderCard(
     onDelete: () -> Unit
 ) {
     val r = status.reminder
-    val (uTint, uBg) = statusColorsFor(status.urgency.label)
+    val statusLabel = if (r.lastDoneKm == null && status.urgency.name == "OK") "Próximo" else status.urgency.label
+    val (uTint, uBg) = statusColorsFor(if (statusLabel == "Próximo") "Pendiente" else statusLabel)
     val detailText = when {
         status.remainingKm != null -> {
             if (status.remainingKm < 0) "Vencido por ${Formatters.kmInt(-status.remainingKm)}"
@@ -404,7 +405,7 @@ private fun ReminderCard(
                     color = TextSecondary
                 )
             }
-            StatusPill(label = status.urgency.label, tint = uTint, backgroundColor = uBg)
+            StatusPill(label = statusLabel, tint = uTint, backgroundColor = uBg)
         }
         if (r.notes.isNotBlank()) {
             Spacer(Modifier.height(4.dp))
@@ -420,12 +421,11 @@ private fun ReminderCard(
             Surface(
                 shape = CircleShape,
                 color = IosMintSoft,
-                border = BorderStroke(0.5.dp, IosMint.copy(alpha = 0.35f)),
                 onClick = onDone,
-                modifier = Modifier.heightIn(min = 48.dp)
+                modifier = Modifier.heightIn(min = 40.dp)
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(

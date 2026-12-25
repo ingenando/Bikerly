@@ -175,8 +175,10 @@ fun BikerlyApp(vm: BikerlyViewModel = viewModel(), shortcutAction: String? = nul
                 )
                 SubScreen.BikeProfile -> BikeProfileScreen(
                     bike = state.bike,
+                    bikePhotoPath = state.bikePhotoPath,
                     onBack = { subScreen = SubScreen.None },
-                    onSave = vm::saveBikeProfile
+                    onSave = vm::saveBikeProfile,
+                    onSavePhoto = vm::saveBikePhoto
                 )
                 is SubScreen.TripDetail -> {
                     val liveTrip = state.trips.firstOrNull { it.id == currentSub.tripId }

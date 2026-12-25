@@ -9,6 +9,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.example.logging.AppLog
 import com.example.ui.BikerlyApp
 import com.example.ui.theme.BikerlyTheme
 
@@ -17,6 +18,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        AppLog.init(this)
+        val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            AppLog.log("crash", "${error.javaClass.simpleName}: ${error.message.orEmpty()}")
+            previousHandler?.uncaughtException(thread, error)
+        }
         shortcutAction = intent?.getStringExtra("shortcut_action")
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),

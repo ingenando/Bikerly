@@ -16,8 +16,8 @@ android {
     applicationId = "com.cloudnx.copiloto"
     minSdk = 24
     targetSdk = 37
-    versionCode = 3
-    versionName = "1.2.0"
+    versionCode = 4
+    versionName = "1.3.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -130,6 +130,7 @@ dependencies {
   implementation(libs.play.services.location)
   implementation(libs.osmdroid)
   implementation(libs.androidx.work.runtime.ktx)
+  implementation("com.google.android.gms:play-services-mlkit-document-scanner:16.0.0")
   // implementation(libs.retrofit)
   testImplementation(libs.androidx.compose.ui.test.junit4)
   testImplementation(libs.androidx.core)

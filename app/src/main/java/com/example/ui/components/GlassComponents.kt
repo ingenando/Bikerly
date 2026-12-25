@@ -100,6 +100,7 @@ fun GlassCard(
         .let { if (testTag != null) it.testTag(testTag) else it }
         .clip(shape)
         .background(containerColor)
+        .border(0.5.dp, borderColor.copy(alpha = 0.55f), shape)
         .let { if (onClick != null) it.clickable(onClick = onClick) else it }
 
     Column(
@@ -163,15 +164,11 @@ fun GlassGroupedSection(
     footer: String? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Column(modifier = modifier.fillMaxWidth()) {
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (header != null) {
             GroupCaption(header)
         }
-        GlassCard(
-            modifier = Modifier.fillMaxWidth(),
-            contentPadding = PaddingValues(0.dp),
-            content = content
-        )
+        content()
         if (footer != null) {
             Text(
                 text = footer,
@@ -198,11 +195,17 @@ fun GroupedRow(
     onClick: (() -> Unit)? = null,
     testTag: String? = null
 ) {
-    Column(modifier = modifier.fillMaxWidth()) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .background(GlassSurface)
+            .border(0.5.dp, GlassHairline.copy(alpha = 0.55f), RoundedCornerShape(24.dp))
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 54.dp)
+                .heightIn(min = 64.dp)
                 .let { if (testTag != null) it.testTag(testTag) else it }
                 .let { if (onClick != null) it.clickable(onClick = onClick) else it }
                 .padding(horizontal = 16.dp, vertical = 10.dp),
@@ -211,8 +214,8 @@ fun GroupedRow(
             if (leadingIcon != null) {
                 Box(
                     modifier = Modifier
-                        .size(32.dp)
-                        .clip(RoundedCornerShape(9.dp))
+                        .size(42.dp)
+                        .clip(CircleShape)
                         .background(leadingBg),
                     contentAlignment = Alignment.Center
                 ) {
@@ -220,7 +223,7 @@ fun GroupedRow(
                         imageVector = leadingIcon,
                         contentDescription = null,
                         tint = leadingTint,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(21.dp)
                     )
                 }
                 Spacer(Modifier.width(12.dp))
@@ -262,13 +265,7 @@ fun GroupedRow(
                 )
             }
         }
-        if (showDivider) {
-            HorizontalDivider(
-                modifier = Modifier.padding(start = if (leadingIcon != null) 60.dp else 16.dp),
-                thickness = 0.5.dp,
-                color = GroupDivider
-            )
-        }
+        // Tarjetas separadas estilo Lector NX: sin divisores internos.
     }
 }
 
@@ -426,7 +423,7 @@ fun PrimaryIosButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     containerColor: Color = IosBlue,
-    contentColor: Color = TextPrimary,
+    contentColor: Color = Color(0xFF0B1B33),
     icon: ImageVector? = null,
     testTag: String? = null
 ) {

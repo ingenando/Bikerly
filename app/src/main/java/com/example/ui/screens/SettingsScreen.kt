@@ -34,6 +34,13 @@ import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.Switch
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Surface
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.activity.compose.BackHandler
+import com.example.logging.AppLog
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import com.example.BuildConfig
@@ -105,6 +112,8 @@ fun SettingsScreen(
     var updateStatus by remember { mutableStateOf<String?>(null) }
     var availableUpdate by remember { mutableStateOf<UpdateInfo?>(null) }
     var checkingUpdate by remember { mutableStateOf(false) }
+    var showUpdates by remember { mutableStateOf(false) }
+    val logExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri -> if (uri != null) AppLog.exportTo(context, uri) }
 
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
@@ -123,7 +132,7 @@ fun SettingsScreen(
                         color = TextPrimary
                     )
                     Text(
-                        text = "Perfil, bóveda privada y datos locales",
+                        text = "Tu moto y tus datos",
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextSecondary
                     )
@@ -145,7 +154,7 @@ fun SettingsScreen(
                     )
                     GroupedRow(
                         title = "Bóveda de documentos",
-                        subtitle = "Seguro, licencia y tarjeta de circulación",
+                        subtitle = "Seguro, licencia y tarjeta",
                         leadingIcon = Icons.Rounded.FolderShared,
                         leadingTint = IosBlue,
                         leadingBg = IosBlueSoft,
@@ -156,7 +165,7 @@ fun SettingsScreen(
                     )
                     GroupedRow(
                         title = "Resumen de gastos",
-                        subtitle = "Totales por mes y las 7 categorías",
+                        subtitle = "Este mes",
                         leadingIcon = Icons.Rounded.AccountBalanceWallet,
                         leadingTint = IosCyan,
                         leadingBg = IosCyanSoft,
@@ -172,13 +181,12 @@ fun SettingsScreen(
             // Data & Privacy (solo si quedan ejemplos por borrar)
             if (state.hasExampleData) item {
                 GlassGroupedSection(
-                    header = "Datos y privacidad",
-                    footer = "Todos tus registros y fotos se almacenan exclusivamente en el almacenamiento privado de este dispositivo. Sin cuenta, sin nube y sin rastreo."
+                    header = "Datos y privacidad"
                 ) {
                     if (state.hasExampleData) {
                         GroupedRow(
                             title = "Borrar datos de ejemplo",
-                            subtitle = "Elimina solo los registros marcados como Ejemplo",
+                            subtitle = "Solo ejemplos",
                             leadingIcon = Icons.Rounded.DeleteSweep,
                             leadingTint = IosCyan,
                             leadingBg = IosCyanSoft,
@@ -192,12 +200,11 @@ fun SettingsScreen(
 
             item {
                 GlassGroupedSection(
-                    header = "Respaldo",
-                    footer = "Guarda el respaldo en Drive, Descargas o donde quieras con el selector de Android. No pide tu cuenta ni contraseñas. Al restaurar se reemplazan los datos locales; las fotos de documentos no viajan en el archivo."
+                    header = "Respaldo"
                 ) {
                     GroupedRow(
-                        title = "Guardar respaldo en Drive",
-                        subtitle = "Exporta moto, gasolina, servicios, viajes y gastos en JSON",
+                        title = "Guardar respaldo",
+                        subtitle = "Archivo JSON",
                         leadingIcon = Icons.Rounded.CloudUpload,
                         leadingTint = IosBlue,
                         leadingBg = IosBlueSoft,
@@ -207,7 +214,7 @@ fun SettingsScreen(
                     )
                     GroupedRow(
                         title = "Restaurar respaldo",
-                        subtitle = "Elige un respaldo de Copiloto NX desde Drive o tu teléfono",
+                        subtitle = "Desde Drive o tu teléfono",
                         leadingIcon = Icons.Rounded.FileDownload,
                         leadingTint = IosCyan,
                         leadingBg = IosCyanSoft,
@@ -221,12 +228,11 @@ fun SettingsScreen(
 
             item {
                 GlassGroupedSection(
-                    header = "Google Drive",
-                    footer = "El respaldo automático diario queda programado en el teléfono. Para subir a Drive falta conectar tu cuenta con OAuth de Google Cloud; las fotos de documentos no viajan en el JSON, solo metadatos."
+                    header = "Google Drive"
                 ) {
                     GroupedRow(
                         title = "Conectar Google Drive",
-                        subtitle = if (DriveBackup.isConnected(context)) "Cuenta conectada" else "Pendiente: requiere cliente OAuth de Google Cloud",
+                        subtitle = if (DriveBackup.isConnected(context)) "Cuenta conectada" else "Pendiente de conectar",
                         leadingIcon = Icons.Rounded.CloudDone,
                         leadingTint = IosBlue,
                         leadingBg = IosBlueSoft,
@@ -235,12 +241,12 @@ fun SettingsScreen(
                         testTag = "settings_drive_connect_row"
                     )
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(androidx.compose.ui.graphics.Color(0xFF14181F)).padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Respaldo automático diario", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
-                            Text("Genera el respaldo cada día y lo subirá a Drive al conectar la cuenta", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                            Text("Respaldo diario", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                            Text("Automático", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
                         }
                         Switch(
                             checked = autoDrive,
@@ -255,17 +261,17 @@ fun SettingsScreen(
 
             item {
                 GlassGroupedSection(
-                    header = "Actualizaciones",
-                    footer = "Busca la última Release de GitHub y, si hay APK nuevo, lo descarga y Android te pide confirmar la instalación. El repo privado no se puede descargar sin token; nunca metas un token en la app."
+                    header = "Actualizaciones"
                 ) {
                     GroupedRow(
-                        title = "Buscar actualización",
-                        subtitle = updateStatus ?: "Versión actual ${BuildConfig.VERSION_NAME}",
+                        title = "Actualizaciones",
+                        subtitle = "Versión ${BuildConfig.VERSION_NAME}",
                         leadingIcon = Icons.Rounded.SystemUpdate,
                         leadingTint = IosCyan,
                         leadingBg = IosCyanSoft,
                         showChevron = true,
                         onClick = {
+                            showUpdates = true
                             if (!checkingUpdate) {
                                 checkingUpdate = true
                                 updateStatus = "Buscando…"
@@ -286,7 +292,7 @@ fun SettingsScreen(
                     if (availableUpdate != null) {
                         GroupedRow(
                             title = "Descargar e instalar ${availableUpdate!!.version}",
-                            subtitle = "Android pedirá tu confirmación antes de instalar",
+                            subtitle = "Android pedirá confirmación",
                             leadingIcon = Icons.Rounded.FileDownload,
                             leadingTint = IosMint,
                             leadingBg = IosMintSoft,
@@ -307,10 +313,26 @@ fun SettingsScreen(
             }
 
             item {
+                GlassGroupedSection(header = "Diagnóstico") {
+                    GroupedRow(
+                        title = "Exportar registro",
+                        subtitle = "Logs sin coordenadas ni datos personales",
+                        leadingIcon = Icons.Rounded.Info,
+                        leadingTint = IosCyan,
+                        leadingBg = IosCyanSoft,
+                        showChevron = true,
+                        showDivider = false,
+                        onClick = { logExportLauncher.launch("copiloto-nx-registro.txt") },
+                        testTag = "settings_export_logs_row"
+                    )
+                }
+            }
+
+            item {
                 GlassGroupedSection(header = "Acerca de") {
                     GroupedRow(
                         title = "Copiloto NX",
-                        subtitle = "Versión ${BuildConfig.VERSION_NAME} · Paquete com.cloudnx.copiloto",
+                        subtitle = "Versión ${BuildConfig.VERSION_NAME}",
                         leadingIcon = Icons.Rounded.Info,
                         leadingTint = IosIndigo,
                         leadingBg = IosIndigoSoft,
@@ -323,12 +345,11 @@ fun SettingsScreen(
 
             item {
                 GlassGroupedSection(
-                    header = "Zona de peligro",
-                    footer = "Reiniciar borra todos los datos locales de esta app. No se puede deshacer."
+                    header = "Zona de peligro"
                 ) {
                     GroupedRow(
                         title = "Reiniciar aplicación",
-                        subtitle = "Borra todos los datos locales y vuelve a la bienvenida",
+                        subtitle = "Borra datos locales",
                         leadingIcon = Icons.Rounded.RestartAlt,
                         leadingTint = IosRed,
                         leadingBg = IosRedSoft,
@@ -357,13 +378,13 @@ fun SettingsScreen(
                         Spacer(Modifier.width(10.dp))
                         Column {
                             Text(
-                                text = "Bóveda privada en el dispositivo",
+                                text = "Datos en tu teléfono",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = TextPrimary
                             )
                             Spacer(Modifier.height(2.dp))
                             Text(
-                                text = "Copiloto NX guarda tus datos en el dispositivo. El respaldo en Drive es manual y tú eliges el archivo.",
+                                text = "Sin cuenta. Tú eliges el respaldo.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = TextTertiary
                             )
@@ -374,10 +395,73 @@ fun SettingsScreen(
         }
     }
 
+    if (showUpdates) {
+        BackHandler { showUpdates = false }
+        Dialog(onDismissRequest = { showUpdates = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            Surface(modifier = Modifier.fillMaxSize(), color = androidx.compose.ui.graphics.Color.Black) {
+                Column(
+                    modifier = Modifier.fillMaxSize().statusBarsPadding().padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Box(modifier = Modifier.size(92.dp).clip(CircleShape).background(IosBlueSoft), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.SystemUpdate, contentDescription = null, tint = IosBlue, modifier = Modifier.size(46.dp))
+                    }
+                    Spacer(Modifier.height(20.dp))
+                    Text("Actualizaciones", style = MaterialTheme.typography.headlineMedium, color = TextPrimary)
+                    Spacer(Modifier.height(8.dp))
+                    Text("Versión actual ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                    Spacer(Modifier.height(24.dp))
+                    if (checkingUpdate) {
+                        CircularProgressIndicator(color = IosBlue)
+                        Spacer(Modifier.height(14.dp))
+                        Text("Buscando actualizaciones…", color = TextSecondary)
+                    } else {
+                        Text(updateStatus ?: "Toca buscar para comprobar si hay una versión nueva.", color = TextSecondary)
+                        Spacer(Modifier.height(20.dp))
+                        Surface(shape = RoundedCornerShape(18.dp), color = IosBlue, onClick = {
+                            checkingUpdate = true; updateStatus = null; availableUpdate = null
+                            AppLog.init(context); AppLog.log("actualizaciones", "búsqueda iniciada")
+                            scope.launch {
+                                val result = UpdateManager.check(); checkingUpdate = false
+                                result.onSuccess { info ->
+                                    availableUpdate = info
+                                    updateStatus = if (info == null) "Ya estás en la última versión" else "Nueva versión ${info.version} disponible"
+                                    AppLog.log("actualizaciones", updateStatus.orEmpty())
+                                }.onFailure { e ->
+                                    updateStatus = e.message ?: "No se pudo buscar actualización"
+                                    AppLog.log("actualizaciones", "error: ${e.javaClass.simpleName}")
+                                }
+                            }
+                        }) {
+                            Text("Buscar actualizaciones", color = androidx.compose.ui.graphics.Color(0xFF0B1B33), modifier = Modifier.padding(horizontal = 22.dp, vertical = 14.dp), style = MaterialTheme.typography.labelLarge)
+                        }
+                        if (availableUpdate != null) {
+                            Spacer(Modifier.height(12.dp))
+                            Surface(shape = RoundedCornerShape(18.dp), color = IosMintSoft, onClick = {
+                                val info = availableUpdate ?: return@Surface
+                                updateStatus = "Descargando…"
+                                scope.launch { UpdateManager.downloadAndInstall(context, info).onFailure { e -> updateStatus = e.message ?: "No se pudo descargar" } }
+                            }) {
+                                Text("Descargar e instalar ${availableUpdate!!.version}", color = IosMint, modifier = Modifier.padding(horizontal = 22.dp, vertical = 14.dp), style = MaterialTheme.typography.labelLarge)
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(28.dp))
+                    Text("Volver", color = IosBlue, modifier = Modifier.padding(12.dp).clip(RoundedCornerShape(12.dp)), style = MaterialTheme.typography.labelLarge)
+                    // Botón volver accesible
+                    Surface(shape = RoundedCornerShape(14.dp), color = IosBlueSoft, onClick = { showUpdates = false }) {
+                        Text("Cerrar", color = IosBlue, modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
+                    }
+                }
+            }
+        }
+    }
+
     if (showDriveHelp) {
         IosConfirmDialog(
             title = "Conectar Google Drive",
-            message = "Falta crear el cliente OAuth en Google Cloud Console: proyecto, Drive API, pantalla de consentimiento y credencial Android con paquete com.cloudnx.copiloto y el SHA-1 de tu llave de firma. Alcance recomendado: drive.appdata. Sin eso, usa Guardar respaldo en Drive manualmente.",
+            message = "Falta crear el cliente OAuth en Google Cloud Console: proyecto, Drive API, pantalla de consentimiento y credencial Android con paquete com.cloudnx.copiloto y el SHA-1 de tu llave de firma. Alcance recomendado: drive.appdata. Sin eso, usa Guardar respaldo manualmente.",
             confirmLabel = "Entendido",
             isDestructive = false,
             onConfirm = { showDriveHelp = false },

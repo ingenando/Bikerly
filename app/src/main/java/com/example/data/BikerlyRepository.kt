@@ -9,6 +9,7 @@ class BikerlyRepository(
     private val imageStorage: PrivateImageStorage
 ) {
     val onboardingComplete: Flow<Boolean> = prefs.onboardingComplete
+    val bikePhotoPath: Flow<String?> = prefs.bikePhotoPath
     val bikeProfile: Flow<BikeProfile?> = dao.observeBikeProfile()
     val fuelLogs: Flow<List<FuelLogEntity>> = dao.observeFuelLogs()
     val serviceLogs: Flow<List<ServiceLogEntity>> = dao.observeServiceLogs()
@@ -32,6 +33,12 @@ class BikerlyRepository(
     suspend fun deleteDailyCheckIn(id: Long) = dao.deleteDailyCheckInById(id)
 
     suspend fun setOnboardingComplete(complete: Boolean) = prefs.setOnboardingComplete(complete)
+
+    suspend fun saveBikePhoto(uri: Uri, zoom: Float): Boolean {
+        val path = imageStorage.saveCroppedBikePhoto(uri, zoom) ?: return false
+        prefs.setBikePhotoPath(path)
+        return true
+    }
 
     suspend fun saveBikeProfile(profile: BikeProfile) = dao.upsertBikeProfile(profile)
 

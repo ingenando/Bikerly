@@ -54,6 +54,10 @@ import com.example.R
 import com.example.domain.Formatters
 import com.example.domain.ReminderUrgency
 import com.example.gps.LiveRecordingState
+import com.example.gps.PlaceNames
+import coil.compose.AsyncImage
+import java.io.File
+import java.util.Calendar
 import com.example.ui.components.ExampleBanner
 import com.example.ui.state.BikerlyUiState
 import com.example.ui.theme.GroupDivider
@@ -124,14 +128,14 @@ fun HomeScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Inicio",
+                            text = "Copiloto NX",
                             style = MaterialTheme.typography.displayLarge,
                             color = TextPrimary
                         )
                         if (bike != null) {
                             val suffix = if (bike.isExample) " · Ejemplo" else ""
                             Text(
-                                text = "${bike.brand} ${bike.model} · ${bike.displacementCc} cc$suffix",
+                                text = "Listo para rodar · ${bike.brand} ${bike.model} · ${bike.displacementCc} cc$suffix",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = TextSecondary,
                                 maxLines = 1,
@@ -179,17 +183,26 @@ fun HomeScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(208.dp)
-                        .clip(RoundedCornerShape(20.dp))
+                        .height(232.dp)
+                        .clip(RoundedCornerShape(24.dp))
                         .background(IosCard)
                         .testTag("home_hero")
                 ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.img_moto_hero),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
+                    if (!state.bikePhotoPath.isNullOrBlank() && File(state.bikePhotoPath).exists()) {
+                        AsyncImage(
+                            model = File(state.bikePhotoPath),
+                            contentDescription = "Foto de tu moto",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        Image(
+                            painter = painterResource(id = R.drawable.img_moto_hero),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -636,6 +649,27 @@ fun HomeScreen(
                 }
             }
 
+            state.trips.firstOrNull()?.let { lastTrip ->
+                item {
+                    Surface(shape = RoundedCornerShape(20.dp), color = IosCard, onClick = onStartOrOpenTrip, modifier = Modifier.fillMaxWidth()) {
+                        Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(modifier = Modifier.size(42.dp).clip(CircleShape).background(IosBlueSoft), contentAlignment = Alignment.Center) {
+                                Icon(Icons.Rounded.Route, contentDescription = null, tint = IosBlue, modifier = Modifier.size(21.dp))
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Último viaje", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                                Text(
+                                    "${PlaceNames.display(lastTrip.origin, "Inicio")} → ${PlaceNames.display(lastTrip.destination, "Meta")} · ${Formatters.km(lastTrip.distanceKm)}",
+                                    style = MaterialTheme.typography.bodySmall, color = TextTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = "Ver viajes", tint = TextTertiary)
+                        }
+                    }
+                }
+            }
+
             // Cierre rápido del día, discreto
             item {
                 Box(
@@ -705,7 +739,7 @@ private fun QuickAction(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(20.dp),
         color = IosCard,
         onClick = onClick,
         modifier = modifier
@@ -722,8 +756,8 @@ private fun QuickAction(
             Box(
                 modifier = Modifier
                     .size(36.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(IosField),
+                    .clip(CircleShape)
+                    .background(IosBlueSoft),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
