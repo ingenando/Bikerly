@@ -2,15 +2,20 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Pure OLED Dark Canvas & Smoked Glass Surfaces
+// iOS grouped dark surfaces on pure OLED black. Cards and sheets are opaque
+// so text behind them never shows through; only the floating tab bar is
+// translucent, and even there the fill is dense enough to stay legible.
 val OledBlack = Color(0xFF000000)
-val GlassSurface = Color(0xCC161618)        // ~80% smoked obsidian glass
-val GlassSurfaceElevated = Color(0xE01F1F23) // Sheets & active controls
-val GlassSurfaceSubtle = Color(0x99121215)   // Nested inner wells
-val GlassBarFill = Color(0xD918181B)         // Floating translucent bottom bar
-val GlassHairline = Color(0x1FFFFFFF)        // ~12% white specular rim
-val GlassHairlineStrong = Color(0x2EFFFFFF)  // ~18% subtle active border
-val GroupDivider = Color(0x14FFFFFF)         // ~8% iOS grouped separator
+val IosCard = Color(0xFF1C1C1E)
+val IosField = Color(0xFF2C2C2E)
+val IosSheet = Color(0xFF1C1C1E)
+val GlassSurface = IosCard
+val GlassSurfaceElevated = IosSheet
+val GlassSurfaceSubtle = IosField
+val GlassBarFill = Color(0xE61C1C1E)         // Floating translucent bottom bar
+val GlassHairline = Color(0xFF38383A)
+val GlassHairlineStrong = Color(0xFF48484A)
+val GroupDivider = Color(0xFF38383A)
 
 // Primary Accent & Cool Semantic Tones (NO ORANGE)
 val IosBlue = Color(0xFF0A84FF)
@@ -34,9 +39,9 @@ val IosRedSoft = Color(0x26FF453A)
 
 // Label Hierarchy
 val TextPrimary = Color(0xFFFFFFFF)
-val TextSecondary = Color(0xB8EBEBF5)        // ~72% iOS secondary label
-val TextTertiary = Color(0x7AEBEBF5)         // ~48% iOS tertiary label
-val TextQuaternary = Color(0x4DEBEBF5)       // ~30% subtle captions
+val TextSecondary = Color(0x99EBEBF5)        // 60% iOS secondary label
+val TextTertiary = Color(0x8CEBEBF5)         // ~55% tertiary, readable outdoors
+val TextQuaternary = Color(0x73EBEBF5)       // ~45% subtle captions
 
 // Motorcycle color swatches (NO orange)
 val BikeSwatchPresets = listOf(
