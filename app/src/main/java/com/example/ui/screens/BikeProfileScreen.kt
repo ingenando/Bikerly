@@ -62,6 +62,24 @@ fun BikeProfileScreen(
     var wearCost by remember(bike) { mutableStateOf(bike?.let { Formatters.plainNumber(it.wearCostPerKm) } ?: "0.45") }
 
     val isValid = brand.isNotBlank() && model.isNotBlank() && Formatters.parseNumber(odometer) != null
+    val initial = remember(bike) {
+        listOf(
+            bike?.brand ?: "", bike?.model ?: "", bike?.displacementCc?.toString() ?: "",
+            bike?.nickname ?: "", bike?.colorName ?: "Verde oscuro", bike?.colorHex ?: "#2D6A4F",
+            bike?.plate ?: "", bike?.let { Formatters.plainNumber(it.odometerKm) } ?: "",
+            bike?.let { Formatters.plainNumber(it.tankCapacityLiters) } ?: "14",
+            bike?.let { Formatters.plainNumber(it.reserveLiters) } ?: "2",
+            bike?.let { Formatters.plainNumber(it.wearCostPerKm) } ?: "0.45"
+        )
+    }
+    val isDirty = listOf(brand, model, cc, nickname, colorName, colorHex, plate, odometer, tankCap, reserve, wearCost) != initial
+    val missingHint = when {
+        brand.isBlank() -> "Falta la marca."
+        model.isBlank() -> "Falta el modelo."
+        Formatters.parseNumber(odometer) == null -> "Falta un odómetro válido."
+        !isDirty -> "No hay cambios por guardar."
+        else -> null
+    }
 
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(
@@ -129,9 +147,17 @@ fun BikeProfileScreen(
                 }
             }
 
+            if (missingHint != null) {
+                Text(
+                    text = missingHint,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextSecondary,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
+            }
             PrimaryIosButton(
                 text = "Guardar cambios",
-                enabled = isValid,
+                enabled = isValid && isDirty,
                 onClick = {
                     onSave(
                         BikeProfile(
