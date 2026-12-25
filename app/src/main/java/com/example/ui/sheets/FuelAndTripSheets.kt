@@ -15,15 +15,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -43,6 +40,7 @@ import com.example.data.TripEntity
 import com.example.domain.Formatters
 import com.example.ui.components.IosDateField
 import com.example.ui.components.IosTextField
+import com.example.ui.components.IosBottomSheet
 import com.example.ui.components.SheetHeader
 import com.example.ui.theme.GlassSurfaceElevated
 import com.example.ui.theme.IosBlue
@@ -58,18 +56,11 @@ fun OdometerSheet(
     onDismiss: () -> Unit,
     onSave: (Double) -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var value by remember { mutableStateOf(Formatters.plainNumber(currentOdometerKm)) }
     val parsed = Formatters.parseNumber(value)
     val isValid = parsed != null && parsed >= 0.0
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = GlassSurfaceElevated,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        dragHandle = { BottomSheetDefaults.DragHandle(color = Color.White.copy(alpha = 0.25f)) }
-    ) {
+    IosBottomSheet(onDismiss = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -83,6 +74,7 @@ fun OdometerSheet(
                 subtitle = "Mantenerlo actualizado mejora las estimaciones de combustible y recordatorios.",
                 onCancel = onDismiss,
                 confirmEnabled = isValid,
+                missingHint = "Escribe un odómetro válido en kilómetros.",
                 onConfirm = {
                     if (parsed != null) {
                         onSave(parsed)
@@ -112,7 +104,6 @@ fun FuelLogSheet(
     onDismiss: () -> Unit,
     onSave: (FuelLogEntity) -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var dateMillis by remember { mutableLongStateOf(existing?.dateMillis ?: Formatters.todayMillis()) }
     var liters by remember { mutableStateOf(existing?.let { Formatters.plainNumber(it.liters) } ?: "") }
     var price by remember { mutableStateOf(existing?.let { Formatters.plainNumber(it.pricePerLiter) } ?: defaultPrice?.let { Formatters.plainNumber(it) } ?: "") }
@@ -126,13 +117,7 @@ fun FuelLogSheet(
     val priceNum = Formatters.parseNumber(price) ?: 0.0
     val isValid = litersNum > 0.0 && (totalNum > 0.0 || priceNum > 0.0)
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = GlassSurfaceElevated,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        dragHandle = { BottomSheetDefaults.DragHandle(color = Color.White.copy(alpha = 0.25f)) }
-    ) {
+    IosBottomSheet(onDismiss = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -147,6 +132,7 @@ fun FuelLogSheet(
                 subtitle = "El rendimiento exacto se calcula con cargas marcadas como tanque lleno.",
                 onCancel = onDismiss,
                 confirmEnabled = isValid,
+                missingHint = when { litersNum <= 0.0 -> "Faltan los litros cargados."; totalNum <= 0.0 && priceNum <= 0.0 -> "Falta el total pagado o el precio por litro."; else -> null },
                 onConfirm = {
                     val finalPrice = if (priceNum > 0) priceNum else (totalNum / litersNum)
                     val finalTotal = if (totalNum > 0) totalNum else (litersNum * finalPrice)
@@ -272,7 +258,6 @@ fun TripSheet(
     onSave: (TripEntity) -> Unit
 ) {
     val purposes = listOf("Trabajo", "Entrega", "Mandado", "Personal", "Otro")
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var dateMillis by remember { mutableLongStateOf(existing?.dateMillis ?: Formatters.todayMillis()) }
     var origin by remember { mutableStateOf(existing?.origin ?: "") }
     var destination by remember { mutableStateOf(existing?.destination ?: "") }
@@ -284,13 +269,7 @@ fun TripSheet(
     val distNum = Formatters.parseNumber(distance) ?: 0.0
     val isValid = origin.isNotBlank() && destination.isNotBlank() && distNum > 0.0
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = GlassSurfaceElevated,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        dragHandle = { BottomSheetDefaults.DragHandle(color = Color.White.copy(alpha = 0.25f)) }
-    ) {
+    IosBottomSheet(onDismiss = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -305,6 +284,7 @@ fun TripSheet(
                 subtitle = "Sin rastreo GPS ni rutas automáticas.",
                 onCancel = onDismiss,
                 confirmEnabled = isValid,
+                missingHint = when { origin.isBlank() -> "Falta el origen."; destination.isBlank() -> "Falta el destino."; distNum <= 0.0 -> "Falta la distancia en kilómetros."; else -> null },
                 onConfirm = {
                     val cost = Formatters.parseNumber(estCost) ?: (distNum * defaultCostPerKm)
                     onSave(
@@ -386,7 +366,6 @@ fun ExpenseSheet(
 ) {
     // Gasolina & Servicios auto-aggregate from their logs, so default manual expenses to Refacciones
     val categories = ExpenseCategory.entries
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var dateMillis by remember { mutableLongStateOf(existing?.dateMillis ?: Formatters.todayMillis()) }
     var selectedCategory by remember {
         mutableStateOf(
@@ -401,13 +380,7 @@ fun ExpenseSheet(
     val amtNum = Formatters.parseNumber(amount) ?: 0.0
     val isValid = title.isNotBlank() && amtNum > 0.0
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = GlassSurfaceElevated,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        dragHandle = { BottomSheetDefaults.DragHandle(color = Color.White.copy(alpha = 0.25f)) }
-    ) {
+    IosBottomSheet(onDismiss = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -422,6 +395,7 @@ fun ExpenseSheet(
                 subtitle = "Gasolina y servicios se suman solos desde sus secciones.",
                 onCancel = onDismiss,
                 confirmEnabled = isValid,
+                missingHint = when { title.isBlank() -> "Falta el concepto del gasto."; amtNum <= 0.0 -> "Falta el monto."; else -> null },
                 onConfirm = {
                     onSave(
                         ExpenseEntity(
