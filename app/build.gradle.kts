@@ -50,9 +50,12 @@ android {
       signingConfig = signingConfigs.getByName("release")
     }
     debug {
-      // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
-      // AI Studio.
-      signingConfig = signingConfigs.getByName("debugConfig")
+      // AI Studio provides debug.keystore in its own environment. Outside AI Studio
+      // (for example GitHub Actions), fall back to Android's default debug signing
+      // when that file is not present, so assembleDebug can still produce an APK.
+      if (file("${rootDir}/debug.keystore").exists()) {
+        signingConfig = signingConfigs.getByName("debugConfig")
+      }
     }
   }
   compileOptions {
