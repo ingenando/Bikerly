@@ -56,7 +56,7 @@ import com.example.ui.theme.GlassBarFill
 import com.example.ui.theme.GlassHairlineStrong
 import com.example.ui.theme.IosBlue
 import com.example.ui.theme.IosBlueSoft
-import com.example.ui.theme.TextTertiary
+import com.example.ui.theme.TextSecondary
 
 enum class BikerlyTab(
     val label: String,
@@ -97,12 +97,6 @@ fun FloatingGlassBottomBar(
                 )
                 .clip(barShape)
                 .background(GlassBarFill)
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color.White.copy(alpha = 0.08f), Color.Transparent)
-                    )
-                )
-                .border(BorderStroke(0.75.dp, GlassHairlineStrong), barShape)
                 .padding(horizontal = 6.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically
@@ -110,7 +104,7 @@ fun FloatingGlassBottomBar(
             BikerlyTab.entries.forEach { tab ->
                 val selected = tab == selectedTab
                 val iconTint by animateColorAsState(
-                    targetValue = if (selected) IosBlue else TextTertiary,
+                    targetValue = if (selected) IosBlue else TextSecondary,
                     animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
                     label = "tabTint"
                 )
