@@ -70,10 +70,7 @@ import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TextTertiary
 
-/**
- * Pure OLED black canvas with ultra-subtle ambient blue/teal light glow behind top header,
- * giving translucent glass cards authentic iOS depth without sacrificing contrast.
- */
+/** Pure OLED black canvas, flat like iOS grouped backgrounds. */
 @Composable
 fun AmbientOledBackdrop(
     modifier: Modifier = Modifier,
@@ -83,21 +80,7 @@ fun AmbientOledBackdrop(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(OledBlack)
-            .drawBehind {
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            accentGlow.copy(alpha = 0.045f),
-                            Color.Transparent
-                        ),
-                        center = Offset(size.width * 0.5f, 0f),
-                        radius = size.width * 0.95f
-                    ),
-                    center = Offset(size.width * 0.5f, 0f),
-                    radius = size.width * 0.95f
-                )
-            },
+            .background(OledBlack),
         content = content
     )
 }
@@ -105,7 +88,7 @@ fun AmbientOledBackdrop(
 @Composable
 fun GlassCard(
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(22.dp),
+    shape: Shape = RoundedCornerShape(16.dp),
     containerColor: Color = GlassSurface,
     borderColor: Color = GlassHairline,
     contentPadding: PaddingValues = PaddingValues(16.dp),
@@ -113,18 +96,11 @@ fun GlassCard(
     testTag: String? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val glassBrush = Brush.verticalGradient(
-        colors = listOf(
-            Color.White.copy(alpha = 0.055f),
-            Color.Transparent
-        )
     )
     val baseMod = modifier
         .let { if (testTag != null) it.testTag(testTag) else it }
         .clip(shape)
         .background(containerColor)
-        .background(glassBrush)
-        .border(BorderStroke(0.75.dp, borderColor), shape)
         .let { if (onClick != null) it.clickable(onClick = onClick) else it }
 
     Column(
@@ -400,8 +376,7 @@ fun SegmentedPillBar(
             .height(48.dp),
         color = GlassSurfaceSubtle,
         shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(0.5.dp, GlassHairline)
-    ) {
+            ) {
         Row(
             modifier = Modifier
                 .fillMaxSize()
@@ -507,7 +482,7 @@ fun SecondaryGlassButton(
             .heightIn(min = 50.dp)
             .let { if (testTag != null) it.testTag(testTag) else it },
         shape = RoundedCornerShape(16.dp),
-        color = Color.White.copy(alpha = 0.08f),
+        color = GlassSurfaceSubtle,
         border = BorderStroke(0.75.dp, GlassHairlineStrong),
         onClick = onClick
     ) {
