@@ -16,15 +16,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,6 +36,7 @@ import com.example.data.DailyCheckInEntity
 import com.example.domain.Formatters
 import com.example.domain.TodayGpsSummary
 import com.example.ui.components.IosTextField
+import com.example.ui.components.IosBottomSheet
 import com.example.ui.components.SheetHeader
 import com.example.ui.theme.GlassHairline
 import com.example.ui.theme.GlassSurfaceElevated
@@ -62,7 +60,6 @@ fun DailyCheckInSheet(
     onDismiss: () -> Unit,
     onSave: (DailyCheckInEntity, openFuelAfter: Boolean) -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var odometer by remember { mutableStateOf(Formatters.plainNumber(currentOdometerKm)) }
     var didRefuel by remember { mutableStateOf(false) }
     var hasPassenger by remember { mutableStateOf(false) }
@@ -72,13 +69,7 @@ fun DailyCheckInSheet(
 
     val routeOptions = listOf("Ciudad", "Mixto", "Carretera")
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = GlassSurfaceElevated,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        dragHandle = { BottomSheetDefaults.DragHandle(color = Color.White.copy(alpha = 0.25f)) }
-    ) {
+    IosBottomSheet(onDismiss = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
