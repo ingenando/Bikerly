@@ -104,10 +104,10 @@ fun IosTextField(
             textStyle = MaterialTheme.typography.bodyLarge.copy(color = TextPrimary),
             shape = RoundedCornerShape(14.dp),
             colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = Color.White.copy(alpha = 0.08f),
-                unfocusedContainerColor = Color.White.copy(alpha = 0.05f),
+                focusedContainerColor = GlassSurfaceSubtle,
+                unfocusedContainerColor = GlassSurfaceSubtle,
                 focusedBorderColor = IosBlue,
-                unfocusedBorderColor = GlassHairline,
+                unfocusedBorderColor = Color.Transparent,
                 errorBorderColor = IosRed,
                 cursorColor = IosBlue,
                 focusedTextColor = TextPrimary,
@@ -161,8 +161,7 @@ fun IosDateField(
                 .fillMaxWidth()
                 .heightIn(min = 52.dp),
             shape = RoundedCornerShape(14.dp),
-            color = Color.White.copy(alpha = 0.05f),
-            border = BorderStroke(0.75.dp, GlassHairline),
+            color = GlassSurfaceSubtle,
             onClick = { showPicker = true }
         ) {
             Row(
@@ -265,13 +264,19 @@ fun BikeColorSwatchPicker(
             )
         }
         Spacer(Modifier.height(4.dp))
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(
+            text = "Desliza para ver más colores",
+            style = MaterialTheme.typography.labelSmall,
+            color = TextTertiary,
+            modifier = Modifier.padding(start = 4.dp, bottom = 6.dp)
+        )
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(BikeSwatchPresets) { (name, hex) ->
                 val isSelected = selectedHex.equals(hex, ignoreCase = true)
                 val color = parseHexColor(hex)
                 Box(
                     modifier = Modifier
-                        .size(48.dp)
+                        .size(44.dp)
                         .clip(CircleShape)
                         .background(if (isSelected) Color.White.copy(alpha = 0.14f) else GlassSurfaceSubtle)
                         .border(
@@ -284,7 +289,7 @@ fun BikeColorSwatchPicker(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(28.dp)
+                            .size(26.dp)
                             .clip(CircleShape)
                             .background(color),
                         contentAlignment = Alignment.Center
@@ -351,6 +356,7 @@ fun SheetHeader(
     onCancel: () -> Unit,
     confirmLabel: String = "Guardar",
     confirmEnabled: Boolean = true,
+    missingHint: String? = null,
     onConfirm: () -> Unit
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -385,6 +391,14 @@ fun SheetHeader(
                     style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold)
                 )
             }
+        }
+        if (!confirmEnabled && !missingHint.isNullOrBlank()) {
+            Text(
+                text = missingHint,
+                style = MaterialTheme.typography.bodyMedium,
+                color = IosRed,
+                modifier = Modifier.padding(horizontal = 4.dp).padding(bottom = 10.dp)
+            )
         }
         if (subtitle != null) {
             Text(
