@@ -478,6 +478,13 @@ private fun BikeSetupStep(
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (!isValid) {
+                Text(
+                    text = "Completa marca, modelo y odómetro para continuar.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextSecondary
+                )
+            }
             PrimaryIosButton(
                 text = "Continuar",
                 enabled = isValid,
@@ -607,6 +614,13 @@ private fun FirstFuelStep(
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (!canSave) {
+                Text(
+                    text = "Para guardar la carga faltan los litros y el total pagado o el precio por litro. También puedes saltar este paso.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextSecondary
+                )
+            }
             PrimaryIosButton(
                 text = "Guardar y comenzar",
                 icon = Icons.Rounded.LocalGasStation,
