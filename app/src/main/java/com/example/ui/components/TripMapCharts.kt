@@ -1,6 +1,7 @@
 package com.example.ui.components
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -93,7 +94,7 @@ fun rememberRouteMapView(): MapView {
     return mapView
 }
 
-private fun createRouteMapView(context: android.content.Context): MapView {
+private fun createRouteMapView(context: android.content.Context, interactive: Boolean = false): MapView {
     val config = Configuration.getInstance()
     config.load(context, context.getSharedPreferences("osmdroid", android.content.Context.MODE_PRIVATE))
     config.userAgentValue = "CopilotoNX/1.6.4 (Android; com.cloudnx.copiloto)"
@@ -102,32 +103,36 @@ private fun createRouteMapView(context: android.content.Context): MapView {
     config.tileFileSystemCacheMaxBytes = 80L * 1024L * 1024L
     com.example.logging.AppLog.init(context)
     com.example.logging.AppLog.log("mapa", "MapView creado una vez, toques desactivados para no robar scroll")
-    return object : MapView(context) {
+    return if (interactive) MapView(context).apply { configureRouteMap(interactive = true) }
+    else object : MapView(context) {
         override fun dispatchTouchEvent(event: android.view.MotionEvent?): Boolean = false
         override fun onTouchEvent(event: android.view.MotionEvent?): Boolean = false
-    }.apply {
+    }.apply { configureRouteMap(interactive = false) }
+}
+
+private fun MapView.configureRouteMap(interactive: Boolean) {
         // Evita que osmdroid destruya el mapa si la vista se desmonta;
         // se libera a mano al salir de la pantalla.
         setDestroyMode(false)
         setTileSource(TileSourceFactory.MAPNIK)
         setUseDataConnection(true)
-        setMultiTouchControls(false)
+        setMultiTouchControls(interactive)
         setBuiltInZoomControls(false)
-        isClickable = false
-        isEnabled = false
+        isClickable = interactive
+        isEnabled = interactive
         isFocusable = false
         isHorizontalMapRepetitionEnabled = false
         isVerticalMapRepetitionEnabled = false
         minZoomLevel = 3.0
         maxZoomLevel = 19.0
-    }
 }
 
 @Composable
 fun RouteMapCanvas(
     points: List<TripPoint>,
     modifier: Modifier = Modifier,
-    externalMapView: MapView
+    externalMapView: MapView,
+    onClick: (() -> Unit)? = null
 ) {
     val shape = RoundedCornerShape(20.dp)
     val context = LocalContext.current
@@ -135,6 +140,7 @@ fun RouteMapCanvas(
         modifier = modifier
             .fillMaxWidth()
             .height(240.dp)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .clip(shape)
             .background(Color(0xFF0A0C10))
             .border(0.5.dp, NxOutline, shape)
@@ -209,6 +215,15 @@ fun RouteMapCanvas(
             },
             modifier = Modifier.fillMaxSize()
         )
+        if (onClick != null) {
+            Text(
+                text = "Toca para ampliar",
+                style = MaterialTheme.typography.labelSmall,
+                color = TextPrimary,
+                modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.65f)).padding(horizontal = 8.dp, vertical = 4.dp)
+            )
+        }
         Text(
             text = "© OpenStreetMap contributors",
             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
@@ -216,6 +231,79 @@ fun RouteMapCanvas(
             modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp).clip(CircleShape)
                 .background(Color.Black.copy(alpha = 0.65f)).padding(horizontal = 8.dp, vertical = 4.dp)
         )
+    }
+}
+
+/**
+ * Fullscreen manipulable map (pinch/drag/zoom) opened by tapping the
+ * non-interactive preview. Own MapView, released on close.
+ */
+@Composable
+fun FullscreenRouteMap(points: List<TripPoint>, onClose: () -> Unit) {
+    val context = LocalContext.current
+    val mapView = remember { createRouteMapView(context, interactive = true) }
+    DisposableEffect(mapView) {
+        runCatching { mapView.onResume() }
+        com.example.logging.AppLog.log("mapa", "mapa pantalla completa abierto")
+        onDispose {
+            runCatching { mapView.onPause() }
+            runCatching { mapView.onDetach() }
+            com.example.logging.AppLog.log("mapa", "mapa pantalla completa cerrado")
+        }
+    }
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onClose,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+            AndroidView(
+                factory = { view -> (mapView.parent as? android.view.ViewGroup)?.removeView(mapView); mapView },
+                update = { view ->
+                    if (view.tag != "full") {
+                        view.tag = "full"
+                        val geoPoints = points.map { GeoPoint(it.latitude, it.longitude) }
+                        view.overlays.clear()
+                        view.overlays.add(Polyline(view).apply {
+                            outlinePaint.color = android.graphics.Color.rgb(37, 99, 235)
+                            outlinePaint.strokeWidth = 11f
+                            outlinePaint.strokeCap = android.graphics.Paint.Cap.ROUND
+                            outlinePaint.strokeJoin = android.graphics.Paint.Join.ROUND
+                            setPoints(geoPoints)
+                        })
+                        view.overlays.add(Marker(view).apply {
+                            position = geoPoints.first(); title = "Inicio"
+                            icon = pinDrawable(context, "▶", android.graphics.Color.rgb(48, 209, 88))
+                            setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
+                        })
+                        view.overlays.add(Marker(view).apply {
+                            position = geoPoints.last(); title = "Meta"
+                            icon = pinDrawable(context, "⚑", android.graphics.Color.rgb(37, 99, 235))
+                            setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
+                        })
+                        view.post {
+                            runCatching {
+                                val box = BoundingBox.fromGeoPoints(geoPoints)
+                                if (box.latNorth == box.latSouth && box.lonEast == box.lonWest) {
+                                    view.controller.setZoom(16.0); view.controller.setCenter(geoPoints.first())
+                                } else view.zoomToBoundingBox(box, false, 72)
+                            }
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxSize()
+            )
+            androidx.compose.material3.Button(
+                onClick = onClose,
+                modifier = Modifier.align(Alignment.TopEnd).padding(16.dp)
+            ) { Text("Cerrar") }
+            Text(
+                text = "© OpenStreetMap contributors",
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                color = TextSecondary,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp).clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.65f)).padding(horizontal = 8.dp, vertical = 4.dp)
+            )
+        }
     }
 }
 

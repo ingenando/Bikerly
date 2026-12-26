@@ -39,6 +39,8 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -55,6 +57,7 @@ import com.example.ui.components.ExampleBadge
 import com.example.ui.components.RoadBandBreakdownBar
 import com.example.ui.components.RouteMapCanvas
 import com.example.ui.components.rememberRouteMapView
+import com.example.ui.components.FullscreenRouteMap
 import androidx.compose.foundation.verticalScroll
 import com.example.ui.components.rememberLoggedScrollState
 import com.example.ui.components.SpeedProfileChart
@@ -85,6 +88,7 @@ fun TripDetailScreen(
     } else trip.estimatedCost
     val startMs = trip.startTimeMillis.takeIf { it > 0 } ?: trip.dateMillis
     val routeMapView = rememberRouteMapView()
+    var showFullMap by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     val endMs = trip.endTimeMillis.takeIf { it > 0 } ?: (startMs + trip.totalTimeSeconds * 1000L)
 
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -171,7 +175,7 @@ fun TripDetailScreen(
             // Offline Vector Route Map
             if (points.size >= 2) {
                 Column {
-                    RouteMapCanvas(points = points, externalMapView = routeMapView)
+                    RouteMapCanvas(points = points, externalMapView = routeMapView, onClick = { showFullMap = true })
                 }
             }
 
@@ -305,6 +309,9 @@ fun TripDetailScreen(
                 }
             }
         }
+    }
+    if (showFullMap && points.size >= 2) {
+        FullscreenRouteMap(points = points, onClose = { showFullMap = false })
     }
 }
 

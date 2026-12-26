@@ -260,14 +260,9 @@ fun TripsScreen(
             // Live GPS Recording Panel or Start Controls
             item {
                 if (recordingState.isRecording) {
-                    Surface(
-                        shape = RoundedCornerShape(22.dp),
-                        color = com.example.ui.theme.NxSurface,
-                        border = BorderStroke(0.75.dp, NxMint.copy(alpha = 0.45f)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(18.dp),
+                    // Mockup: literally dark screen, no card/border around recording.
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(14.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
@@ -297,11 +292,16 @@ fun TripsScreen(
                                         color = TextPrimary
                                     )
                                 }
-                                Text(
-                                    text = Formatters.durationShort(recordingState.elapsedSeconds),
-                                    style = MaterialTheme.typography.titleLarge.tabular(),
-                                    color = NxMint
-                                )
+                                Surface(shape = RoundedCornerShape(50), color = Color(0xFF14181F)) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.GpsFixed, contentDescription = null, tint = NxMint, modifier = Modifier.size(14.dp))
+                                        Text("GPS", style = MaterialTheme.typography.labelLarge, color = NxMint)
+                                    }
+                                }
                             }
 
                             val animatedSpeed by animateFloatAsState(
@@ -314,21 +314,23 @@ fun TripsScreen(
                                 isPaused = recordingState.isPaused
                             )
 
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.WarningAmber,
-                                    contentDescription = null,
-                                    tint = TextSecondary,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Text(
-                                    text = "Presta atención al camino",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = TextSecondary
-                                )
+                            Surface(shape = RoundedCornerShape(50), color = Color(0xFF12202E), modifier = Modifier.fillMaxWidth()) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.WarningAmber,
+                                        contentDescription = null,
+                                        tint = NxMint,
+                                        modifier = Modifier.size(28.dp)
+                                    )
+                                    Column {
+                                        Text("Presta atención al camino", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                                        Text("Mantén tu atención en la ruta", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                                    }
+                                }
                             }
 
                             if (showRecoveredNote) {
@@ -405,7 +407,6 @@ fun TripsScreen(
                             ) {
                                 Text("Descartar viaje", style = MaterialTheme.typography.labelMedium, color = TextTertiary)
                             }
-                        }
                     }
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -535,12 +536,6 @@ private fun Speedometer(speedKmh: Double, isPaused: Boolean) {
             )
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(
-                imageVector = Icons.Rounded.Speed,
-                contentDescription = null,
-                tint = arcColor,
-                modifier = Modifier.size(26.dp)
-            )
             Text(
                 text = "${speedKmh.toInt()}",
                 style = MaterialTheme.typography.displayLarge.copy(
@@ -553,6 +548,11 @@ private fun Speedometer(speedKmh: Double, isPaused: Boolean) {
                 text = "km/h",
                 style = MaterialTheme.typography.titleMedium,
                 color = TextSecondary
+            )
+            Text(
+                text = "Velocidad actual",
+                style = MaterialTheme.typography.bodyMedium,
+                color = TextTertiary
             )
         }
     }
