@@ -119,7 +119,7 @@ fun DailyCheckInSheet(
             if (todayGps != null) {
                 Surface(
                     shape = RoundedCornerShape(14.dp),
-                    color = Color.White.copy(alpha = 0.05f),
+                    color = TextPrimary.copy(alpha = 0.05f),
                     border = BorderStroke(0.5.dp, GlassHairline),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -160,7 +160,7 @@ fun DailyCheckInSheet(
                         val selected = option == routeType
                         Surface(
                             shape = CircleShape,
-                            color = if (selected) IosBlueSoft else Color.White.copy(alpha = 0.06f),
+                            color = if (selected) IosBlueSoft else TextPrimary.copy(alpha = 0.06f),
                             onClick = { routeType = option },
                             modifier = Modifier.heightIn(min = 48.dp)
                         ) {

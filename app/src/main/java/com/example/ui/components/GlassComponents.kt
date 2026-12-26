@@ -326,7 +326,7 @@ fun EstimatedFuelGauge(
             .fillMaxWidth()
             .height(height)
             .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.08f))
+            .background(TextPrimary.copy(alpha = 0.08f))
     ) {
         if (percent != null) {
             Box(
@@ -352,7 +352,7 @@ fun EstimatedFuelGauge(
                     .align(Alignment.CenterEnd)
                     .width(2.dp)
                     .fillMaxHeight()
-                    .background(Color.White.copy(alpha = 0.65f))
+                    .background(TextPrimary.copy(alpha = 0.65f))
             )
         }
     }
@@ -382,7 +382,7 @@ fun SegmentedPillBar(
             options.forEachIndexed { idx, label ->
                 val isSelected = idx == selectedIndex
                 val bgColor by animateColorAsState(
-                    targetValue = if (isSelected) Color.White.copy(alpha = 0.14f) else Color.Transparent,
+                    targetValue = if (isSelected) TextPrimary.copy(alpha = 0.14f) else Color.Transparent,
                     animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
                     label = "segBg"
                 )
@@ -592,7 +592,7 @@ fun ExampleBanner(
             }
             Surface(
                 shape = CircleShape,
-                color = Color.White.copy(alpha = 0.12f),
+                color = TextPrimary.copy(alpha = 0.12f),
                 onClick = onClearExamples,
                 modifier = Modifier
                     .heightIn(min = 48.dp)

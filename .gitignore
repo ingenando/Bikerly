@@ -15,5 +15,22 @@
 .cxx
 local.properties
 .env
+.env.*
+!.env.example
 debug.keystore
 .android-preview/
+
+# Signing material: NEVER commit
+*.jks
+*.keystore
+keystore.properties
+
+# Secrets / local config
+google-services.json
+
+# Build outputs / backups
+*.apk
+*.aab
+*.apks
+copiloto-nx-respaldo*.json
+*-respaldo*.json

@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.content.FileProvider
 import com.example.BuildConfig
+import com.example.logging.AppLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -15,17 +16,16 @@ data class UpdateInfo(val version: String, val apkUrl: String, val notes: String
 
 /**
  * Actualizaciones internas desde GitHub Releases.
- * OJO: el repo ingenando/Bikerly es privado; la API sin token responde 404.
- * Nunca metas un token de GitHub en la app. Para que esto funcione de verdad
- * hace falta un repo público solo de releases, un endpoint propio en Cloud NX
- * que sirva el APK firmado, o descargar manualmente. El flujo de descarga e
- * instalación ya queda listo para cualquiera de esas rutas públicas.
+ * El repo ingenando/Bikerly es público: la API sin token lee la última
+ * Release. Nunca metas un token de GitHub en la app. Sin Release con APK
+ * firmado, GitHub responde 404 y la app lo dice tal cual.
  */
 object UpdateManager {
     private const val LATEST_RELEASE_URL =
         "https://api.github.com/repos/ingenando/Bikerly/releases/latest"
 
     suspend fun check(): Result<UpdateInfo?> = withContext(Dispatchers.IO) {
+        AppLog.log("actualizaciones", "buscando última Release (actual ${BuildConfig.VERSION_NAME})")
         runCatching {
             val conn = (URL(LATEST_RELEASE_URL).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 12000; readTimeout = 12000
@@ -34,7 +34,7 @@ object UpdateManager {
             }
             if (conn.responseCode == 404) {
                 throw IllegalStateException(
-                    "No se encontró una Release pública. El repo es privado: hace falta repo público de releases o endpoint en Cloud NX."
+                    "Todavía no hay una Release pública con APK publicado."
                 )
             }
             if (conn.responseCode !in 200..299) throw IllegalStateException("GitHub respondió ${conn.responseCode}")
@@ -45,13 +45,24 @@ object UpdateManager {
             if (assets != null) {
                 for (i in 0 until assets.length()) {
                     val a = assets.getJSONObject(i)
-                    if (a.optString("name").endsWith(".apk", ignoreCase = true)) {
+                    val name = a.optString("name")
+                    if (name.equals("Copiloto-NX.apk", ignoreCase = true)) {
                         apkUrl = a.optString("browser_download_url"); break
+                    }
+                    if (apkUrl.isNullOrBlank() && name.endsWith(".apk", ignoreCase = true)) {
+                        apkUrl = a.optString("browser_download_url")
                     }
                 }
             }
-            if (tag.isBlank() || apkUrl.isNullOrBlank()) return@runCatching null
-            if (!isNewer(tag, BuildConfig.VERSION_NAME)) return@runCatching null
+            if (tag.isBlank() || apkUrl.isNullOrBlank()) {
+                AppLog.warn("actualizaciones", "Release sin APK utilizable")
+                return@runCatching null
+            }
+            if (!isNewer(tag, BuildConfig.VERSION_NAME)) {
+                AppLog.log("actualizaciones", "sin novedad: última=$tag actual=${BuildConfig.VERSION_NAME}")
+                return@runCatching null
+            }
+            AppLog.log("actualizaciones", "nueva versión disponible=$tag")
             UpdateInfo(tag, apkUrl, json.optString("body"))
         }
     }
@@ -72,6 +83,7 @@ object UpdateManager {
                     setDataAndType(uri, "application/vnd.android.package-archive")
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
+                AppLog.log("actualizaciones", "APK ${info.version} descargado; abriendo instalador")
                 context.startActivity(intent)
             }
         }

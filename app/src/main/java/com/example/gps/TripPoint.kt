@@ -14,7 +14,8 @@ data class TripPoint(
     val latitude: Double,
     val longitude: Double,
     val speedKmh: Double,
-    val altitudeM: Double? = null
+    val altitudeM: Double? = null,
+    val accuracyM: Float? = null
 )
 
 data class AnalyzedTripMetrics(
@@ -45,6 +46,91 @@ object TripMetricsAnalyzer {
     private const val STOP_MIN_DURATION_SEC = 10L
     private const val URBAN_MAX_KMH = 50.0
     private const val HIGHWAY_MAX_KMH = 90.0
+    private const val MAX_CREDIBLE_SPEED_KMH = 220.0
+
+    data class SegmentMetrics(
+        val distanceKm: Double,
+        val speedKmh: Double,
+        val derivedSpeedKmh: Double,
+        val isMoving: Boolean,
+        val isCredible: Boolean,
+        val reason: String
+    )
+
+    /**
+     * Time/speed/accuracy-aware segment classification.
+     *
+     * The old fixed "<18 m = drift" rule discarded valid 1-second points at
+     * about 60 km/h (16.7 m/s), zeroing live speed and losing roughly half
+     * the distance. Displacement is now judged against elapsed time, sensor
+     * speed and reported accuracy instead of an absolute distance.
+     */
+    fun analyzeSegment(prev: TripPoint, curr: TripPoint): SegmentMetrics {
+        val dtMs = (curr.timestampMillis - prev.timestampMillis).coerceAtLeast(0L)
+        val dtSec = dtMs / 1000.0
+        val segKm = haversineKm(prev.latitude, prev.longitude, curr.latitude, curr.longitude)
+        if (dtSec <= 0.0) return SegmentMetrics(0.0, 0.0, 0.0, false, false, "intervalo_cero")
+        val derived = segKm / (dtSec / 3600.0)
+        val sensor = listOf(prev.speedKmh, curr.speedKmh)
+            .filter { it in 0.0..MAX_CREDIBLE_SPEED_KMH }
+            .average().takeIf { !it.isNaN() } ?: 0.0
+        if (derived > MAX_CREDIBLE_SPEED_KMH && segKm > 0.30) {
+            return SegmentMetrics(0.0, 0.0, derived, false, false, "salto_gps")
+        }
+        val accuracyM = listOfNotNull(prev.accuracyM, curr.accuracyM).maxOrNull()?.toDouble()
+        // Noise radius grows with poor accuracy, but never becomes the old
+        // blanket 18 m rejection for fast, consistent movement.
+        val noiseKm = ((accuracyM ?: 8.0).coerceIn(3.0, 35.0) * 0.55) / 1000.0
+        val sensorMoving = sensor >= 5.0
+        val derivedMoving = derived >= STOP_SPEED_THRESHOLD_KMH
+        val slowCredible = segKm >= maxOf(0.008, noiseKm) && derived >= 1.5 && dtSec >= 2.0
+        val isMoving = derivedMoving || (sensorMoving && segKm >= 0.004) || slowCredible
+        val isDrift = !isMoving && segKm <= maxOf(0.010, noiseKm) && sensor < STOP_SPEED_THRESHOLD_KMH
+        val speed = when {
+            isDrift -> 0.0
+            derived in STOP_SPEED_THRESHOLD_KMH..MAX_CREDIBLE_SPEED_KMH &&
+                sensor in STOP_SPEED_THRESHOLD_KMH..MAX_CREDIBLE_SPEED_KMH ->
+                // Derived displacement is the distance truth; sensor speed
+                // smooths short-interval jitter without overriding it.
+                derived * 0.72 + sensor * 0.28
+            derived in 0.0..MAX_CREDIBLE_SPEED_KMH && (derivedMoving || slowCredible) -> derived
+            sensor in STOP_SPEED_THRESHOLD_KMH..MAX_CREDIBLE_SPEED_KMH && segKm >= 0.004 -> sensor
+            else -> 0.0
+        }
+        val countedDistance = when {
+            isDrift -> 0.0
+            isMoving -> segKm
+            segKm >= maxOf(0.012, noiseKm * 1.4) && derived >= 1.5 -> segKm
+            else -> 0.0
+        }
+        return SegmentMetrics(
+            distanceKm = countedDistance,
+            speedKmh = speed.coerceIn(0.0, MAX_CREDIBLE_SPEED_KMH),
+            derivedSpeedKmh = derived,
+            isMoving = isMoving || countedDistance > 0.0,
+            isCredible = true,
+            reason = if (isDrift) "deriva_parado" else "ok"
+        )
+    }
+
+    /** Points normalized with the same segment speeds used by summary/charts. */
+    fun normalizedPoints(rawPoints: List<TripPoint>): List<TripPoint> {
+        val points = rawPoints.sortedBy { it.timestampMillis }
+        if (points.size < 2) return points
+        val speeds = MutableList(points.size) { 0.0 }
+        for (i in 1 until points.size) {
+            val seg = analyzeSegment(points[i - 1], points[i])
+            speeds[i] = if (seg.isCredible) seg.speedKmh else 0.0
+            if (i == 1) speeds[0] = speeds[i]
+        }
+        // Median-smooth altitude over 3 points so summary and chart agree
+        // and single GPS altitude spikes do not become the maximum.
+        return points.mapIndexed { idx, point ->
+            val window = (idx - 1..idx + 1).mapNotNull { points.getOrNull(it)?.altitudeM }.sorted()
+            val alt = if (window.isEmpty()) null else window[window.size / 2]
+            point.copy(speedKmh = speeds[idx], altitudeM = alt)
+        }
+    }
 
     fun haversineKm(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
         val dLat = Math.toRadians(lat2 - lat1)
@@ -112,24 +198,13 @@ object TripMetricsAnalyzer {
             val dtSec = ((curr.timestampMillis - prev.timestampMillis) / 1000L).coerceAtLeast(0L)
             if (dtSec == 0L) continue
 
-            val segDistKm = haversineKm(prev.latitude, prev.longitude, curr.latitude, curr.longitude)
-            val derivedSpeed = if (dtSec > 0) (segDistKm / (dtSec / 3600.0)) else 0.0
-            // Deriva GPS: parado, la posición brinca metros y el sensor puede
-            // reportar velocidad aunque no haya desplazamiento real.
-            val isDrift = segDistKm < 0.018 || (segDistKm < 0.035 && derivedSpeed < STOP_SPEED_THRESHOLD_KMH)
-            val speedKmh = when {
-                isDrift -> 0.0
-                derivedSpeed in STOP_SPEED_THRESHOLD_KMH..220.0 -> derivedSpeed
-                curr.speedKmh in STOP_SPEED_THRESHOLD_KMH..220.0 && segDistKm >= 0.035 -> curr.speedKmh
-                else -> 0.0
-            }
-
-            // Ignore obvious GPS jump spikes (> 220 km/h implied speed)
-            if (derivedSpeed > 220.0 && segDistKm > 0.3) continue
+            val segment = analyzeSegment(prev, curr)
+            val segDistKm = segment.distanceKm
+            val speedKmh = segment.speedKmh
 
             if (speedKmh > maxSpeed) maxSpeed = speedKmh
 
-            if (speedKmh < STOP_SPEED_THRESHOLD_KMH) {
+            if (!segment.isMoving) {
                 stoppedSec += dtSec
                 currentStopSec += dtSec
                 if (!inStopEpisode && currentStopSec >= STOP_MIN_DURATION_SEC) {
@@ -159,7 +234,7 @@ object TripMetricsAnalyzer {
             }
         }
 
-        val alts = points.mapNotNull { it.altitudeM }
+        val alts = normalizedPoints(points).mapNotNull { it.altitudeM }
         val avgSpeed = if (movingSec > 0) totalDist / (movingSec / 3600.0) else 0.0
 
         return AnalyzedTripMetrics(
@@ -190,7 +265,8 @@ object TripMetricsAnalyzer {
      * Avoids heavy JSON libraries and keeps Room queries ultra-fast.
      * Downsamples to max 450 points if a track is very long.
      */
-    fun encodePoints(points: List<TripPoint>, maxPoints: Int = 450): String {
+    fun encodePoints(rawPoints: List<TripPoint>, maxPoints: Int = 450): String {
+        val points = normalizedPoints(rawPoints)
         if (points.isEmpty()) return ""
         val sampled = if (points.size <= maxPoints) {
             points
@@ -202,14 +278,16 @@ object TripMetricsAnalyzer {
         }
         return sampled.joinToString(";") { p ->
             val altStr = p.altitudeM?.let { String.format(Locale.US, "%.1f", it) } ?: ""
+            val accStr = p.accuracyM?.let { String.format(Locale.US, "%.1f", it) } ?: ""
             String.format(
                 Locale.US,
-                "%d,%.5f,%.5f,%.1f,%s",
+                "%d,%.5f,%.5f,%.1f,%s,%s",
                 p.timestampMillis,
                 p.latitude,
                 p.longitude,
                 p.speedKmh,
-                altStr
+                altStr,
+                accStr
             )
         }
     }
@@ -224,7 +302,8 @@ object TripMetricsAnalyzer {
             val lon = parts[2].toDoubleOrNull() ?: return@mapNotNull null
             val spd = parts[3].toDoubleOrNull() ?: 0.0
             val alt = parts.getOrNull(4)?.takeIf { it.isNotBlank() }?.toDoubleOrNull()
-            TripPoint(ts, lat, lon, spd, alt)
+            val acc = parts.getOrNull(5)?.takeIf { it.isNotBlank() }?.toFloatOrNull()
+            TripPoint(ts, lat, lon, spd, alt, acc)
         }
     }
 

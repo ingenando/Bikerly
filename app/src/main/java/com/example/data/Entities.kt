@@ -62,6 +62,7 @@ data class MaintenanceReminderEntity(
     val intervalKm: Double? = null,
     val intervalDays: Int? = null,
     val lastDoneKm: Double? = null,
+    val lastDoneDateMillis: Long? = null,
     val nextDueKm: Double? = null,
     val nextDueDateMillis: Long? = null,
     val notes: String = "",

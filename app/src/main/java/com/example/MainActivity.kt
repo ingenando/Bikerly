@@ -9,6 +9,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.isSystemInDarkTheme
 import com.example.logging.AppLog
 import com.example.ui.BikerlyApp
 import com.example.ui.theme.BikerlyTheme
@@ -21,7 +22,7 @@ class MainActivity : ComponentActivity() {
         AppLog.init(this)
         val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
-            AppLog.log("crash", "${error.javaClass.simpleName}: ${error.message.orEmpty()}")
+            AppLog.crash(error)
             previousHandler?.uncaughtException(thread, error)
         }
         shortcutAction = intent?.getStringExtra("shortcut_action")
@@ -29,9 +30,27 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         )
+        val prefs = getSharedPreferences("copiloto_nx", MODE_PRIVATE)
         setContent {
-            BikerlyTheme {
-                BikerlyApp(shortcutAction = shortcutAction, onShortcutConsumed = { shortcutAction = null })
+            var appearanceMode by mutableStateOf(
+                prefs.getString("appearance_mode", "oled") ?: "oled"
+            )
+            val darkTheme = when (appearanceMode) {
+                "blanco" -> false
+                "sistema" -> isSystemInDarkTheme()
+                else -> true
+            }
+            BikerlyTheme(darkTheme = darkTheme) {
+                BikerlyApp(
+                    shortcutAction = shortcutAction,
+                    onShortcutConsumed = { shortcutAction = null },
+                    appearanceMode = appearanceMode,
+                    onAppearanceChange = { mode ->
+                        appearanceMode = mode
+                        prefs.edit().putString("appearance_mode", mode).apply()
+                        AppLog.log("apariencia", "modo=$mode")
+                    }
+                )
             }
         }
     }

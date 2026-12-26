@@ -5,6 +5,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
@@ -52,22 +53,43 @@ val BikerlyShapes = Shapes(
 )
 
 @Composable
-fun BikerlyTheme(content: @Composable () -> Unit) {
+fun BikerlyTheme(darkTheme: Boolean = true, content: @Composable () -> Unit) {
+    applyAppearance(darkTheme)
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
             val window = (view.context as? Activity)?.window
             if (window != null) {
                 WindowCompat.getInsetsController(window, view).apply {
-                    isAppearanceLightStatusBars = false
-                    isAppearanceLightNavigationBars = false
+                    isAppearanceLightStatusBars = !darkTheme
+                    isAppearanceLightNavigationBars = !darkTheme
                 }
             }
         }
     }
 
     MaterialTheme(
-        colorScheme = BikerlyDarkScheme,
+        colorScheme = if (darkTheme) BikerlyDarkScheme else lightColorScheme(
+            primary = Color(0xFF2563EB),
+            onPrimary = Color.White,
+            primaryContainer = Color(0xFFD3E3FD),
+            onPrimaryContainer = Color(0xFF0B1B33),
+            background = OledBlack,
+            onBackground = TextPrimary,
+            surface = GlassSurface,
+            onSurface = TextPrimary,
+            surfaceVariant = GlassSurfaceElevated,
+            onSurfaceVariant = TextSecondary,
+            surfaceContainerLowest = OledBlack,
+            surfaceContainerLow = GlassSurfaceSubtle,
+            surfaceContainer = GlassSurface,
+            surfaceContainerHigh = GlassSurfaceElevated,
+            surfaceContainerHighest = GlassSurfaceElevated,
+            outline = GlassHairlineStrong,
+            outlineVariant = GroupDivider,
+            error = IosRed,
+            onError = Color.White
+        ),
         typography = BikerlyTypography,
         shapes = BikerlyShapes,
         content = content

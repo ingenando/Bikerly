@@ -5,6 +5,9 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.getValue
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -41,9 +44,11 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -89,7 +94,9 @@ fun TripsScreen(
     onOpenTripDetail: (TripEntity) -> Unit,
     onAddManualTrip: () -> Unit,
     onImportGpx: (Uri) -> Unit,
-    onClearExamples: () -> Unit
+    onClearExamples: () -> Unit,
+    onConfirmOdometer: (Long, Double, Double) -> Unit = { _, _, _ -> },
+    onDismissOdometerConfirmation: () -> Unit = {}
 ) {
     val context = LocalContext.current
     var permissionDeniedNote by remember { mutableStateOf(false) }
@@ -160,12 +167,74 @@ fun TripsScreen(
                 item { ExampleBanner(onClearExamples = onClearExamples) }
             }
 
+            if (recordingState.pendingOdometerTripId != null &&
+                recordingState.pendingSuggestedOdometerKm != null
+            ) {
+                item {
+                    val tripId = recordingState.pendingOdometerTripId!!
+                    val suggested = recordingState.pendingSuggestedOdometerKm!!
+                    var odometerText by remember(tripId) {
+                        mutableStateOf(Formatters.plainNumber(suggested))
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(22.dp),
+                        color = Color(0xFF14181F),
+                        border = BorderStroke(0.75.dp, IosBlue.copy(alpha = 0.45f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Text(
+                                "Confirma tu odómetro",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = TextPrimary
+                            )
+                            Text(
+                                "El viaje ya se guardó con ${Formatters.km(recordingState.pendingGpsDistanceKm)} de GPS. " +
+                                    "Si tu tablero marca otro número, corrígelo aquí.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = TextSecondary
+                            )
+                            OutlinedTextField(
+                                value = odometerText,
+                                onValueChange = { odometerText = it },
+                                label = { Text("Odómetro del tablero (km)") },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                SecondaryGlassButton(
+                                    text = "Usar GPS",
+                                    icon = Icons.Rounded.Route,
+                                    onClick = onDismissOdometerConfirmation,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                PrimaryIosButton(
+                                    text = "Confirmar",
+                                    icon = Icons.Rounded.PlayArrow,
+                                    onClick = {
+                                        val corrected = Formatters.parseNumber(odometerText)
+                                        if (corrected != null && corrected > 0.0) {
+                                            onConfirmOdometer(tripId, corrected, suggested)
+                                        }
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             // Live GPS Recording Panel or Start Controls
             item {
                 if (recordingState.isRecording) {
                     Surface(
                         shape = RoundedCornerShape(22.dp),
-                        color = Color(0xFF141816),
+                        color = com.example.ui.theme.GlassSurface,
                         border = BorderStroke(0.75.dp, IosMint.copy(alpha = 0.45f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -208,8 +277,28 @@ fun TripsScreen(
 
                             Row(modifier = Modifier.fillMaxWidth()) {
                                 LiveMetric("Distancia", Formatters.km(recordingState.distanceKm), Modifier.weight(1f))
-                                LiveMetric("Velocidad", Formatters.speed(recordingState.currentSpeedKmh), Modifier.weight(1f))
+                                val animatedSpeed by animateFloatAsState(
+                                    targetValue = recordingState.currentSpeedKmh.toFloat(),
+                                    animationSpec = tween(durationMillis = 450),
+                                    label = "velocidadEnVivo"
+                                )
+                                LiveMetric("Velocidad", Formatters.speed(animatedSpeed.toDouble()), Modifier.weight(1f))
                                 LiveMetric("Paradas", "${recordingState.stopCount}", Modifier.weight(0.7f))
+                            }
+
+                            if (recordingState.liveOdometerKm != null) {
+                                Row(modifier = Modifier.fillMaxWidth()) {
+                                    LiveMetric(
+                                        "Odómetro en vivo",
+                                        Formatters.km(recordingState.liveOdometerKm!!),
+                                        Modifier.weight(1f)
+                                    )
+                                    LiveMetric(
+                                        "Precisión GPS",
+                                        recordingState.lastAccuracyM?.let { "±${it.toInt()} m" } ?: "—",
+                                        Modifier.weight(1f)
+                                    )
+                                }
                             }
 
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -283,7 +372,7 @@ fun TripsScreen(
             item {
                 Surface(
                     shape = RoundedCornerShape(20.dp),
-                    color = Color(0xFF141416),
+                    color = com.example.ui.theme.GlassSurface,
                     border = BorderStroke(0.5.dp, GlassHairline),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -318,7 +407,7 @@ fun TripsScreen(
                     item(key = "grp_$monthLabel") {
                         Surface(
                             shape = RoundedCornerShape(20.dp),
-                            color = Color(0xFF141416),
+                            color = com.example.ui.theme.GlassSurface,
                             border = BorderStroke(0.5.dp, GlassHairline),
                             modifier = Modifier.fillMaxWidth()
                         ) {

@@ -417,7 +417,7 @@ fun TripSheet(
                     val selected = p == purpose
                     Surface(
                         shape = CircleShape,
-                        color = if (selected) IosBlueSoft else Color.White.copy(alpha = 0.06f),
+                        color = if (selected) IosBlueSoft else TextPrimary.copy(alpha = 0.06f),
                         onClick = { purpose = p },
                         modifier = Modifier.heightIn(min = 48.dp)
                     ) {
@@ -496,7 +496,7 @@ fun ExpenseSheet(
                     val selected = cat == selectedCategory
                     Surface(
                         shape = CircleShape,
-                        color = if (selected) IosBlueSoft else Color.White.copy(alpha = 0.06f),
+                        color = if (selected) IosBlueSoft else TextPrimary.copy(alpha = 0.06f),
                         onClick = { selectedCategory = cat },
                         modifier = Modifier.heightIn(min = 48.dp)
                     ) {

@@ -11,12 +11,19 @@ object PlaceNames {
             @Suppress("DEPRECATION")
             val address = Geocoder(context, Locale("es", "MX"))
                 .getFromLocation(point.latitude, point.longitude, 1)?.firstOrNull()
-            listOfNotNull(
+            val place = listOfNotNull(
                 address?.subLocality,
                 address?.locality,
                 address?.subAdminArea,
                 address?.adminArea
-            ).firstOrNull { it.isNotBlank() } ?: fallback
+            ).firstOrNull { it.isNotBlank() }
+            val street = address?.thoroughfare?.takeIf { it.isNotBlank() }
+            when {
+                place != null && street != null && !place.equals(street, ignoreCase = true) -> "$place · $street"
+                place != null -> place
+                street != null -> street
+                else -> fallback
+            }
         }.getOrDefault(fallback)
     }
 

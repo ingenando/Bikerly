@@ -49,6 +49,7 @@ import com.example.ui.theme.GlassHairline
 import com.example.ui.theme.IosBlue
 import com.example.ui.theme.IosCyan
 import com.example.ui.theme.IosMint
+import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TextTertiary
 import com.example.ui.theme.tabular
@@ -56,8 +57,11 @@ import kotlin.math.cos
 
 /**
  * Mapa real OpenStreetMap (osmdroid, sin llave de Google).
- * Overlays y zoom se configuran una sola vez: reconfigurar en cada
- * recomposición congelaba el detalle al hacer scroll y volver de recientes.
+ *
+ * One MapView is created for the composition and reused. Recording updates
+ * only move the polyline/markers; they never recreate the map or log tile
+ * loading per point. The preview is non-interactive inside scrolling lists,
+ * which removes the Compose scroll vs MapView touch freeze/crash.
  */
 @Composable
 fun RouteMapCanvas(
@@ -81,69 +85,102 @@ fun RouteMapCanvas(
             }
             return@Box
         }
-        val geoPoints = remember(points) { points.map { GeoPoint(it.latitude, it.longitude) } }
-        val mapView = remember(geoPoints) {
+        val mapView = remember {
             val config = Configuration.getInstance()
             config.load(context, context.getSharedPreferences("osmdroid", android.content.Context.MODE_PRIVATE))
-            config.userAgentValue = "CopilotoNX/1.3.0 (Android; com.cloudnx.copiloto)"
+            config.userAgentValue = "CopilotoNX/1.4.0 (Android; com.cloudnx.copiloto)"
             config.osmdroidBasePath = java.io.File(context.cacheDir, "osmdroid").apply { mkdirs() }
             config.osmdroidTileCache = java.io.File(config.osmdroidBasePath, "tiles").apply { mkdirs() }
             config.tileFileSystemCacheMaxBytes = 80L * 1024L * 1024L
             com.example.logging.AppLog.init(context)
-            com.example.logging.AppLog.log("mapa", "cargando tiles OSM")
+            com.example.logging.AppLog.logThrottled("mapa_creado", 60_000L, "mapa", "MapView creado una vez")
             MapView(context).apply {
                 setTileSource(TileSourceFactory.MAPNIK)
                 setUseDataConnection(true)
-                setMultiTouchControls(true)
+                // Non-interactive preview: parent LazyColumn owns scrolling.
+                setMultiTouchControls(false)
                 setBuiltInZoomControls(false)
+                isClickable = false
+                isFocusable = false
                 isHorizontalMapRepetitionEnabled = false
                 isVerticalMapRepetitionEnabled = false
                 minZoomLevel = 3.0
                 maxZoomLevel = 19.0
-                overlays.add(Polyline(this).apply {
-                    setPoints(geoPoints)
-                    outlinePaint.color = android.graphics.Color.rgb(37, 99, 235)
-                    outlinePaint.strokeWidth = 11f
-                    outlinePaint.strokeCap = android.graphics.Paint.Cap.ROUND
-                    outlinePaint.strokeJoin = android.graphics.Paint.Join.ROUND
-                })
-                overlays.add(Marker(this).apply {
-                    position = geoPoints.first(); title = "Inicio"; snippet = "Salida"
-                    setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
-                })
-                overlays.add(Marker(this).apply {
-                    position = geoPoints.last(); title = "Meta"; snippet = "Llegada"
-                    setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
-                })
-                post {
-                    runCatching {
-                        val box = BoundingBox.fromGeoPoints(geoPoints)
-                        if (box.latNorth == box.latSouth && box.lonEast == box.lonWest) {
-                            controller.setZoom(16.0); controller.setCenter(geoPoints.first())
-                        } else {
-                            zoomToBoundingBox(box, false, 72)
-                        }
-                    }.onFailure { com.example.logging.AppLog.log("mapa", "zoom falló: ${it.javaClass.simpleName}") }
-                }
             }
         }
+        val routeLine = remember(mapView) {
+            Polyline(mapView).apply {
+                outlinePaint.color = android.graphics.Color.rgb(37, 99, 235)
+                outlinePaint.strokeWidth = 11f
+                outlinePaint.strokeCap = android.graphics.Paint.Cap.ROUND
+                outlinePaint.strokeJoin = android.graphics.Paint.Join.ROUND
+                mapView.overlays.add(this)
+            }
+        }
+        val startMarker = remember(mapView) { Marker(mapView).also { mapView.overlays.add(it) } }
+        val endMarker = remember(mapView) { Marker(mapView).also { mapView.overlays.add(it) } }
         DisposableEffect(mapView, lifecycleOwner) {
             val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
                 when (event) {
-                    androidx.lifecycle.Lifecycle.Event.ON_RESUME -> mapView.onResume()
-                    androidx.lifecycle.Lifecycle.Event.ON_PAUSE -> mapView.onPause()
+                    androidx.lifecycle.Lifecycle.Event.ON_RESUME -> runCatching { mapView.onResume() }
+                    androidx.lifecycle.Lifecycle.Event.ON_PAUSE -> runCatching { mapView.onPause() }
                     else -> Unit
                 }
             }
             lifecycleOwner.lifecycle.addObserver(observer)
-            mapView.onResume()
+            runCatching { mapView.onResume() }
             onDispose {
                 lifecycleOwner.lifecycle.removeObserver(observer)
-                mapView.onPause()
-                mapView.onDetach()
+                runCatching { mapView.onPause() }
+                runCatching { mapView.onDetach() }
             }
         }
-        AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
+        AndroidView(
+            factory = { mapView },
+            update = { view ->
+                val geoPoints = points.map { GeoPoint(it.latitude, it.longitude) }
+                val first = geoPoints.first()
+                val last = geoPoints.last()
+                val signature = "${points.size}:${points.last().timestampMillis}"
+                if (view.tag != signature) {
+                    view.tag = signature
+                    routeLine.setPoints(geoPoints)
+                    startMarker.apply {
+                        position = first
+                        title = "Inicio"
+                        snippet = "Salida"
+                        icon = pinDrawable(context, "▶", android.graphics.Color.rgb(48, 209, 88))
+                        setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
+                    }
+                    endMarker.apply {
+                        position = last
+                        title = "Meta"
+                        snippet = "Llegada"
+                        icon = pinDrawable(context, "⚑", android.graphics.Color.rgb(37, 99, 235))
+                        setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
+                    }
+                    view.post {
+                        runCatching {
+                            val box = BoundingBox.fromGeoPoints(geoPoints)
+                            if (box.latNorth == box.latSouth && box.lonEast == box.lonWest) {
+                                view.controller.setZoom(16.0)
+                                view.controller.setCenter(first)
+                            } else {
+                                view.zoomToBoundingBox(box, false, 72)
+                            }
+                        }.onFailure {
+                            com.example.logging.AppLog.logThrottled(
+                                "mapa_zoom", 60_000L, "mapa",
+                                "zoom falló: ${it.javaClass.simpleName}",
+                                com.example.logging.AppLog.Level.WARN
+                            )
+                        }
+                    }
+                    view.invalidate()
+                }
+            },
+            modifier = Modifier.fillMaxSize()
+        )
         Text(
             text = "© OpenStreetMap contributors",
             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
@@ -152,6 +189,40 @@ fun RouteMapCanvas(
                 .background(Color.Black.copy(alpha = 0.65f)).padding(horizontal = 8.dp, vertical = 4.dp)
         )
     }
+}
+
+/** Clear Inicio/Meta pins drawn locally; no default osmdroid hand marker. */
+private fun pinDrawable(
+    context: android.content.Context,
+    glyph: String,
+    fillColor: Int
+): android.graphics.drawable.Drawable {
+    val density = context.resources.displayMetrics.density
+    val width = (38 * density).toInt()
+    val height = (46 * density).toInt()
+    val bitmap = android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888)
+    val canvas = android.graphics.Canvas(bitmap)
+    val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+    paint.color = fillColor
+    canvas.drawCircle(width / 2f, width / 2f, width * 0.42f, paint)
+    val tail = android.graphics.Path().apply {
+        moveTo(width * 0.34f, width * 0.78f)
+        lineTo(width * 0.66f, width * 0.78f)
+        lineTo(width / 2f, height.toFloat())
+        close()
+    }
+    canvas.drawPath(tail, paint)
+    paint.color = android.graphics.Color.WHITE
+    paint.style = android.graphics.Paint.Style.STROKE
+    paint.strokeWidth = 2.2f * density
+    canvas.drawCircle(width / 2f, width / 2f, width * 0.42f, paint)
+    paint.style = android.graphics.Paint.Style.FILL
+    paint.textAlign = android.graphics.Paint.Align.CENTER
+    paint.textSize = 17f * density
+    paint.typeface = android.graphics.Typeface.DEFAULT_BOLD
+    val y = width / 2f - (paint.descent() + paint.ascent()) / 2f
+    canvas.drawText(glyph, width / 2f, y, paint)
+    return android.graphics.drawable.BitmapDrawable(context.resources, bitmap)
 }
 
 @Composable
@@ -173,7 +244,7 @@ fun SpeedProfileChart(
     points: List<TripPoint>,
     modifier: Modifier = Modifier
 ) {
-    val speeds = points.map { it.speedKmh }
+    val speeds = com.example.gps.TripMetricsAnalyzer.normalizedPoints(points).map { it.speedKmh }
     if (speeds.size < 2) return
     val maxSpd = speeds.maxOrNull()?.coerceAtLeast(20.0) ?: 60.0
 
@@ -229,11 +300,11 @@ fun AltitudeProfileChart(
     points: List<TripPoint>,
     modifier: Modifier = Modifier
 ) {
-    val alts = points.mapNotNull { it.altitudeM }
+    val alts = com.example.gps.TripMetricsAnalyzer.normalizedPoints(points).mapNotNull { it.altitudeM }
     if (alts.size < 2) return
     val minAlt = alts.minOrNull() ?: 0.0
-    val maxAlt = alts.maxOrNull()?.coerceAtLeast(minAlt + 5.0) ?: (minAlt + 10.0)
-    val span = (maxAlt - minAlt).coerceAtLeast(1.0)
+    val maxAlt = alts.maxOrNull() ?: minAlt
+    val span = (maxAlt - minAlt).coerceAtLeast(5.0)
 
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
@@ -308,7 +379,7 @@ fun RoadBandBreakdownBar(
                 .fillMaxWidth()
                 .height(8.dp)
                 .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.08f))
+                .background(TextPrimary.copy(alpha = 0.08f))
         ) {
             if (uFrac > 0.01f) Box(Modifier.fillMaxHeight().weight(uFrac).background(IosBlue))
             if (hFrac > 0.01f) Box(Modifier.fillMaxHeight().weight(hFrac).background(IosMint))

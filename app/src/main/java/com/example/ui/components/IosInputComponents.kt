@@ -278,7 +278,7 @@ fun BikeColorSwatchPicker(
                     modifier = Modifier
                         .size(44.dp)
                         .clip(CircleShape)
-                        .background(if (isSelected) Color.White.copy(alpha = 0.14f) else GlassSurfaceSubtle)
+                        .background(if (isSelected) TextPrimary.copy(alpha = 0.14f) else GlassSurfaceSubtle)
                         .border(
                             width = if (isSelected) 2.dp else 1.dp,
                             color = if (isSelected) IosBlue else GlassHairlineStrong,

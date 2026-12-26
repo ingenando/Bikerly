@@ -363,6 +363,11 @@ private fun ReminderCard(
     val r = status.reminder
     val statusLabel = if (r.lastDoneKm == null && status.urgency.name == "OK") "Próximo" else status.urgency.label
     val (uTint, uBg) = statusColorsFor(if (statusLabel == "Próximo") "Pendiente" else statusLabel)
+    val lastDoneText = when {
+        r.lastDoneKm != null -> "Última vez a los ${Formatters.kmInt(r.lastDoneKm)}"
+        r.lastDoneDateMillis != null -> "Última vez el ${Formatters.date(r.lastDoneDateMillis)}"
+        else -> "Falta registrar la última vez"
+    }
     val detailText = when {
         status.remainingKm != null -> {
             if (status.remainingKm < 0) "Vencido por ${Formatters.kmInt(-status.remainingKm)}"
@@ -400,7 +405,7 @@ private fun ReminderCard(
                 }
                 Spacer(Modifier.height(3.dp))
                 Text(
-                    text = detailText + (r.nextDueKm?.let { " · Meta ${Formatters.kmInt(it)}" } ?: ""),
+                    text = detailText + (r.nextDueKm?.let { " · Meta ${Formatters.kmInt(it)}" } ?: "") + "\n" + lastDoneText,
                     style = MaterialTheme.typography.bodyMedium,
                     color = TextSecondary
                 )
@@ -600,7 +605,7 @@ private fun ServiceHistoryCard(
             Spacer(Modifier.height(10.dp))
             Surface(
                 shape = RoundedCornerShape(12.dp),
-                color = Color.White.copy(alpha = 0.06f),
+                color = TextPrimary.copy(alpha = 0.06f),
                 onClick = { onViewReceipt(log.receiptImagePath) }
             ) {
                 Row(

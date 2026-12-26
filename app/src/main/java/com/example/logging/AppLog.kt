@@ -1,51 +1,147 @@
 package com.example.logging
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
+import android.os.PowerManager
+import androidx.core.content.ContextCompat
+import com.example.BuildConfig
 import java.io.File
+import java.io.PrintWriter
+import java.io.StringWriter
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
-/** Registro local privado para diagnosticar fallos. Nunca guarda coordenadas ni datos personales. */
+/**
+ * Registro local privado y exportable para diagnosticar fallos.
+ * Nunca guarda coordenadas, placas, correos, tokens ni contraseñas.
+ */
 object AppLog {
-    private const val MAX_BYTES = 256 * 1024
+    enum class Level { INFO, WARN, ERROR }
+
+    private const val MAX_BYTES = 512 * 1024
+    private const val KEEP_BYTES = 256 * 1024
     @Volatile private var logFile: File? = null
+    @Volatile private var headerWrittenForProcess = false
+    private val lastThrottledAt = ConcurrentHashMap<String, Long>()
 
     fun init(context: Context) {
-        if (logFile != null) return
-        val dir = File(context.filesDir, "logs").apply { mkdirs() }
-        logFile = File(dir, "copiloto-nx.log")
-        log("app", "inicio")
+        val appContext = context.applicationContext
+        if (logFile == null) {
+            val dir = File(appContext.filesDir, "logs").apply { mkdirs() }
+            logFile = File(dir, "copiloto-nx.log")
+        }
+        if (!headerWrittenForProcess) {
+            headerWrittenForProcess = true
+            appendRaw(header(appContext))
+            log("app", "inicio proceso")
+            logEnvironment(appContext)
+        }
     }
 
-    fun log(event: String, detail: String = "") {
+    private fun header(context: Context): String {
+        val now = SimpleDateFormat("yyyy-MM-dd HH:mm:ss Z", Locale.US).format(Date())
+        return buildString {
+            appendLine("===== Copiloto NX · registro de diagnóstico =====")
+            appendLine("fecha=$now")
+            appendLine("app=${BuildConfig.APPLICATION_ID} version=${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+            appendLine("android=${Build.VERSION.RELEASE} sdk=${Build.VERSION.SDK_INT}")
+            appendLine("dispositivo=${Build.MANUFACTURER} ${Build.MODEL}")
+            appendLine("privacidad=sin coordenadas, placas, correos, tokens ni contraseñas")
+            appendLine("================================================")
+        }
+    }
+
+    fun logEnvironment(context: Context) {
+        runCatching {
+            val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+            val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+            val background = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED
+            } else true
+            val notifications = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+            } else true
+            val power = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+            val batteryUnrestricted = power?.isIgnoringBatteryOptimizations(context.packageName) ?: false
+            log(
+                "entorno",
+                "ubicacionPrecisa=$fine ubicacionAproximada=$coarse ubicacionSiempre=$background " +
+                    "notificaciones=$notifications bateriaSinRestriccion=$batteryUnrestricted"
+            )
+        }
+    }
+
+    fun log(event: String, detail: String = "", level: Level = Level.INFO) {
         val file = logFile ?: return
         runCatching {
             synchronized(this) {
-                if (file.exists() && file.length() > MAX_BYTES) {
-                    val tail = file.readText().takeLast(MAX_BYTES / 2)
-                    file.writeText(tail)
-                }
+                rotateIfNeeded(file)
                 val time = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
-                file.appendText("$time [$event] ${sanitize(detail)}\n")
+                file.appendText("$time ${level.name} [$event] ${sanitize(detail)}\n")
             }
+        }
+    }
+
+    fun warn(event: String, detail: String = "") = log(event, detail, Level.WARN)
+    fun error(event: String, detail: String = "") = log(event, detail, Level.ERROR)
+
+    fun logThrottled(key: String, intervalMs: Long, event: String, detail: String = "", level: Level = Level.INFO) {
+        val now = System.currentTimeMillis()
+        val last = lastThrottledAt[key] ?: 0L
+        if (now - last < intervalMs) return
+        lastThrottledAt[key] = now
+        log(event, detail, level)
+    }
+
+    fun crash(error: Throwable) {
+        val sw = StringWriter()
+        error.printStackTrace(PrintWriter(sw))
+        val stack = sw.toString().lineSequence().take(28).joinToString(" | ")
+        log("crash", stack, Level.ERROR)
+    }
+
+    private fun appendRaw(text: String) {
+        val file = logFile ?: return
+        runCatching {
+            synchronized(this) {
+                rotateIfNeeded(file)
+                file.appendText(sanitize(text, Int.MAX_VALUE))
+                if (!text.endsWith("\n")) file.appendText("\n")
+            }
+        }
+    }
+
+    private fun rotateIfNeeded(file: File) {
+        if (file.exists() && file.length() > MAX_BYTES) {
+            val tail = file.readText().takeLast(KEEP_BYTES)
+            file.writeText("[registro rotado: se conserva la parte reciente]\n$tail")
         }
     }
 
     fun exportTo(context: Context, uri: Uri): Boolean = runCatching {
         init(context)
-        val text = logFile?.takeIf { it.exists() }?.readText().orEmpty()
+        logEnvironment(context)
+        val body = logFile?.takeIf { it.exists() }?.readText().orEmpty()
             .ifBlank { "Sin registros todavía.\n" }
-        context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(sanitize(text, Int.MAX_VALUE)) }
-            ?: return false
+        val text = if (body.contains("registro de diagnóstico")) body else header(context) + body
+        context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use {
+            it.write(sanitize(text, Int.MAX_VALUE))
+        } ?: return false
+        log("diagnostico", "registro exportado por el usuario")
         true
     }.getOrDefault(false)
 
-    fun sanitize(raw: String, limit: Int = 500): String = raw
+    fun sanitize(raw: String, limit: Int = 900): String = raw
         .replace(Regex("""-?\d{1,3}\.\d{4,}\s*,\s*-?\d{1,3}\.\d{4,}"""), "[coordenadas omitidas]")
         .replace(Regex("""\b\d{1,3}\.\d{4,}°[NSEO]\b"""), "[coordenada omitida]")
         .replace(Regex("""[\w.+-]+@[\w-]+\.[\w.-]+"""), "[correo omitido]")
         .replace(Regex("""\b[A-Z]{3}-?\d{3,4}-?[A-Z0-9]?\b"""), "[placa omitida]")
+        .replace(Regex("""(?i)(token|password|contraseña|secret|authorization)\s*[:=]\s*\S+"""), "$1=[omitido]")
+        .replace(Regex("""\b[A-Za-z0-9+/=_-]{48,}\b"""), "[valor largo omitido]")
         .take(limit)
 }

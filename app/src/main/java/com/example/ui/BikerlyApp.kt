@@ -92,7 +92,7 @@ private sealed interface ActiveSheet {
 }
 
 @Composable
-fun BikerlyApp(vm: BikerlyViewModel = viewModel(), shortcutAction: String? = null, onShortcutConsumed: () -> Unit = {}) {
+fun BikerlyApp(vm: BikerlyViewModel = viewModel(), shortcutAction: String? = null, onShortcutConsumed: () -> Unit = {}, appearanceMode: String = "oled", onAppearanceChange: (String) -> Unit = {}) {
     val state by vm.uiState.collectAsStateWithLifecycle()
     val recordingState by TripRecordingStateHolder.state.collectAsStateWithLifecycle()
 
@@ -241,7 +241,9 @@ fun BikerlyApp(vm: BikerlyViewModel = viewModel(), shortcutAction: String? = nul
                                     onImportGpx = vm::importGpxTrip,
                                     onClearExamples = {
                                         deleteConfirm = "Borrar solo los datos marcados como Ejemplo" to vm::clearExampleData
-                                    }
+                                    },
+                                    onConfirmOdometer = vm::confirmTripOdometer,
+                                    onDismissOdometerConfirmation = vm::dismissTripOdometerConfirmation
                                 )
                                 BikerlyTab.SERVICES -> ServicesScreen(
                                     state = state,
@@ -279,7 +281,9 @@ fun BikerlyApp(vm: BikerlyViewModel = viewModel(), shortcutAction: String? = nul
                                     onClearExampleData = vm::clearExampleData,
                                     onResetAllData = vm::resetAllData,
                                     onExportBackup = vm::exportBackup,
-                                    onImportBackup = vm::importBackup
+                                    onImportBackup = vm::importBackup,
+                                    appearanceMode = appearanceMode,
+                                    onAppearanceChange = onAppearanceChange
                                 )
                             }
                         }

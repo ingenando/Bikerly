@@ -121,6 +121,9 @@ interface BikerlyDao {
     @Query("SELECT * FROM trips")
     suspend fun getTripsOnce(): List<TripEntity>
 
+    @Query("SELECT * FROM trips WHERE id = :id")
+    suspend fun getTripById(id: Long): TripEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertTrip(trip: TripEntity): Long
 

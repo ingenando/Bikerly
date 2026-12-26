@@ -1,6 +1,8 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +26,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.LocalGasStation
+import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -33,6 +36,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -276,22 +281,61 @@ fun FuelScreen(
                         onClick = { onEditFuel(log) },
                         testTag = "fuel_item_${log.id}"
                     ) {
+                        val isPremium = log.fuelType.contains("Premium", ignoreCase = true)
+                        val fuelTint = if (isPremium) IosRed else Color(0xFF30D158)
+                        val tankCapacity = state.bike?.tankCapacityLiters?.takeIf { it > 0.0 } ?: 14.0
+                        val fillFraction = if (log.isFullTank) 1f else
+                            (log.liters / tankCapacity).toFloat().coerceIn(0f, 1f)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalAlignment = Alignment.Top
                         ) {
+                            Surface(shape = CircleShape, color = fuelTint.copy(alpha = 0.16f)) {
+                                Icon(
+                                    imageVector = Icons.Rounded.LocalGasStation,
+                                    contentDescription = null,
+                                    tint = fuelTint,
+                                    modifier = Modifier.padding(11.dp).size(22.dp)
+                                )
+                            }
                             Column(modifier = Modifier.weight(1f)) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Text(
-                                        text = (if (log.isFullTank) "Tanque lleno" else "Carga parcial") + " · " + log.fuelType.ifBlank { "Magna" } + (if (log.stationName.isNotBlank()) " · " + log.stationName else ""),
+                                        text = if (log.isFullTank) "Tanque lleno" else "Carga parcial",
                                         style = MaterialTheme.typography.titleMedium,
                                         color = TextPrimary
                                     )
+                                    Surface(shape = CircleShape, color = fuelTint.copy(alpha = 0.16f)) {
+                                        Text(
+                                            text = log.fuelType.ifBlank { "Magna" },
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = fuelTint,
+                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                        )
+                                    }
                                     if (log.isExample) ExampleBadge()
+                                }
+                                if (log.stationName.isNotBlank()) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.LocationOn,
+                                            contentDescription = null,
+                                            tint = TextTertiary,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                        Text(
+                                            text = log.stationName,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = TextSecondary
+                                        )
+                                    }
                                 }
                                 Text(
                                     text = Formatters.date(log.dateMillis) +
@@ -299,11 +343,39 @@ fun FuelScreen(
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = TextSecondary
                                 )
+                                Text(
+                                    text = "${Formatters.litersPrecise(log.liters)} · ${Formatters.currency(log.pricePerLiter)} por litro",
+                                    style = MaterialTheme.typography.bodyMedium.tabular(),
+                                    color = TextPrimary
+                                )
                             }
                             Text(
                                 text = Formatters.currency(log.totalPaid),
                                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold).tabular(),
                                 color = TextPrimary
+                            )
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier.weight(1f).height(9.dp)
+                                    .clip(CircleShape)
+                                    .background(TextPrimary.copy(alpha = 0.10f))
+                            ) {
+                                Box(
+                                    modifier = Modifier.fillMaxHeight()
+                                        .fillMaxWidth(fillFraction)
+                                        .clip(CircleShape)
+                                        .background(fuelTint)
+                                )
+                            }
+                            Text(
+                                text = if (log.isFullTank) "100%" else "≈${(fillFraction * 100).toInt()}%",
+                                style = MaterialTheme.typography.labelLarge.tabular(),
+                                color = fuelTint
                             )
                         }
                         Spacer(Modifier.height(10.dp))
@@ -318,16 +390,13 @@ fun FuelScreen(
                                 modifier = Modifier.weight(1f)
                             ) {
                                 StatusPill(label = status.label, tint = sTint, backgroundColor = sBg)
-                                val detailText = metrics?.efficiencyKmPerLiter?.let {
-                                    Formatters.efficiency(it)
-                                } ?: "${Formatters.litersPrecise(log.liters)} · ${Formatters.currency(log.pricePerLiter)}/L"
-                                Text(
-                                    text = detailText,
-                                    style = MaterialTheme.typography.labelLarge.tabular(),
-                                    color = TextSecondary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                metrics?.efficiencyKmPerLiter?.let { eff ->
+                                    Text(
+                                        text = Formatters.efficiency(eff),
+                                        style = MaterialTheme.typography.labelLarge.tabular(),
+                                        color = TextSecondary
+                                    )
+                                }
                             }
                             Row {
                                 IconButton(
@@ -357,7 +426,7 @@ fun FuelScreen(
                         if (metrics?.efficiencyKmPerLiter != null) {
                             Spacer(Modifier.height(4.dp))
                             Text(
-                                text = "${Formatters.litersPrecise(log.liters)} (${Formatters.currency(log.pricePerLiter)}/L) · ${Formatters.km(metrics.distanceSincePrevFullKm ?: 0.0)} recorridos",
+                                text = "${Formatters.km(metrics.distanceSincePrevFullKm ?: 0.0)} recorridos desde la carga llena anterior",
                                 style = MaterialTheme.typography.labelMedium.tabular(),
                                 color = TextTertiary
                             )

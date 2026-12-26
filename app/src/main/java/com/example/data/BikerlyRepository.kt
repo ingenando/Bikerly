@@ -122,6 +122,23 @@ class BikerlyRepository(
 
     suspend fun deleteTrip(id: Long) = dao.deleteTripById(id)
 
+    /**
+     * Rider confirms/corrects dashboard odometer after a GPS trip.
+     * The trip was already saved with GPS distance; correction adjusts the
+     * bike odometer to the dashboard value and the trip distance by delta.
+     */
+    suspend fun confirmTripOdometer(tripId: Long, correctedOdometerKm: Double, suggestedOdometerKm: Double) {
+        val bike = dao.getBikeProfileOnce() ?: return
+        dao.upsertBikeProfile(bike.copy(odometerKm = correctedOdometerKm))
+        val trip = dao.getTripById(tripId) ?: return
+        val deltaKm = correctedOdometerKm - suggestedOdometerKm
+        if (kotlin.math.abs(deltaKm) < 0.01) return
+        val newDistance = (trip.distanceKm + deltaKm).coerceAtLeast(0.0)
+        val cost = if (trip.distanceKm > 0.01) trip.estimatedCost * (newDistance / trip.distanceKm) else trip.estimatedCost
+        val avg = if (trip.movingTimeSeconds > 0) newDistance / (trip.movingTimeSeconds / 3600.0) else trip.avgSpeedKmh
+        dao.updateTrip(trip.copy(distanceKm = newDistance, estimatedCost = cost, avgSpeedKmh = avg))
+    }
+
     suspend fun saveExpense(expense: ExpenseEntity) {
         if (expense.id == 0L) {
             dao.insertExpense(expense)

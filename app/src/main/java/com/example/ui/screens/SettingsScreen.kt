@@ -92,7 +92,9 @@ fun SettingsScreen(
     onClearExampleData: () -> Unit,
     onResetAllData: () -> Unit,
     onExportBackup: (Uri) -> Unit = {},
-    onImportBackup: (Uri) -> Unit = {}
+    onImportBackup: (Uri) -> Unit = {},
+    appearanceMode: String = "oled",
+    onAppearanceChange: (String) -> Unit = {}
 ) {
     var confirmClearExamples by remember { mutableStateOf(false) }
     var confirmResetAll by remember { mutableStateOf(false) }
@@ -113,6 +115,7 @@ fun SettingsScreen(
     var availableUpdate by remember { mutableStateOf<UpdateInfo?>(null) }
     var checkingUpdate by remember { mutableStateOf(false) }
     var showUpdates by remember { mutableStateOf(false) }
+    var showTutorial by remember { mutableStateOf(false) }
     val logExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri -> if (uri != null) AppLog.exportTo(context, uri) }
 
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -135,6 +138,42 @@ fun SettingsScreen(
                         text = "Tu moto y tus datos",
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextSecondary
+                    )
+                }
+            }
+
+            item {
+                GlassGroupedSection(header = "Apariencia") {
+                    listOf(
+                        "oled" to ("Negro OLED" to "El de siempre, ideal de noche"),
+                        "blanco" to ("Blanco" to "Claro para el día"),
+                        "sistema" to ("Sistema" to "Sigue el tema del teléfono")
+                    ).forEachIndexed { index, (mode, labels) ->
+                        GroupedRow(
+                            title = labels.first,
+                            subtitle = labels.second,
+                            leadingIcon = Icons.Rounded.AutoAwesome,
+                            leadingTint = IosBlue,
+                            leadingBg = IosBlueSoft,
+                            trailingText = if (appearanceMode == mode) "✓" else "",
+                            showDivider = index < 2,
+                            onClick = { onAppearanceChange(mode) }
+                        )
+                    }
+                }
+            }
+
+            item {
+                GlassGroupedSection(header = "Ayuda") {
+                    GroupedRow(
+                        title = "Tutorial rápido",
+                        subtitle = "Gasolina, viajes GPS, servicios y respaldo",
+                        leadingIcon = Icons.Rounded.Info,
+                        leadingTint = IosCyan,
+                        leadingBg = IosCyanSoft,
+                        showChevron = true,
+                        showDivider = false,
+                        onClick = { showTutorial = true }
                     )
                 }
             }
@@ -398,7 +437,7 @@ fun SettingsScreen(
     if (showUpdates) {
         BackHandler { showUpdates = false }
         Dialog(onDismissRequest = { showUpdates = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-            Surface(modifier = Modifier.fillMaxSize(), color = androidx.compose.ui.graphics.Color.Black) {
+            Surface(modifier = Modifier.fillMaxSize(), color = com.example.ui.theme.OledBlack) {
                 Column(
                     modifier = Modifier.fillMaxSize().statusBarsPadding().padding(24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -467,6 +506,48 @@ fun SettingsScreen(
             onConfirm = { showDriveHelp = false },
             onDismiss = { showDriveHelp = false }
         )
+    }
+
+    if (showTutorial) {
+        Dialog(onDismissRequest = { showTutorial = false }) {
+            Surface(
+                shape = RoundedCornerShape(26.dp),
+                color = com.example.ui.theme.GlassSurfaceElevated,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(22.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Text("Tutorial rápido", style = MaterialTheme.typography.titleLarge, color = TextPrimary)
+                    listOf(
+                        "1 · Gasolina" to "Registra cada carga con litros, precio y si llenaste el tanque. El rendimiento confiable sale de lleno a lleno.",
+                        "2 · Viaje GPS" to "Inicia el viaje antes de moverte y deja la notificación activa. Puedes apagar la pantalla; al terminar confirma el odómetro de tu tablero.",
+                        "3 · Servicios" to "Al crear un recordatorio dime a qué km o fecha fue la última vez y yo calculo el próximo, sin asumir que fue hoy.",
+                        "4 · Documentos y respaldo" to "Guarda seguro y licencia en la bóveda y exporta un respaldo JSON de vez en cuando. Nada se sube sin que tú lo pidas."
+                    ).forEach { (title, body) ->
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(title, style = MaterialTheme.typography.titleMedium, color = IosBlue)
+                            Text(body, style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                        }
+                    }
+                    Surface(
+                        shape = CircleShape,
+                        color = IosBlue,
+                        onClick = { showTutorial = false },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            "Entendido",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = androidx.compose.ui.graphics.Color.White,
+                            modifier = Modifier.padding(vertical = 14.dp),
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        )
+                    }
+                }
+            }
+        }
     }
 
     if (confirmClearExamples) {

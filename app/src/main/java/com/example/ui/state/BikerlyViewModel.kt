@@ -24,6 +24,7 @@ import com.example.domain.ReminderStatus
 import com.example.domain.TodayGpsSummary
 import com.example.domain.TripsOverview
 import com.example.gps.GpxImporter
+import com.example.gps.TripRecordingStateHolder
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -324,6 +325,18 @@ class BikerlyViewModel(application: Application) : AndroidViewModel(application)
             repository.saveTrip(trip)
             _statusMessage.value = if (trip.id == 0L) "Viaje guardado" else "Viaje actualizado"
         }
+    }
+
+    fun confirmTripOdometer(tripId: Long, correctedOdometerKm: Double, suggestedOdometerKm: Double) {
+        viewModelScope.launch {
+            repository.confirmTripOdometer(tripId, correctedOdometerKm, suggestedOdometerKm)
+            TripRecordingStateHolder.clearPendingOdometer()
+            _statusMessage.value = "Odómetro confirmado"
+        }
+    }
+
+    fun dismissTripOdometerConfirmation() {
+        TripRecordingStateHolder.clearPendingOdometer()
     }
 
     fun deleteTrip(id: Long) {

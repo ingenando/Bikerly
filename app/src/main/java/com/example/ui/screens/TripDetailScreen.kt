@@ -68,6 +68,13 @@ fun TripDetailScreen(
 ) {
     BackHandler { onBack() }
     val points = remember(trip.pointsJson) { TripMetricsAnalyzer.decodePoints(trip.pointsJson) }
+    // Recompute from the same normalized points used by map/charts so old
+    // trips saved with the faulty filter show consistent summary values.
+    val metrics = remember(points) { if (points.size >= 2) TripMetricsAnalyzer.analyze(points) else null }
+    val displayDistanceKm = metrics?.distanceKm ?: trip.distanceKm
+    val displayCost = if (metrics != null && trip.distanceKm > 0.01) {
+        trip.estimatedCost * (metrics.distanceKm / trip.distanceKm)
+    } else trip.estimatedCost
     val startMs = trip.startTimeMillis.takeIf { it > 0 } ?: trip.dateMillis
     val endMs = trip.endTimeMillis.takeIf { it > 0 } ?: (startMs + trip.totalTimeSeconds * 1000L)
 
@@ -167,29 +174,31 @@ fun TripDetailScreen(
                 ) {
                     Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         Row(modifier = Modifier.fillMaxWidth()) {
-                            StatCell("Distancia", Formatters.km(trip.distanceKm), Modifier.weight(1f))
-                            StatCell("Costo estimado", Formatters.currency(trip.estimatedCost), Modifier.weight(1f))
+                            StatCell("Distancia", Formatters.km(displayDistanceKm), Modifier.weight(1f))
+                            StatCell("Costo estimado", Formatters.currency(displayCost), Modifier.weight(1f))
                         }
                         HorizontalDivider(thickness = 0.5.dp, color = GroupDivider)
                         Row(modifier = Modifier.fillMaxWidth()) {
-                            StatCell("Tiempo total", Formatters.durationHoursMinutes(trip.totalTimeSeconds), Modifier.weight(1f))
-                            StatCell("En movimiento", Formatters.durationHoursMinutes(trip.movingTimeSeconds), Modifier.weight(1f))
+                            StatCell("Tiempo total", Formatters.durationHoursMinutes(metrics?.totalTimeSeconds ?: trip.totalTimeSeconds), Modifier.weight(1f))
+                            StatCell("En movimiento", Formatters.durationHoursMinutes(metrics?.movingTimeSeconds ?: trip.movingTimeSeconds), Modifier.weight(1f))
                         }
                         HorizontalDivider(thickness = 0.5.dp, color = GroupDivider)
                         Row(modifier = Modifier.fillMaxWidth()) {
-                            StatCell("Vel. promedio", Formatters.speed(trip.avgSpeedKmh), Modifier.weight(1f))
-                            StatCell("Vel. máxima", Formatters.speed(trip.maxSpeedKmh), Modifier.weight(1f))
+                            StatCell("Vel. promedio", Formatters.speed(metrics?.avgSpeedKmh ?: trip.avgSpeedKmh), Modifier.weight(1f))
+                            StatCell("Vel. máxima", Formatters.speed(metrics?.maxSpeedKmh ?: trip.maxSpeedKmh), Modifier.weight(1f))
                         }
                         HorizontalDivider(thickness = 0.5.dp, color = GroupDivider)
                         Row(modifier = Modifier.fillMaxWidth()) {
-                            StatCell("Paradas", "${trip.stopCount}", Modifier.weight(1f))
-                            StatCell("Tiempo detenido", Formatters.durationHoursMinutes(trip.stoppedTimeSeconds), Modifier.weight(1f))
+                            StatCell("Paradas", "${metrics?.stopCount ?: trip.stopCount}", Modifier.weight(1f))
+                            StatCell("Tiempo detenido", Formatters.durationHoursMinutes(metrics?.stoppedTimeSeconds ?: trip.stoppedTimeSeconds), Modifier.weight(1f))
                         }
-                        if (trip.minAltitudeM != null && trip.maxAltitudeM != null) {
+                        val minAlt = metrics?.minAltitudeM ?: trip.minAltitudeM
+                        val maxAlt = metrics?.maxAltitudeM ?: trip.maxAltitudeM
+                        if (minAlt != null && maxAlt != null) {
                             HorizontalDivider(thickness = 0.5.dp, color = GroupDivider)
                             Row(modifier = Modifier.fillMaxWidth()) {
-                                StatCell("Altitud mínima", Formatters.altitude(trip.minAltitudeM), Modifier.weight(1f))
-                                StatCell("Altitud máxima", Formatters.altitude(trip.maxAltitudeM), Modifier.weight(1f))
+                                StatCell("Altitud mínima", Formatters.altitude(minAlt), Modifier.weight(1f))
+                                StatCell("Altitud máxima", Formatters.altitude(maxAlt), Modifier.weight(1f))
                             }
                         }
                     }
@@ -197,7 +206,10 @@ fun TripDetailScreen(
             }
 
             // Speed Band Breakdown (Urbana, Carretera, Autopista)
-            if (trip.urbanDistanceKm + trip.highwayDistanceKm + trip.expresswayDistanceKm > 0.01) {
+            val urbanKm = metrics?.urbanDistanceKm ?: trip.urbanDistanceKm
+            val highwayKm = metrics?.highwayDistanceKm ?: trip.highwayDistanceKm
+            val expressKm = metrics?.expresswayDistanceKm ?: trip.expresswayDistanceKm
+            if (urbanKm + highwayKm + expressKm > 0.01) {
                 item {
                     Surface(
                         shape = RoundedCornerShape(20.dp),
@@ -206,12 +218,12 @@ fun TripDetailScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         RoadBandBreakdownBar(
-                            urbanKm = trip.urbanDistanceKm,
-                            urbanSec = trip.urbanTimeSeconds,
-                            highwayKm = trip.highwayDistanceKm,
-                            highwaySec = trip.highwayTimeSeconds,
-                            expressKm = trip.expresswayDistanceKm,
-                            expressSec = trip.expresswayTimeSeconds,
+                            urbanKm = urbanKm,
+                            urbanSec = metrics?.urbanTimeSeconds ?: trip.urbanTimeSeconds,
+                            highwayKm = highwayKm,
+                            highwaySec = metrics?.highwayTimeSeconds ?: trip.highwayTimeSeconds,
+                            expressKm = expressKm,
+                            expressSec = metrics?.expresswayTimeSeconds ?: trip.expresswayTimeSeconds,
                             modifier = Modifier.padding(18.dp)
                         )
                     }

@@ -58,7 +58,14 @@ data class LiveRecordingState(
     val currentAltitudeM: Double? = null,
     val pointCount: Int = 0,
     val points: List<TripPoint> = emptyList(),
-    val statusText: String = "Listo para grabar"
+    val statusText: String = "Listo para grabar",
+    val startOdometerKm: Double? = null,
+    val liveOdometerKm: Double? = null,
+    val lastAccuracyM: Float? = null,
+    val lastLocationAtMillis: Long = 0L,
+    val pendingOdometerTripId: Long? = null,
+    val pendingSuggestedOdometerKm: Double? = null,
+    val pendingGpsDistanceKm: Double = 0.0
 )
 
 object TripRecordingStateHolder {
@@ -71,6 +78,12 @@ object TripRecordingStateHolder {
 
     internal fun reset() {
         _state.value = LiveRecordingState()
+    }
+
+    fun clearPendingOdometer() {
+        _state.update {
+            it.copy(pendingOdometerTripId = null, pendingSuggestedOdometerKm = null, pendingGpsDistanceKm = 0.0)
+        }
     }
 }
 
@@ -125,6 +138,22 @@ class TripRecordingService : Service() {
     private var startMillis: Long = 0L
     private var isPaused: Boolean = false
     private var isRecording: Boolean = false
+    private var startOdometerKm: Double? = null
+    private var smoothedSpeedKmh: Double = 0.0
+    private var lastAcceptedAtMillis: Long = 0L
+    private var lastUiPointsAtMillis: Long = 0L
+    private var acceptedSinceLog: Int = 0
+    private var rejectedSinceLog: Int = 0
+    private var lastGpsLogAtMillis: Long = 0L
+    // Incremental metrics: analyzing every point on every fix was O(n^2)
+    // and forced the whole UI/map to recompose each second.
+    private var liveDistanceKm: Double = 0.0
+    private var liveMovingSeconds: Long = 0L
+    private var liveStoppedSeconds: Long = 0L
+    private var liveMaxSpeedKmh: Double = 0.0
+    private var liveStopCount: Int = 0
+    private var currentStopSeconds: Long = 0L
+    private var inStopEpisode: Boolean = false
 
     private val fusedCallback = object : LocationCallback() {
         override fun onLocationResult(result: LocationResult) {
@@ -145,6 +174,8 @@ class TripRecordingService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        AppLog.init(this)
+        AppLog.log("servicio_gps", "onCreate")
         createNotificationChannel()
         fusedClient = LocationServices.getFusedLocationProviderClient(this)
         locationManager = getSystemService(Context.LOCATION_SERVICE) as? LocationManager
@@ -155,11 +186,13 @@ class TripRecordingService : Service() {
             ACTION_START -> beginRecording()
             ACTION_PAUSE -> {
                 isPaused = true
+                AppLog.log("servicio_gps", "pausa")
                 TripRecordingStateHolder.update { it.copy(isPaused = true, statusText = "En pausa") }
                 updateNotification()
             }
             ACTION_RESUME -> {
                 isPaused = false
+                AppLog.log("servicio_gps", "reanudar")
                 TripRecordingStateHolder.update { it.copy(isPaused = false, statusText = "Grabando GPS") }
                 updateNotification()
             }
@@ -187,6 +220,30 @@ class TripRecordingService : Service() {
         isPaused = false
         startMillis = System.currentTimeMillis()
         collectedPoints.clear()
+        startOdometerKm = null
+        smoothedSpeedKmh = 0.0
+        lastAcceptedAtMillis = 0L
+        lastUiPointsAtMillis = 0L
+        acceptedSinceLog = 0
+        rejectedSinceLog = 0
+        lastGpsLogAtMillis = startMillis
+        liveDistanceKm = 0.0
+        liveMovingSeconds = 0L
+        liveStoppedSeconds = 0L
+        liveMaxSpeedKmh = 0.0
+        liveStopCount = 0
+        currentStopSeconds = 0L
+        inStopEpisode = false
+        AppLog.logEnvironment(this)
+        serviceScope.launch {
+            val bike = runCatching {
+                BikerlyDatabase.getInstance(applicationContext).bikerlyDao().getBikeProfileOnce()
+            }.getOrNull()
+            startOdometerKm = bike?.odometerKm
+            TripRecordingStateHolder.update {
+                it.copy(startOdometerKm = startOdometerKm, liveOdometerKm = startOdometerKm)
+            }
+        }
 
         val notif = buildNotification("Buscando señal GPS…")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -214,8 +271,26 @@ class TripRecordingService : Service() {
             while (isRecording) {
                 delay(1000L)
                 if (!isPaused) {
-                    val elapsed = ((System.currentTimeMillis() - startMillis) / 1000L).coerceAtLeast(0L)
-                    TripRecordingStateHolder.update { it.copy(elapsedSeconds = elapsed) }
+                    val now = System.currentTimeMillis()
+                    val elapsed = ((now - startMillis) / 1000L).coerceAtLeast(0L)
+                    // Hold speed briefly through a missed fix, then decay
+                    // gradually. Never snap 60 -> 0 on one rejected point.
+                    val sinceFixMs = if (lastAcceptedAtMillis == 0L) Long.MAX_VALUE else now - lastAcceptedAtMillis
+                    if (sinceFixMs > 3_500L && smoothedSpeedKmh > 0.0) {
+                        smoothedSpeedKmh *= 0.62
+                        if (smoothedSpeedKmh < 1.0) smoothedSpeedKmh = 0.0
+                    }
+                    TripRecordingStateHolder.update {
+                        it.copy(
+                            elapsedSeconds = elapsed,
+                            currentSpeedKmh = smoothedSpeedKmh,
+                            statusText = when {
+                                lastAcceptedAtMillis == 0L -> "Buscando señal GPS…"
+                                sinceFixMs > 9_000L -> "Grabando · esperando GPS"
+                                else -> "Grabando GPS"
+                            }
+                        )
+                    }
                     if (elapsed % 5L == 0L) updateNotification()
                 }
             }
@@ -226,19 +301,23 @@ class TripRecordingService : Service() {
     private fun startLocationUpdates() {
         if (!hasLocationPermission()) return
         try {
-            val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 2000L)
-                .setMinUpdateIntervalMillis(1000L)
-                .setMinUpdateDistanceMeters(3f)
+            val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 1000L)
+                .setMinUpdateIntervalMillis(500L)
+                .setMaxUpdateDelayMillis(2000L)
+                .setMinUpdateDistanceMeters(0f)
+                .setWaitForAccurateLocation(false)
                 .build()
             fusedClient?.requestLocationUpdates(request, fusedCallback, Looper.getMainLooper())
             usingFused = true
-        } catch (_: Exception) {
+            AppLog.log("servicio_gps", "actualizaciones FusedLocation 1s alta precisión")
+        } catch (e: Exception) {
+            AppLog.warn("servicio_gps", "FusedLocation falló (${e.javaClass.simpleName}); usando GPS_PROVIDER")
             usingFused = false
             try {
                 locationManager?.requestLocationUpdates(
                     LocationManager.GPS_PROVIDER,
-                    2000L,
-                    3f,
+                    1000L,
+                    0f,
                     fallbackListener,
                     Looper.getMainLooper()
                 )
@@ -262,50 +341,148 @@ class TripRecordingService : Service() {
 
     private fun handleNewLocation(loc: Location) {
         if (!isRecording || isPaused) return
-        // Filter noisy low-accuracy fixes
-        if (loc.hasAccuracy() && loc.accuracy > 35f) return
-
-        var speedKmh = if (loc.hasSpeed()) (loc.speed * 3.6).coerceIn(0.0, 220.0) else 0.0
+        val accuracy = if (loc.hasAccuracy()) loc.accuracy else null
+        // Only reject truly unusable fixes. The old 35 m cutoff plus the
+        // 18 m drift rule threw away valid riding points.
+        if (accuracy != null && accuracy > 80f) {
+            rejectedSinceLog++
+            AppLog.logThrottled(
+                "gps_precision", 20_000L, "gps",
+                "punto rechazado motivo=precision precisionM=${"%.0f".format(accuracy)}",
+                AppLog.Level.WARN
+            )
+            return
+        }
+        val sensorSpeed = if (loc.hasSpeed()) (loc.speed * 3.6).coerceIn(0.0, 220.0) else 0.0
         val altM = if (loc.hasAltitude()) loc.altitude else null
+        val timestamp = loc.time.takeIf { it > 0L } ?: System.currentTimeMillis()
         val pt = TripPoint(
-            timestampMillis = loc.time.takeIf { it > 0L } ?: System.currentTimeMillis(),
+            timestampMillis = timestamp,
             latitude = loc.latitude,
             longitude = loc.longitude,
-            speedKmh = speedKmh,
-            altitudeM = altM
+            speedKmh = sensorSpeed,
+            altitudeM = altM,
+            accuracyM = accuracy
         )
 
         synchronized(collectedPoints) {
             val last = collectedPoints.lastOrNull()
+            var segmentSpeed = sensorSpeed
+            var intervalMs = 0L
             if (last != null) {
-                val movedKm = TripMetricsAnalyzer.haversineKm(last.latitude, last.longitude, pt.latitude, pt.longitude)
-                val elapsedMs = pt.timestampMillis - last.timestampMillis
-                if (movedKm < 0.008 && elapsedMs < 15_000L) return
-                if (movedKm < 0.018) speedKmh = 0.0
+                intervalMs = pt.timestampMillis - last.timestampMillis
+                if (intervalMs in 1..350L) {
+                    rejectedSinceLog++
+                    return
+                }
+                val segment = TripMetricsAnalyzer.analyzeSegment(last, pt)
+                if (!segment.isCredible) {
+                    rejectedSinceLog++
+                    AppLog.logThrottled(
+                        "gps_${segment.reason}", 20_000L, "gps",
+                        "punto rechazado motivo=${segment.reason} intervaloMs=$intervalMs " +
+                            "precisionM=${accuracy?.let { "%.0f".format(it) } ?: "?"} " +
+                            "velDerivadaKmh=${"%.1f".format(segment.derivedSpeedKmh)}",
+                        AppLog.Level.WARN
+                    )
+                    return
+                }
+                val dtSec = (intervalMs / 1000L).coerceAtLeast(0L)
+                liveDistanceKm += segment.distanceKm
+                if (segment.isMoving) {
+                    liveMovingSeconds += dtSec
+                    currentStopSeconds = 0L
+                    inStopEpisode = false
+                } else {
+                    liveStoppedSeconds += dtSec
+                    currentStopSeconds += dtSec
+                    if (!inStopEpisode && currentStopSeconds >= 10L) {
+                        inStopEpisode = true
+                        liveStopCount++
+                    }
+                }
+                segmentSpeed = segment.speedKmh
+                if (segmentSpeed > liveMaxSpeedKmh) liveMaxSpeedKmh = segmentSpeed
+                // Stationary duplicate: keep the anchor point so drift does
+                // not accumulate, but still refresh live speed/accuracy.
+                val movedKm = TripMetricsAnalyzer.haversineKm(
+                    last.latitude, last.longitude, pt.latitude, pt.longitude
+                )
+                if (!segment.isMoving && movedKm < 0.004 && intervalMs < 8_000L) {
+                    smoothedSpeedKmh *= 0.55
+                    if (smoothedSpeedKmh < 1.0) smoothedSpeedKmh = 0.0
+                    lastAcceptedAtMillis = System.currentTimeMillis()
+                    TripRecordingStateHolder.update {
+                        it.copy(
+                            currentSpeedKmh = smoothedSpeedKmh,
+                            lastAccuracyM = accuracy,
+                            lastLocationAtMillis = lastAcceptedAtMillis,
+                            statusText = "Grabando GPS"
+                        )
+                    }
+                    return
+                }
             }
-            collectedPoints.add(pt.copy(speedKmh = speedKmh))
-            val snapshot = collectedPoints.toList()
-            val analyzed = TripMetricsAnalyzer.analyze(snapshot)
+
+            collectedPoints.add(pt.copy(speedKmh = segmentSpeed))
+            acceptedSinceLog++
+            lastAcceptedAtMillis = System.currentTimeMillis()
+
+            // Live speed smoothing: fast attack, gentle release, no instant 0.
+            smoothedSpeedKmh = when {
+                collectedPoints.size <= 2 -> segmentSpeed
+                segmentSpeed >= smoothedSpeedKmh -> smoothedSpeedKmh * 0.35 + segmentSpeed * 0.65
+                segmentSpeed <= 0.5 -> smoothedSpeedKmh * 0.55
+                else -> smoothedSpeedKmh * 0.55 + segmentSpeed * 0.45
+            }
+            if (smoothedSpeedKmh < 0.8 && segmentSpeed < 0.8) smoothedSpeedKmh = 0.0
+
+            val avgSpeed = if (liveMovingSeconds > 0) {
+                liveDistanceKm / (liveMovingSeconds / 3600.0)
+            } else 0.0
+            // Publish the point list at most every 5 s. Metrics/speed update
+            // every fix, but MapView is not recreated/recomposed per point.
+            val publishPoints = lastAcceptedAtMillis - lastUiPointsAtMillis >= 5_000L ||
+                collectedPoints.size <= 2
+            if (publishPoints) lastUiPointsAtMillis = lastAcceptedAtMillis
+            val snapshot = if (publishPoints) collectedPoints.toList() else null
             TripRecordingStateHolder.update { curr ->
                 curr.copy(
-                    distanceKm = analyzed.distanceKm,
-                    movingSeconds = analyzed.movingTimeSeconds,
-                    stoppedSeconds = analyzed.stoppedTimeSeconds,
-                    avgSpeedKmh = analyzed.avgSpeedKmh,
-                    maxSpeedKmh = analyzed.maxSpeedKmh,
-                    stopCount = analyzed.stopCount,
-                    currentSpeedKmh = speedKmh,
-                    currentAltitudeM = altM,
-                    pointCount = snapshot.size,
-                    points = snapshot,
-                    statusText = "Grabando GPS"
+                    distanceKm = liveDistanceKm,
+                    movingSeconds = liveMovingSeconds,
+                    stoppedSeconds = liveStoppedSeconds,
+                    avgSpeedKmh = avgSpeed,
+                    maxSpeedKmh = liveMaxSpeedKmh,
+                    stopCount = liveStopCount,
+                    currentSpeedKmh = smoothedSpeedKmh,
+                    currentAltitudeM = altM ?: curr.currentAltitudeM,
+                    pointCount = collectedPoints.size,
+                    points = snapshot ?: curr.points,
+                    statusText = "Grabando GPS",
+                    startOdometerKm = startOdometerKm ?: curr.startOdometerKm,
+                    liveOdometerKm = (startOdometerKm ?: curr.startOdometerKm)?.plus(liveDistanceKm),
+                    lastAccuracyM = accuracy,
+                    lastLocationAtMillis = lastAcceptedAtMillis
                 )
+            }
+
+            if (lastAcceptedAtMillis - lastGpsLogAtMillis >= 15_000L) {
+                AppLog.log(
+                    "gps",
+                    "resumen aceptados=$acceptedSinceLog rechazados=$rejectedSinceLog " +
+                        "intervaloMs=$intervalMs precisionM=${accuracy?.let { "%.0f".format(it) } ?: "?"} " +
+                        "velKmh=${"%.1f".format(smoothedSpeedKmh)} distanciaKm=${"%.2f".format(liveDistanceKm)} " +
+                        "puntos=${collectedPoints.size}"
+                )
+                acceptedSinceLog = 0
+                rejectedSinceLog = 0
+                lastGpsLogAtMillis = lastAcceptedAtMillis
             }
         }
     }
 
     private fun finishAndSave() {
-        AppLog.log("gps", "grabación finalizada")
+        AppLog.log("servicio_gps", "finalizar y guardar")
         if (!isRecording) {
             stopSelf()
             return
@@ -333,19 +510,37 @@ class TripRecordingService : Service() {
                     notes = "Grabado con GPS en el dispositivo",
                     isImportedGpx = false
                 )
-                dao.insertTrip(trip)
-                if (bike != null && trip.distanceKm > 0.05) {
-                    dao.upsertBikeProfile(bike.copy(odometerKm = bike.odometerKm + trip.distanceKm))
+                val tripId = dao.insertTrip(trip)
+                val suggestedOdometer = bike?.let { it.odometerKm + trip.distanceKm }
+                if (bike != null && suggestedOdometer != null && trip.distanceKm > 0.05) {
+                    dao.upsertBikeProfile(bike.copy(odometerKm = suggestedOdometer))
+                }
+                AppLog.log(
+                    "servicio_gps",
+                    "viaje guardado distanciaKm=${"%.2f".format(trip.distanceKm)} puntos=${finalPoints.size}"
+                )
+                // Trip is already saved; UI asks the rider to confirm/correct
+                // the odometer against the dashboard without risking the trip.
+                TripRecordingStateHolder.update {
+                    LiveRecordingState(
+                        pendingOdometerTripId = if (suggestedOdometer != null) tripId else null,
+                        pendingSuggestedOdometerKm = suggestedOdometer,
+                        pendingGpsDistanceKm = trip.distanceKm,
+                        statusText = "Viaje guardado"
+                    )
                 }
             }
         }
 
-        TripRecordingStateHolder.reset()
+        // If there were not enough points, reset immediately. Otherwise the
+        // async save above publishes the odometer-confirmation state.
+        if (finalPoints.size < 2) TripRecordingStateHolder.reset()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
 
     private fun discardRecording() {
+        AppLog.warn("servicio_gps", "viaje descartado por el usuario")
         isRecording = false
         timerJob?.cancel()
         stopLocationUpdates()
@@ -403,7 +598,7 @@ class TripRecordingService : Service() {
         )
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("Bikerly · Viaje en curso")
+            .setContentTitle("Copiloto NX · Viaje en curso")
             .setContentText(contentText)
             .setSmallIcon(android.R.drawable.ic_menu_mylocation)
             .setOngoing(true)
@@ -414,6 +609,7 @@ class TripRecordingService : Service() {
     }
 
     override fun onDestroy() {
+        AppLog.log("servicio_gps", "onDestroy grabando=$isRecording")
         timerJob?.cancel()
         stopLocationUpdates()
         serviceScope.cancel()

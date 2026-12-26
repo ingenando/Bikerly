@@ -40,6 +40,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -201,10 +202,14 @@ fun ReminderSheet(
     var title by remember { mutableStateOf(existing?.title ?: "") }
     var intervalKm by remember { mutableStateOf(existing?.intervalKm?.let { Formatters.plainNumber(it) } ?: "2500") }
     var nextDueKm by remember {
-        mutableStateOf(
-            existing?.nextDueKm?.let { Formatters.plainNumber(it) }
-                ?: Formatters.plainNumber(currentOdometer + 2500.0)
-        )
+        mutableStateOf(existing?.nextDueKm?.let { Formatters.plainNumber(it) } ?: "")
+    }
+    var lastDoneKm by remember {
+        mutableStateOf(existing?.lastDoneKm?.let { Formatters.plainNumber(it) } ?: "")
+    }
+    var useLastDate by remember { mutableStateOf(existing?.lastDoneDateMillis != null) }
+    var lastDoneDate by remember {
+        mutableLongStateOf(existing?.lastDoneDateMillis ?: Formatters.todayMillis())
     }
     var nextDateMillis by remember {
         mutableLongStateOf(existing?.nextDueDateMillis ?: (Formatters.todayMillis() + 30L * 86_400_000L))
@@ -236,9 +241,20 @@ fun ReminderSheet(
                             type = type.name,
                             intervalKm = if (type == ReminderType.KM) Formatters.parseNumber(intervalKm) else null,
                             intervalDays = if (type == ReminderType.TIME) intervalDays.toIntOrNull() else existing?.intervalDays,
-                            lastDoneKm = existing?.lastDoneKm,
-                            nextDueKm = if (type == ReminderType.KM) Formatters.parseNumber(nextDueKm) else null,
-                            nextDueDateMillis = if (type == ReminderType.TIME || (type == ReminderType.INSPECTION && useDate)) nextDateMillis else null,
+                            lastDoneKm = Formatters.parseNumber(lastDoneKm),
+                            lastDoneDateMillis = if (useLastDate) lastDoneDate else null,
+                            nextDueKm = if (type == ReminderType.KM) {
+                                Formatters.parseNumber(nextDueKm) ?: run {
+                                    val lastKm = Formatters.parseNumber(lastDoneKm)
+                                    val interval = Formatters.parseNumber(intervalKm)
+                                    if (lastKm != null && interval != null) lastKm + interval else null
+                                }
+                            } else null,
+                            nextDueDateMillis = if (type == ReminderType.TIME || (type == ReminderType.INSPECTION && useDate)) {
+                                if (useLastDate && intervalDays.toIntOrNull() != null) {
+                                    lastDoneDate + intervalDays.toLong() * 86_400_000L
+                                } else nextDateMillis
+                            } else null,
                             notes = notes.trim(),
                             isActive = true,
                             isExample = existing?.isExample ?: false
@@ -263,17 +279,23 @@ fun ReminderSheet(
                         val selected = title == preset.label
                         Surface(
                             shape = CircleShape,
-                            color = if (selected) IosBlueSoft else Color.White.copy(alpha = 0.06f),
+                            color = if (selected) IosBlueSoft else TextPrimary.copy(alpha = 0.06f),
                             onClick = {
                                 title = preset.label
                                 type = preset.presetType
+                                // Preset fills only the interval; next due
+                                // comes from last done, never assumed today.
                                 if (preset.km != null) {
                                     intervalKm = Formatters.plainNumber(preset.km)
-                                    nextDueKm = Formatters.plainNumber(currentOdometer + preset.km)
+                                    Formatters.parseNumber(lastDoneKm)?.let { lastKm ->
+                                        nextDueKm = Formatters.plainNumber(lastKm + preset.km)
+                                    }
                                 }
                                 if (preset.days != null) {
                                     intervalDays = preset.days.toString()
-                                    nextDateMillis = System.currentTimeMillis() + preset.days.toLong() * 86_400_000L
+                                    if (useLastDate) {
+                                        nextDateMillis = lastDoneDate + preset.days.toLong() * 86_400_000L
+                                    }
                                     useDate = true
                                 }
                             },
@@ -292,7 +314,7 @@ fun ReminderSheet(
                     val selected = rt == type
                     Surface(
                         shape = CircleShape,
-                        color = if (selected) IosBlueSoft else Color.White.copy(alpha = 0.06f),
+                        color = if (selected) IosBlueSoft else TextPrimary.copy(alpha = 0.06f),
                         onClick = {
                             type = rt
                             if (rt == ReminderType.TIME) useDate = true
@@ -309,6 +331,46 @@ fun ReminderSheet(
                 }
             }
             IosTextField(title, { title = it }, "Título", placeholder = "Ej. Cambio de aceite, cadena, presión de llantas")
+            Text(
+                "¿Cuándo fue la última vez? Con eso calculo el próximo; no asumo que fue hoy.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = TextSecondary
+            )
+            IosTextField(
+                value = lastDoneKm,
+                onValueChange = { value ->
+                    lastDoneKm = value
+                    val lastKm = Formatters.parseNumber(value)
+                    val interval = Formatters.parseNumber(intervalKm)
+                    if (lastKm != null && interval != null) {
+                        nextDueKm = Formatters.plainNumber(lastKm + interval)
+                    }
+                },
+                label = "Última vez a los (km, opcional)",
+                placeholder = "Déjalo vacío si no lo recuerdas",
+                keyboardType = KeyboardType.Decimal
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Recuerdo la fecha de la última vez",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextSecondary,
+                    modifier = Modifier.weight(1f)
+                )
+                Switch(checked = useLastDate, onCheckedChange = { useLastDate = it })
+            }
+            if (useLastDate) {
+                IosDateField(
+                    label = "Fecha de la última vez",
+                    dateMillis = lastDoneDate,
+                    onDateSelected = { picked ->
+                        lastDoneDate = picked
+                        intervalDays.toIntOrNull()?.let { days ->
+                            nextDateMillis = picked + days.toLong() * 86_400_000L
+                        }
+                    }
+                )
+            }
             if (type == ReminderType.KM) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     IosTextField(intervalKm, { intervalKm = it }, "Intervalo", suffix = "km", keyboardType = KeyboardType.Decimal, modifier = Modifier.weight(1f))
@@ -389,7 +451,7 @@ fun IssueSheet(
                     val selected = sev == severity
                     Surface(
                         shape = CircleShape,
-                        color = if (selected) IosBlueSoft else Color.White.copy(alpha = 0.06f),
+                        color = if (selected) IosBlueSoft else TextPrimary.copy(alpha = 0.06f),
                         onClick = { severity = sev },
                         modifier = Modifier.heightIn(min = 48.dp)
                     ) {
@@ -484,7 +546,7 @@ fun DocumentSheet(
                     val selected = dt == type
                     Surface(
                         shape = CircleShape,
-                        color = if (selected) IosBlueSoft else Color.White.copy(alpha = 0.06f),
+                        color = if (selected) IosBlueSoft else TextPrimary.copy(alpha = 0.06f),
                         onClick = { type = dt },
                         modifier = Modifier.heightIn(min = 48.dp)
                     ) {
@@ -599,7 +661,7 @@ fun FullScreenImageViewer(
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .padding(12.dp)
-                .background(Color.White.copy(alpha = 0.14f), CircleShape)
+                .background(TextPrimary.copy(alpha = 0.14f), CircleShape)
         ) {
             Icon(Icons.Rounded.Close, contentDescription = "Cerrar vista", tint = TextPrimary)
         }

@@ -653,7 +653,7 @@ private fun StepProgressBar(current: Int, total: Int) {
                     .weight(1f)
                     .height(4.dp)
                     .clip(CircleShape)
-                    .background(if (filled) IosBlue else Color.White.copy(alpha = 0.14f))
+                    .background(if (filled) IosBlue else TextPrimary.copy(alpha = 0.14f))
             )
         }
     }

@@ -105,7 +105,7 @@ fun EfficiencyLineChart(
             listOf(0.25f, 0.5f, 0.75f).forEach { frac ->
                 val y = padY + drawH * frac
                 drawLine(
-                    color = Color.White.copy(alpha = 0.08f),
+                    color = TextPrimary.copy(alpha = 0.08f),
                     start = Offset(0f, y),
                     end = Offset(w, y),
                     strokeWidth = 1.dp.toPx(),
@@ -222,7 +222,7 @@ fun MonthlySpendBarChart(
                 drawRoundRect(
                     brush = Brush.verticalGradient(
                         if (isLast) listOf(IosCyan, IosBlue)
-                        else listOf(Color.White.copy(alpha = 0.24f), Color.White.copy(alpha = 0.12f))
+                        else listOf(TextPrimary.copy(alpha = 0.24f), TextPrimary.copy(alpha = 0.12f))
                     ),
                     topLeft = Offset(x, y),
                     size = Size(barW, barH),
@@ -287,7 +287,7 @@ fun CategoryDonutChart(
                 val topLeft = Offset(strokeWidth / 2f, strokeWidth / 2f)
                 if (total <= 0.0 || active.isEmpty()) {
                     drawArc(
-                        color = Color.White.copy(alpha = 0.09f),
+                        color = TextPrimary.copy(alpha = 0.09f),
                         startAngle = 0f,
                         sweepAngle = 360f,
                         useCenter = false,
