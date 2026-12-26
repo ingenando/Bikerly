@@ -128,7 +128,11 @@ data class TripEntity(
     val pointsJson: String = "",
     val hasPassenger: Boolean = false,
     val hasExtraLoad: Boolean = false,
-    val heavyTraffic: Boolean = false
+    val heavyTraffic: Boolean = false,
+    // Ajuste de odómetro confirmado tras el viaje. Es un evento aparte:
+    // nunca se suma a distanceKm (distancia GPS) ni a la velocidad.
+    val odometerAdjustmentKm: Double = 0.0,
+    val confirmedOdometerKm: Double? = null
 )
 
 @Entity(tableName = "daily_checkins")

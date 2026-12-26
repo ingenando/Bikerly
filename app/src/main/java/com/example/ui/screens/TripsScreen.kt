@@ -221,7 +221,7 @@ fun TripsScreen(
                             )
                             Text(
                                 "Recorriste ${Formatters.km(recordingState.pendingGpsDistanceKm)} y ya quedó en tu historial. " +
-                                    "Solo falta confirmar el odómetro: deja el del GPS o corrígelo con el de tu tablero, sin prisa.",
+                                    "Solo falta confirmar el odómetro: deja el del GPS o corrígelo con el de tu tablero, sin prisa. La distancia del viaje no cambia; la diferencia se guarda como ajuste de odómetro aparte.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = TextSecondary
                             )
@@ -641,6 +641,16 @@ private fun TripListRow(
                 if (trip.avgSpeedKmh > 0) {
                     TripMiniMetric(Icons.Rounded.Speed, Formatters.speed(trip.avgSpeedKmh))
                 }
+            }
+            if (kotlin.math.abs(trip.odometerAdjustmentKm) >= 0.01) {
+                Spacer(Modifier.height(3.dp))
+                val sign = if (trip.odometerAdjustmentKm > 0) "+" else ""
+                Text(
+                    text = "Ajuste de odómetro $sign${Formatters.km(trip.odometerAdjustmentKm)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextTertiary,
+                    maxLines = 1
+                )
             }
         }
         Spacer(Modifier.width(10.dp))

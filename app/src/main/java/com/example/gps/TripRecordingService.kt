@@ -325,7 +325,7 @@ class TripRecordingService : Service() {
                             }
                         )
                     }
-                    if (elapsed % 5L == 0L) updateNotification()
+                    updateNotification() // cada segundo, igual que el contador en pantalla
                 }
             }
         }

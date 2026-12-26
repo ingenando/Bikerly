@@ -4,6 +4,8 @@ import android.net.Uri
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import com.example.gps.TripMetricsAnalyzer
 
 class BikerlyRepository(
     private val dao: BikerlyDao,
@@ -23,7 +25,7 @@ class BikerlyRepository(
     val serviceLogs: Flow<List<ServiceLogEntity>> = onlyActive(dao.observeServiceLogs()) { it.bikeId }
     val reminders: Flow<List<MaintenanceReminderEntity>> = onlyActive(dao.observeReminders()) { it.bikeId }
     val issues: Flow<List<IssueEntity>> = onlyActive(dao.observeIssues()) { it.bikeId }
-    val trips: Flow<List<TripEntity>> = onlyActive(dao.observeTrips()) { it.bikeId }
+    val trips: Flow<List<TripEntity>> = onlyActive(dao.observeTrips()) { it.bikeId }.map { list -> list.map { TripMetricsAnalyzer.repairedTrip(it) } }
     val dailyCheckIns: Flow<List<DailyCheckInEntity>> = onlyActive(dao.observeDailyCheckIns()) { it.bikeId }
     val expenses: Flow<List<ExpenseEntity>> = onlyActive(dao.observeExpenses()) { it.bikeId }
     val documents: Flow<List<DocumentEntity>> = onlyActive(dao.observeDocuments()) { it.bikeId }
@@ -143,19 +145,22 @@ class BikerlyRepository(
 
     /**
      * Rider confirms/corrects dashboard odometer after a GPS trip.
-     * The trip was already saved with GPS distance; correction adjusts the
-     * bike odometer to the dashboard value and the trip distance by delta.
+     * The trip keeps its GPS distance, cost and speed untouched. The
+     * correction is a separate odometer-adjustment event on the trip
+     * (only the added/removed km), and the bike odometer moves alone.
      */
     suspend fun confirmTripOdometer(tripId: Long, correctedOdometerKm: Double, suggestedOdometerKm: Double) {
         val bike = activeBike() ?: return
         dao.upsertBikeProfile(bike.copy(odometerKm = correctedOdometerKm))
-        val trip = dao.getTripById(tripId) ?: return
+        val stored = dao.getTripById(tripId) ?: return
+        val trip = TripMetricsAnalyzer.repairedTrip(stored)
         val deltaKm = correctedOdometerKm - suggestedOdometerKm
-        if (kotlin.math.abs(deltaKm) < 0.01) return
-        val newDistance = (trip.distanceKm + deltaKm).coerceAtLeast(0.0)
-        val cost = if (trip.distanceKm > 0.01) trip.estimatedCost * (newDistance / trip.distanceKm) else trip.estimatedCost
-        val avg = if (trip.movingTimeSeconds > 0) newDistance / (trip.movingTimeSeconds / 3600.0) else trip.avgSpeedKmh
-        dao.updateTrip(trip.copy(distanceKm = newDistance, estimatedCost = cost, avgSpeedKmh = avg))
+        dao.updateTrip(
+            trip.copy(
+                odometerAdjustmentKm = deltaKm,
+                confirmedOdometerKm = correctedOdometerKm
+            )
+        )
     }
 
     suspend fun saveExpense(expense: ExpenseEntity) {

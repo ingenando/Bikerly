@@ -75,6 +75,8 @@ object BackupManager {
             if (t.maxAltitudeM != null) put("maxAltitudeM", t.maxAltitudeM)
             put("hasGpsData", t.hasGpsData); put("isImportedGpx", t.isImportedGpx); put("isPrivate", t.isPrivate)
             put("pointsJson", t.pointsJson); put("hasPassenger", t.hasPassenger)
+            put("odometerAdjustmentKm", t.odometerAdjustmentKm)
+            if (t.confirmedOdometerKm != null) put("confirmedOdometerKm", t.confirmedOdometerKm)
             put("hasExtraLoad", t.hasExtraLoad); put("heavyTraffic", t.heavyTraffic)
         }) } })
         root.put("dailyCheckIns", JSONArray().apply { checkIns.forEach { c -> put(JSONObject().apply {
@@ -172,6 +174,8 @@ object BackupManager {
                 maxAltitudeM = t.optDoubleOrNull("maxAltitudeM"), hasGpsData = t.optBoolean("hasGpsData"),
                 isImportedGpx = t.optBoolean("isImportedGpx"), isPrivate = t.optBoolean("isPrivate", true),
                 pointsJson = t.optString("pointsJson"), hasPassenger = t.optBoolean("hasPassenger"),
+                odometerAdjustmentKm = t.optDouble("odometerAdjustmentKm", 0.0),
+                confirmedOdometerKm = t.optDoubleOrNull("confirmedOdometerKm"),
                 hasExtraLoad = t.optBoolean("hasExtraLoad"), heavyTraffic = t.optBoolean("heavyTraffic")) },
             checkIns = arr("dailyCheckIns").map { c -> DailyCheckInEntity(bikeId = c.optInt("bikeId", 1),
                 dateMillis = c.optLong("dateMillis"), odometerKm = c.optDoubleOrNull("odometerKm"),

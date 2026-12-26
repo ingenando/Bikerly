@@ -350,6 +350,32 @@ object TripMetricsAnalyzer {
         )
     }
 
+    /**
+     * Repara en lectura viajes guardados por la lógica anterior, que sumaba
+     * la corrección del odómetro a la distancia GPS (ej. 76 km / 375 km/h
+     * en lista contra 6.3 km reales en detalle). Si los puntos GPS cuentan
+     * otra historia muy distinta, la distancia/velocidad/costo vuelven a
+     * ser los del GPS y la diferencia queda como ajuste de odómetro aparte.
+     */
+    fun repairedTrip(trip: TripEntity): TripEntity {
+        if (!trip.hasGpsData || trip.pointsJson.isBlank()) return trip
+        val points = decodePoints(trip.pointsJson)
+        if (points.size < 2) return trip
+        val m = analyze(points)
+        val diff = trip.distanceKm - m.distanceKm
+        val impossible = trip.avgSpeedKmh > MAX_CREDIBLE_SPEED_KMH
+        val badlyOff = kotlin.math.abs(diff) > maxOf(1.0, m.distanceKm * 0.25)
+        if (!impossible && !badlyOff) return trip
+        val cost = if (trip.distanceKm > 0.01) trip.estimatedCost * (m.distanceKm / trip.distanceKm) else trip.estimatedCost
+        return trip.copy(
+            distanceKm = m.distanceKm,
+            avgSpeedKmh = m.avgSpeedKmh,
+            maxSpeedKmh = if (trip.maxSpeedKmh > MAX_CREDIBLE_SPEED_KMH) m.maxSpeedKmh else trip.maxSpeedKmh,
+            estimatedCost = cost,
+            odometerAdjustmentKm = if (trip.odometerAdjustmentKm == 0.0) diff else trip.odometerAdjustmentKm
+        )
+    }
+
     fun generateDemoRoutePoints(baseTimeMillis: Long): List<TripPoint> {
         // Completely neutral fictional synthetic loop near (0,0) — no real address or personal location
         val totalPts = 48

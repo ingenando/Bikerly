@@ -188,6 +188,14 @@ fun TripDetailScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        if (kotlin.math.abs(trip.odometerAdjustmentKm) >= 0.01) {
+                            val sign = if (trip.odometerAdjustmentKm > 0) "+" else ""
+                            Text(
+                                text = "Ajuste de odómetro $sign${Formatters.km(trip.odometerAdjustmentKm)} · la distancia GPS no cambia",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = TextSecondary
+                            )
+                        }
                         Row(modifier = Modifier.fillMaxWidth()) {
                             StatCell("Distancia", Formatters.km(displayDistanceKm), Modifier.weight(1f), Icons.Rounded.Route)
                             StatCell("Costo estimado", Formatters.currency(displayCost), Modifier.weight(1f), Icons.Rounded.AttachMoney)
