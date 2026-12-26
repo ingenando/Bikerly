@@ -43,15 +43,15 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.ui.components.AmbientOledBackdrop
-import com.example.ui.components.PrimaryIosButton
-import com.example.ui.theme.IosBlue
-import com.example.ui.theme.IosBlueSoft
-import com.example.ui.theme.IosCyan
-import com.example.ui.theme.IosCyanSoft
-import com.example.ui.theme.IosIndigo
-import com.example.ui.theme.IosIndigoSoft
-import com.example.ui.theme.IosMint
-import com.example.ui.theme.IosMintSoft
+import com.example.ui.components.PrimaryNxButton
+import com.example.ui.theme.NxBlue
+import com.example.ui.theme.NxBlueSoft
+import com.example.ui.theme.NxCyan
+import com.example.ui.theme.NxCyanSoft
+import com.example.ui.theme.NxIndigo
+import com.example.ui.theme.NxIndigoSoft
+import com.example.ui.theme.NxMint
+import com.example.ui.theme.NxMintSoft
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 
@@ -66,29 +66,29 @@ private data class TutorialPage(
 private fun tutorialPages() = listOf(
     TutorialPage(
         icon = Icons.Rounded.LocalGasStation,
-        tint = IosMint,
-        tintBg = IosMintSoft,
+        tint = NxMint,
+        tintBg = NxMintSoft,
         title = "Gasolina",
         body = "Registra cada carga con litros, precio y si llenaste el tanque. El rendimiento confiable sale de lleno a lleno."
     ),
     TutorialPage(
         icon = Icons.Rounded.Route,
-        tint = IosBlue,
-        tintBg = IosBlueSoft,
+        tint = NxBlue,
+        tintBg = NxBlueSoft,
         title = "Viaje GPS",
         body = "Inicia el viaje antes de moverte. Puedes apagar la pantalla; al terminar confirma el odómetro de tu tablero."
     ),
     TutorialPage(
         icon = Icons.Rounded.Build,
-        tint = IosCyan,
-        tintBg = IosCyanSoft,
+        tint = NxCyan,
+        tintBg = NxCyanSoft,
         title = "Servicios",
         body = "Al crear un recordatorio dime cuándo fue la última vez y yo calculo el próximo, sin asumir que fue hoy."
     ),
     TutorialPage(
         icon = Icons.Rounded.FolderShared,
-        tint = IosIndigo,
-        tintBg = IosIndigoSoft,
+        tint = NxIndigo,
+        tintBg = NxIndigoSoft,
         title = "Documentos y respaldo",
         body = "Guarda seguro y licencia en la bóveda. Nada se sube sin que tú lo pidas."
     )
@@ -132,13 +132,13 @@ fun TutorialScreen(onDone: (skipped: Boolean) -> Unit) {
                     if (!isLast) {
                         Surface(
                             shape = CircleShape,
-                            color = IosBlueSoft,
+                            color = NxBlueSoft,
                             onClick = { onDone(true) }
                         ) {
                             Text(
                                 text = "Saltar",
                                 style = MaterialTheme.typography.labelLarge,
-                                color = IosBlue,
+                                color = NxBlue,
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
                             )
                         }
@@ -207,11 +207,11 @@ fun TutorialScreen(onDone: (skipped: Boolean) -> Unit) {
                                     .padding(horizontal = 4.dp)
                                     .size(if (index == page) 10.dp else 8.dp)
                                     .clip(CircleShape)
-                                    .background(if (index == page) IosBlue else IosBlueSoft)
+                                    .background(if (index == page) NxBlue else NxBlueSoft)
                             )
                         }
                     }
-                    PrimaryIosButton(
+                    PrimaryNxButton(
                         text = if (isLast) "Empezar" else "Siguiente",
                         onClick = {
                             if (isLast) onDone(false) else page += 1

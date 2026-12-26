@@ -64,15 +64,15 @@ import com.example.data.MaintenanceReminderEntity
 import com.example.data.ReminderType
 import com.example.data.ServiceLogEntity
 import com.example.domain.Formatters
-import com.example.ui.components.IosDateField
-import com.example.ui.components.IosTextField
-import com.example.ui.components.SecondaryGlassButton
-import com.example.ui.components.IosBottomSheet
+import com.example.ui.components.NxDateField
+import com.example.ui.components.NxTextField
+import com.example.ui.components.SecondaryNxButton
+import com.example.ui.components.NxBottomSheet
 import com.example.ui.components.SheetHeader
-import com.example.ui.theme.GlassSurfaceElevated
-import com.example.ui.theme.IosBlue
-import com.example.ui.theme.IosBlueSoft
-import com.example.ui.theme.IosRed
+import com.example.ui.theme.NxSurfaceElevated
+import com.example.ui.theme.NxBlue
+import com.example.ui.theme.NxBlueSoft
+import com.example.ui.theme.NxRed
 import com.example.ui.theme.OledBlack
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
@@ -104,7 +104,7 @@ fun ServiceLogSheet(
     val odoNum = Formatters.parseNumber(odometer) ?: 0.0
     val isValid = parts.isNotBlank() && costNum >= 0.0
 
-    IosBottomSheet(onDismiss = onDismiss) {
+    NxBottomSheet(onDismiss = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -137,20 +137,20 @@ fun ServiceLogSheet(
                     onDismiss()
                 }
             )
-            IosDateField("Fecha", dateMillis, onDateSelected = { dateMillis = it })
+            NxDateField("Fecha", dateMillis, onDateSelected = { dateMillis = it })
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                IosTextField(odometer, { odometer = it }, "Odómetro", suffix = "km", keyboardType = KeyboardType.Decimal, modifier = Modifier.weight(1f))
-                IosTextField(cost, { cost = it }, "Costo total", prefix = "$", keyboardType = KeyboardType.Decimal, modifier = Modifier.weight(1f), testTag = "service_cost_input")
+                NxTextField(odometer, { odometer = it }, "Odómetro", suffix = "km", keyboardType = KeyboardType.Decimal, modifier = Modifier.weight(1f))
+                NxTextField(cost, { cost = it }, "Costo total", prefix = "$", keyboardType = KeyboardType.Decimal, modifier = Modifier.weight(1f), testTag = "service_cost_input")
             }
-            IosTextField(parts, { parts = it }, "Trabajo o piezas", placeholder = "Ej. Cambio de aceite, balatas, cadena", testTag = "service_parts_input")
-            IosTextField(shop, { shop = it }, "Taller o lugar (opcional)")
-            IosTextField(notes, { notes = it }, "Notas (opcional)", singleLine = false)
+            NxTextField(parts, { parts = it }, "Trabajo o piezas", placeholder = "Ej. Cambio de aceite, balatas, cadena", testTag = "service_parts_input")
+            NxTextField(shop, { shop = it }, "Taller o lugar (opcional)")
+            NxTextField(notes, { notes = it }, "Notas (opcional)", singleLine = false)
 
             // Zero-permission Photo Picker for receipt
-            SecondaryGlassButton(
+            SecondaryNxButton(
                 text = if (pickedUri != null || existingImagePath != null) "Cambiar foto de comprobante" else "Adjuntar foto de comprobante",
                 icon = Icons.Rounded.AddPhotoAlternate,
-                tint = IosBlue,
+                tint = NxBlue,
                 onClick = {
                     picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                 }
@@ -177,7 +177,7 @@ fun ServiceLogSheet(
                             .padding(6.dp)
                             .background(OledBlack.copy(alpha = 0.65f), CircleShape)
                     ) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Quitar foto", tint = IosRed)
+                        Icon(Icons.Rounded.Close, contentDescription = "Quitar foto", tint = NxRed)
                     }
                 }
             }
@@ -218,7 +218,7 @@ fun ReminderSheet(
     var notes by remember { mutableStateOf(existing?.notes ?: "") }
     var intervalDays by remember { mutableStateOf(existing?.intervalDays?.toString() ?: "90") }
 
-    IosBottomSheet(onDismiss = onDismiss) {
+    NxBottomSheet(onDismiss = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -279,7 +279,7 @@ fun ReminderSheet(
                         val selected = title == preset.label
                         Surface(
                             shape = CircleShape,
-                            color = if (selected) IosBlueSoft else TextPrimary.copy(alpha = 0.06f),
+                            color = if (selected) NxBlueSoft else TextPrimary.copy(alpha = 0.06f),
                             onClick = {
                                 title = preset.label
                                 type = preset.presetType
@@ -302,7 +302,7 @@ fun ReminderSheet(
                             modifier = Modifier.heightIn(min = 44.dp)
                         ) {
                             Text(preset.label, style = MaterialTheme.typography.labelLarge,
-                                color = if (selected) IosBlue else TextSecondary,
+                                color = if (selected) NxBlue else TextSecondary,
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp))
                         }
                     }
@@ -314,7 +314,7 @@ fun ReminderSheet(
                     val selected = rt == type
                     Surface(
                         shape = CircleShape,
-                        color = if (selected) IosBlueSoft else TextPrimary.copy(alpha = 0.06f),
+                        color = if (selected) NxBlueSoft else TextPrimary.copy(alpha = 0.06f),
                         onClick = {
                             type = rt
                             if (rt == ReminderType.TIME) useDate = true
@@ -324,19 +324,19 @@ fun ReminderSheet(
                         Text(
                             text = rt.label,
                             style = MaterialTheme.typography.labelLarge,
-                            color = if (selected) IosBlue else TextSecondary,
+                            color = if (selected) NxBlue else TextSecondary,
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp)
                         )
                     }
                 }
             }
-            IosTextField(title, { title = it }, "Título", placeholder = "Ej. Cambio de aceite, cadena, presión de llantas")
+            NxTextField(title, { title = it }, "Título", placeholder = "Ej. Cambio de aceite, cadena, presión de llantas")
             Text(
                 "¿Cuándo fue la última vez? Con eso calculo el próximo; no asumo que fue hoy.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = TextSecondary
             )
-            IosTextField(
+            NxTextField(
                 value = lastDoneKm,
                 onValueChange = { value ->
                     lastDoneKm = value
@@ -360,7 +360,7 @@ fun ReminderSheet(
                 Switch(checked = useLastDate, onCheckedChange = { useLastDate = it })
             }
             if (useLastDate) {
-                IosDateField(
+                NxDateField(
                     label = "Fecha de la última vez",
                     dateMillis = lastDoneDate,
                     onDateSelected = { picked ->
@@ -373,13 +373,13 @@ fun ReminderSheet(
             }
             if (type == ReminderType.KM) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    IosTextField(intervalKm, { intervalKm = it }, "Intervalo", suffix = "km", keyboardType = KeyboardType.Decimal, modifier = Modifier.weight(1f))
-                    IosTextField(nextDueKm, { nextDueKm = it }, "Próximo a los", suffix = "km", keyboardType = KeyboardType.Decimal, modifier = Modifier.weight(1f))
+                    NxTextField(intervalKm, { intervalKm = it }, "Intervalo", suffix = "km", keyboardType = KeyboardType.Decimal, modifier = Modifier.weight(1f))
+                    NxTextField(nextDueKm, { nextDueKm = it }, "Próximo a los", suffix = "km", keyboardType = KeyboardType.Decimal, modifier = Modifier.weight(1f))
                 }
             } else if (type == ReminderType.TIME) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    IosTextField(intervalDays, { intervalDays = it.filter { c -> c.isDigit() } }, "Cada", suffix = "días", keyboardType = KeyboardType.Number, modifier = Modifier.weight(1f))
-                    IosDateField("Próxima fecha", nextDateMillis, onDateSelected = { nextDateMillis = it }, modifier = Modifier.weight(1.4f))
+                    NxTextField(intervalDays, { intervalDays = it.filter { c -> c.isDigit() } }, "Cada", suffix = "días", keyboardType = KeyboardType.Number, modifier = Modifier.weight(1f))
+                    NxDateField("Próxima fecha", nextDateMillis, onDateSelected = { nextDateMillis = it }, modifier = Modifier.weight(1.4f))
                 }
             } else {
                 Text(
@@ -388,7 +388,7 @@ fun ReminderSheet(
                     color = TextTertiary
                 )
             }
-            IosTextField(notes, { notes = it }, "Notas (opcional)", singleLine = false)
+            NxTextField(notes, { notes = it }, "Notas (opcional)", singleLine = false)
         }
     }
 }
@@ -411,7 +411,7 @@ fun IssueSheet(
     var odometer by remember { mutableStateOf(existing?.let { Formatters.plainNumber(it.odometerKm) } ?: Formatters.plainNumber(currentOdometer)) }
     var notes by remember { mutableStateOf(existing?.notes ?: "") }
 
-    IosBottomSheet(onDismiss = onDismiss) {
+    NxBottomSheet(onDismiss = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -444,31 +444,31 @@ fun IssueSheet(
                     onDismiss()
                 }
             )
-            IosTextField(title, { title = it }, "Descripción corta", placeholder = "Ej. Vibración en espejo, freno esponjoso")
+            NxTextField(title, { title = it }, "Descripción corta", placeholder = "Ej. Vibración en espejo, freno esponjoso")
             Text("Prioridad", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 IssueSeverity.entries.forEach { sev ->
                     val selected = sev == severity
                     Surface(
                         shape = CircleShape,
-                        color = if (selected) IosBlueSoft else TextPrimary.copy(alpha = 0.06f),
+                        color = if (selected) NxBlueSoft else TextPrimary.copy(alpha = 0.06f),
                         onClick = { severity = sev },
                         modifier = Modifier.heightIn(min = 48.dp)
                     ) {
                         Text(
                             text = sev.label,
                             style = MaterialTheme.typography.labelLarge,
-                            color = if (selected) IosBlue else TextSecondary,
+                            color = if (selected) NxBlue else TextSecondary,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
                         )
                     }
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                IosDateField("Fecha", dateMillis, onDateSelected = { dateMillis = it }, modifier = Modifier.weight(1f))
-                IosTextField(odometer, { odometer = it }, "Odómetro", suffix = "km", keyboardType = KeyboardType.Decimal, modifier = Modifier.weight(1f))
+                NxDateField("Fecha", dateMillis, onDateSelected = { dateMillis = it }, modifier = Modifier.weight(1f))
+                NxTextField(odometer, { odometer = it }, "Odómetro", suffix = "km", keyboardType = KeyboardType.Decimal, modifier = Modifier.weight(1f))
             }
-            IosTextField(notes, { notes = it }, "Notas (opcional)", singleLine = false)
+            NxTextField(notes, { notes = it }, "Notas (opcional)", singleLine = false)
         }
     }
 }
@@ -507,7 +507,7 @@ fun DocumentSheet(
         }
     }
 
-    IosBottomSheet(onDismiss = onDismiss) {
+    NxBottomSheet(onDismiss = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -546,23 +546,23 @@ fun DocumentSheet(
                     val selected = dt == type
                     Surface(
                         shape = CircleShape,
-                        color = if (selected) IosBlueSoft else TextPrimary.copy(alpha = 0.06f),
+                        color = if (selected) NxBlueSoft else TextPrimary.copy(alpha = 0.06f),
                         onClick = { type = dt },
                         modifier = Modifier.heightIn(min = 48.dp)
                     ) {
                         Text(
                             text = dt.label,
                             style = MaterialTheme.typography.labelLarge,
-                            color = if (selected) IosBlue else TextSecondary,
+                            color = if (selected) NxBlue else TextSecondary,
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp)
                         )
                     }
                 }
             }
-            IosTextField(title, { title = it }, "Nombre", placeholder = "Ej. Póliza anual, Licencia tipo A")
-            IosTextField(reference, { reference = it }, "Folio o referencia (opcional)")
+            NxTextField(title, { title = it }, "Nombre", placeholder = "Ej. Póliza anual, Licencia tipo A")
+            NxTextField(reference, { reference = it }, "Folio o referencia (opcional)")
             if (hasExpiration) {
-                IosDateField(
+                NxDateField(
                     label = "Fecha de vigencia",
                     dateMillis = expiresAt,
                     onDateSelected = { expiresAt = it },
@@ -570,18 +570,18 @@ fun DocumentSheet(
                     onClear = { hasExpiration = false }
                 )
             } else {
-                SecondaryGlassButton(
+                SecondaryNxButton(
                     text = "Agregar fecha de vigencia",
-                    tint = IosBlue,
+                    tint = NxBlue,
                     onClick = { hasExpiration = true }
                 )
             }
-            IosTextField(notes, { notes = it }, "Notas privadas (opcional)", singleLine = false)
+            NxTextField(notes, { notes = it }, "Notas privadas (opcional)", singleLine = false)
 
-            SecondaryGlassButton(
+            SecondaryNxButton(
                 text = "Escanear documento",
                 icon = Icons.Rounded.AddPhotoAlternate,
-                tint = IosBlue,
+                tint = NxBlue,
                 onClick = {
                     val activity = context as? android.app.Activity
                     if (activity != null) {
@@ -597,10 +597,10 @@ fun DocumentSheet(
                     }
                 }
             )
-            SecondaryGlassButton(
+            SecondaryNxButton(
                 text = if (pickedUri != null || existingImagePath != null) "Cambiar imagen del documento" else "Adjuntar foto (bóveda local)",
                 icon = Icons.Rounded.AddPhotoAlternate,
-                tint = IosBlue,
+                tint = NxBlue,
                 onClick = {
                     picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                 }
@@ -627,7 +627,7 @@ fun DocumentSheet(
                             .padding(6.dp)
                             .background(OledBlack.copy(alpha = 0.65f), CircleShape)
                     ) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Quitar imagen", tint = IosRed)
+                        Icon(Icons.Rounded.Close, contentDescription = "Quitar imagen", tint = NxRed)
                     }
                 }
             }

@@ -50,21 +50,21 @@ import com.example.data.DocumentEntity
 import com.example.data.DocumentType
 import com.example.domain.BikerlyCalculator
 import com.example.domain.Formatters
-import com.example.ui.components.EmptyGlassState
+import com.example.ui.components.EmptyNxState
 import com.example.ui.components.ExampleBadge
-import com.example.ui.components.GlassCard
+import com.example.ui.components.NxCard
 import com.example.ui.components.StatusPill
 import com.example.ui.state.BikerlyUiState
-import com.example.ui.theme.IosBlue
-import com.example.ui.theme.IosBlueSoft
-import com.example.ui.theme.IosCyan
-import com.example.ui.theme.IosCyanSoft
-import com.example.ui.theme.IosIndigo
-import com.example.ui.theme.IosIndigoSoft
-import com.example.ui.theme.IosMint
-import com.example.ui.theme.IosMintSoft
-import com.example.ui.theme.IosRed
-import com.example.ui.theme.IosRedSoft
+import com.example.ui.theme.NxBlue
+import com.example.ui.theme.NxBlueSoft
+import com.example.ui.theme.NxCyan
+import com.example.ui.theme.NxCyanSoft
+import com.example.ui.theme.NxIndigo
+import com.example.ui.theme.NxIndigoSoft
+import com.example.ui.theme.NxMint
+import com.example.ui.theme.NxMintSoft
+import com.example.ui.theme.NxRed
+import com.example.ui.theme.NxRedSoft
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TextTertiary
@@ -106,7 +106,7 @@ fun DocumentVaultScreen(
                     )
                     Surface(
                         shape = CircleShape,
-                        color = IosBlue,
+                        color = NxBlue,
                         onClick = onAddDocument,
                         modifier = Modifier
                             .size(48.dp)
@@ -120,14 +120,14 @@ fun DocumentVaultScreen(
             }
 
             item {
-                GlassCard(
+                NxCard(
                     modifier = Modifier.fillMaxWidth(),
-                    containerColor = IosMintSoft,
-                    borderColor = IosMint.copy(alpha = 0.3f),
+                    containerColor = NxMintSoft,
+                    borderColor = NxMint.copy(alpha = 0.3f),
                     contentPadding = PaddingValues(14.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.Lock, contentDescription = null, tint = IosMint, modifier = Modifier.size(20.dp))
+                        Icon(Icons.Rounded.Lock, contentDescription = null, tint = NxMint, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(10.dp))
                         Text(
                             text = "Tus documentos se guardan de forma local y privada dentro de la app. No se suben a la nube ni requieren permisos de galería.",
@@ -140,7 +140,7 @@ fun DocumentVaultScreen(
 
             if (state.documents.isEmpty()) {
                 item {
-                    EmptyGlassState(
+                    EmptyNxState(
                         icon = Icons.Rounded.Shield,
                         title = "Bóveda vacía",
                         message = "Guarda fotos y vigencias de tu seguro, licencia de conducir y tarjeta de circulación.",
@@ -152,14 +152,14 @@ fun DocumentVaultScreen(
                 items(state.documents, key = { it.id }) { doc ->
                     val type = runCatching { DocumentType.valueOf(doc.type) }.getOrDefault(DocumentType.OTROS)
                     val (icon, tint, bg) = when (type) {
-                        DocumentType.SEGURO -> Triple(Icons.Rounded.Shield, IosMint, IosMintSoft)
-                        DocumentType.LICENCIA -> Triple(Icons.Rounded.Badge, IosBlue, IosBlueSoft)
-                        DocumentType.TARJETA -> Triple(Icons.Rounded.DirectionsCar, IosCyan, IosCyanSoft)
-                        DocumentType.OTROS -> Triple(Icons.Rounded.Description, IosIndigo, IosIndigoSoft)
+                        DocumentType.SEGURO -> Triple(Icons.Rounded.Shield, NxMint, NxMintSoft)
+                        DocumentType.LICENCIA -> Triple(Icons.Rounded.Badge, NxBlue, NxBlueSoft)
+                        DocumentType.TARJETA -> Triple(Icons.Rounded.DirectionsCar, NxCyan, NxCyanSoft)
+                        DocumentType.OTROS -> Triple(Icons.Rounded.Description, NxIndigo, NxIndigoSoft)
                     }
                     val daysLeft = BikerlyCalculator.documentDaysUntilExpiration(doc)
 
-                    GlassCard(
+                    NxCard(
                         modifier = Modifier.fillMaxWidth(),
                         onClick = { onEditDocument(doc) }
                     ) {
@@ -205,9 +205,9 @@ fun DocumentVaultScreen(
                             }
                             if (daysLeft != null) {
                                 val (expTint, expBg, expLabel) = when {
-                                    daysLeft < 0 -> Triple(IosRed, IosRedSoft, "Vencido")
-                                    daysLeft <= 30 -> Triple(IosCyan, IosCyanSoft, "$daysLeft d")
-                                    else -> Triple(IosMint, IosMintSoft, "Vigente")
+                                    daysLeft < 0 -> Triple(NxRed, NxRedSoft, "Vencido")
+                                    daysLeft <= 30 -> Triple(NxCyan, NxCyanSoft, "$daysLeft d")
+                                    else -> Triple(NxMint, NxMintSoft, "Vigente")
                                 }
                                 StatusPill(label = expLabel, tint = expTint, backgroundColor = expBg)
                             }
@@ -252,7 +252,7 @@ fun DocumentVaultScreen(
                                 Icon(Icons.Rounded.Edit, contentDescription = "Editar documento", tint = TextSecondary, modifier = Modifier.size(19.dp))
                             }
                             IconButton(onClick = { onDeleteDocument(doc) }) {
-                                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Eliminar documento", tint = IosRed.copy(alpha = 0.85f), modifier = Modifier.size(19.dp))
+                                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Eliminar documento", tint = NxRed.copy(alpha = 0.85f), modifier = Modifier.size(19.dp))
                             }
                         }
                     }

@@ -64,25 +64,25 @@ import com.example.data.ReminderType
 import com.example.data.ServiceLogEntity
 import com.example.domain.Formatters
 import com.example.domain.ReminderStatus
-import com.example.ui.components.EmptyGlassState
+import com.example.ui.components.EmptyNxState
 import com.example.ui.components.ExampleBadge
 import com.example.ui.components.ExampleBanner
-import com.example.ui.components.GlassCard
+import com.example.ui.components.NxCard
 import com.example.ui.components.GroupCaption
 import com.example.ui.components.SegmentedPillBar
 import com.example.ui.components.StatusPill
 import com.example.ui.components.statusColorsFor
 import com.example.ui.state.BikerlyUiState
 import com.example.ui.theme.GroupDivider
-import com.example.ui.theme.IosBlue
-import com.example.ui.theme.IosCyan
-import com.example.ui.theme.IosCyanSoft
-import com.example.ui.theme.IosIndigo
-import com.example.ui.theme.IosIndigoSoft
-import com.example.ui.theme.IosMint
-import com.example.ui.theme.IosMintSoft
-import com.example.ui.theme.IosRed
-import com.example.ui.theme.IosRedSoft
+import com.example.ui.theme.NxBlue
+import com.example.ui.theme.NxCyan
+import com.example.ui.theme.NxCyanSoft
+import com.example.ui.theme.NxIndigo
+import com.example.ui.theme.NxIndigoSoft
+import com.example.ui.theme.NxMint
+import com.example.ui.theme.NxMintSoft
+import com.example.ui.theme.NxRed
+import com.example.ui.theme.NxRedSoft
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TextTertiary
@@ -139,7 +139,7 @@ fun ServicesScreen(
                     }
                     Surface(
                         shape = CircleShape,
-                        color = IosBlue,
+                        color = NxBlue,
                         onClick = {
                             when (selectedSegment) {
                                 0 -> onAddReminder(ReminderType.KM)
@@ -184,7 +184,7 @@ fun ServicesScreen(
 
                     if (state.reminderStatuses.isEmpty()) {
                         item {
-                            EmptyGlassState(
+                            EmptyNxState(
                                 icon = Icons.Rounded.Speed,
                                 title = "Sin recordatorios aún",
                                 message = "Organiza mantenimientos por kilometraje, por fecha o por inspección visual.",
@@ -198,7 +198,7 @@ fun ServicesScreen(
                                 ReminderGroupHeader(
                                     title = "Por kilometraje",
                                     icon = Icons.Rounded.Speed,
-                                    tint = IosBlue,
+                                    tint = NxBlue,
                                     onAdd = { onAddReminder(ReminderType.KM) }
                                 )
                             }
@@ -216,7 +216,7 @@ fun ServicesScreen(
                                 ReminderGroupHeader(
                                     title = "Por tiempo",
                                     icon = Icons.Rounded.CalendarToday,
-                                    tint = IosCyan,
+                                    tint = NxCyan,
                                     onAdd = { onAddReminder(ReminderType.TIME) }
                                 )
                             }
@@ -234,7 +234,7 @@ fun ServicesScreen(
                                 ReminderGroupHeader(
                                     title = "Por inspección",
                                     icon = Icons.Rounded.Checklist,
-                                    tint = IosIndigo,
+                                    tint = NxIndigo,
                                     onAdd = { onAddReminder(ReminderType.INSPECTION) }
                                 )
                             }
@@ -256,7 +256,7 @@ fun ServicesScreen(
 
                     if (state.issues.isEmpty()) {
                         item {
-                            EmptyGlassState(
+                            EmptyNxState(
                                 icon = Icons.Rounded.WarningAmber,
                                 title = "Todo en orden",
                                 message = "Registra ruidos, desgastes o detalles pendientes para no olvidarlos hasta resolverlos.",
@@ -293,7 +293,7 @@ fun ServicesScreen(
                 else -> {
                     if (state.serviceLogs.isEmpty()) {
                         item {
-                            EmptyGlassState(
+                            EmptyNxState(
                                 icon = Icons.Rounded.Build,
                                 title = "Sin servicios registrados",
                                 message = "Lleva un historial real de cambios de aceite, balatas, cadena y comprobantes.",
@@ -348,7 +348,7 @@ private fun ReminderGroupHeader(
                 .padding(horizontal = 8.dp),
             contentAlignment = Alignment.Center
         ) {
-            Text("+ Agregar", style = MaterialTheme.typography.labelMedium, color = IosBlue)
+            Text("+ Agregar", style = MaterialTheme.typography.labelMedium, color = NxBlue)
         }
     }
 }
@@ -394,7 +394,7 @@ private fun ReminderCard(
         else -> "Activo"
     }
 
-    GlassCard(
+    NxCard(
         modifier = Modifier.fillMaxWidth(),
         onClick = onEdit
     ) {
@@ -438,7 +438,7 @@ private fun ReminderCard(
         ) {
             Surface(
                 shape = CircleShape,
-                color = IosMintSoft,
+                color = NxMintSoft,
                 onClick = onDone,
                 modifier = Modifier.heightIn(min = 40.dp)
             ) {
@@ -449,14 +449,14 @@ private fun ReminderCard(
                     Icon(
                         imageVector = Icons.Rounded.CheckCircle,
                         contentDescription = null,
-                        tint = IosMint,
+                        tint = NxMint,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
                         text = "Ya lo realicé",
                         style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
-                        color = IosMint
+                        color = NxMint
                     )
                 }
             }
@@ -465,7 +465,7 @@ private fun ReminderCard(
                     Icon(Icons.Rounded.Edit, contentDescription = "Editar recordatorio", tint = TextSecondary, modifier = Modifier.size(19.dp))
                 }
                 IconButton(onClick = onDelete) {
-                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Eliminar recordatorio", tint = IosRed.copy(alpha = 0.85f), modifier = Modifier.size(19.dp))
+                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Eliminar recordatorio", tint = NxRed.copy(alpha = 0.85f), modifier = Modifier.size(19.dp))
                 }
             }
         }
@@ -481,13 +481,13 @@ private fun IssueCard(
 ) {
     val sev = runCatching { IssueSeverity.valueOf(issue.severity) }.getOrDefault(IssueSeverity.LOW)
     val (sTint, sBg) = when {
-        issue.isResolved -> IosMint to IosMintSoft
-        sev == IssueSeverity.HIGH -> IosRed to IosRedSoft
-        sev == IssueSeverity.MEDIUM -> IosCyan to IosCyanSoft
-        else -> IosIndigo to IosIndigoSoft
+        issue.isResolved -> NxMint to NxMintSoft
+        sev == IssueSeverity.HIGH -> NxRed to NxRedSoft
+        sev == IssueSeverity.MEDIUM -> NxCyan to NxCyanSoft
+        else -> NxIndigo to NxIndigoSoft
     }
 
-    GlassCard(
+    NxCard(
         modifier = Modifier.fillMaxWidth(),
         onClick = onEdit
     ) {
@@ -502,7 +502,7 @@ private fun IssueCard(
                 Icon(
                     imageVector = if (issue.isResolved) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
                     contentDescription = if (issue.isResolved) "Marcar como abierta" else "Marcar como resuelta",
-                    tint = if (issue.isResolved) IosMint else TextTertiary,
+                    tint = if (issue.isResolved) NxMint else TextTertiary,
                     modifier = Modifier.size(24.dp)
                 )
             }
@@ -549,7 +549,7 @@ private fun IssueCard(
                 Icon(Icons.Rounded.Edit, contentDescription = "Editar incidencia", tint = TextSecondary, modifier = Modifier.size(18.dp))
             }
             IconButton(onClick = onDelete) {
-                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Eliminar incidencia", tint = IosRed.copy(alpha = 0.85f), modifier = Modifier.size(18.dp))
+                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Eliminar incidencia", tint = NxRed.copy(alpha = 0.85f), modifier = Modifier.size(18.dp))
             }
         }
     }
@@ -562,7 +562,7 @@ private fun ServiceHistoryCard(
     onDelete: () -> Unit,
     onViewReceipt: (String) -> Unit
 ) {
-    GlassCard(
+    NxCard(
         modifier = Modifier.fillMaxWidth(),
         onClick = onEdit
     ) {
@@ -634,9 +634,9 @@ private fun ServiceHistoryCard(
                             .clip(RoundedCornerShape(8.dp))
                     )
                     Spacer(Modifier.width(10.dp))
-                    Icon(Icons.Rounded.Receipt, contentDescription = null, tint = IosBlue, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Rounded.Receipt, contentDescription = null, tint = NxBlue, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Ver comprobante", style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp), color = IosBlue)
+                    Text("Ver comprobante", style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp), color = NxBlue)
                 }
             }
         }
@@ -649,7 +649,7 @@ private fun ServiceHistoryCard(
                 Icon(Icons.Rounded.Edit, contentDescription = "Editar servicio", tint = TextSecondary, modifier = Modifier.size(19.dp))
             }
             IconButton(onClick = onDelete) {
-                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Eliminar servicio", tint = IosRed.copy(alpha = 0.85f), modifier = Modifier.size(19.dp))
+                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Eliminar servicio", tint = NxRed.copy(alpha = 0.85f), modifier = Modifier.size(19.dp))
             }
         }
     }

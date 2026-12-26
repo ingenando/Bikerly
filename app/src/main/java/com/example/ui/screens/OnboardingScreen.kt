@@ -1,6 +1,9 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import android.net.Uri
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -65,14 +68,14 @@ import com.example.data.FuelLogEntity
 import com.example.domain.Formatters
 import com.example.ui.components.AmbientOledBackdrop
 import com.example.ui.components.BikeColorSwatchPicker
-import com.example.ui.components.GlassCard
-import com.example.ui.components.IosDateField
-import com.example.ui.components.IosTextField
-import com.example.ui.components.PrimaryIosButton
-import com.example.ui.components.SecondaryGlassButton
-import com.example.ui.theme.IosBlue
-import com.example.ui.theme.IosMint
-import com.example.ui.theme.IosMintSoft
+import com.example.ui.components.NxCard
+import com.example.ui.components.NxDateField
+import com.example.ui.components.NxTextField
+import com.example.ui.components.PrimaryNxButton
+import com.example.ui.components.SecondaryNxButton
+import com.example.ui.theme.NxBlue
+import com.example.ui.theme.NxMint
+import com.example.ui.theme.NxMintSoft
 import com.example.ui.theme.OledBlack
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
@@ -81,7 +84,7 @@ import com.example.ui.theme.TextTertiary
 @Composable
 fun OnboardingScreen(
     onComplete: (BikeProfile, FuelLogEntity?) -> Unit,
-    onExploreWithDemo: () -> Unit
+    onRestoreBackup: (Uri) -> Unit
 ) {
     // Step 0 = Bienvenida, Step 1 = Datos de tu moto, Step 2 = Primera carga (opcional)
     var step by remember { mutableIntStateOf(0) }
@@ -154,7 +157,7 @@ fun OnboardingScreen(
                 when (currentStep) {
                     0 -> WelcomeStep(
                         onStart = { step = 1 },
-                        onExploreWithDemo = onExploreWithDemo
+                        onRestoreBackup = onRestoreBackup
                     )
                     1 -> BikeSetupStep(
                         brand = brand,
@@ -244,7 +247,7 @@ fun OnboardingScreen(
 @Composable
 private fun WelcomeStep(
     onStart: () -> Unit,
-    onExploreWithDemo: () -> Unit
+    onRestoreBackup: (Uri) -> Unit
 ) {
     val previewPainter = if (LocalInspectionMode.current) painterResource(R.drawable.img_onboarding_moto) else null
     Column(
@@ -259,14 +262,14 @@ private fun WelcomeStep(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Surface(
                     shape = CircleShape,
-                    color = IosMintSoft,
+                    color = NxMintSoft,
                     modifier = Modifier.size(34.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = Icons.Rounded.Lock,
                             contentDescription = null,
-                            tint = IosMint,
+                            tint = NxMint,
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -275,12 +278,12 @@ private fun WelcomeStep(
                 Text(
                     text = "100% local y privado",
                     style = MaterialTheme.typography.labelLarge,
-                    color = IosMint
+                    color = NxMint
                 )
             }
             Spacer(Modifier.height(22.dp))
             Text(
-                text = "Bikerly",
+                text = "Copiloto NX",
                 style = MaterialTheme.typography.displayLarge,
                 color = TextPrimary
             )
@@ -321,20 +324,20 @@ private fun WelcomeStep(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            PrimaryIosButton(
+            PrimaryNxButton(
                 text = "Registrar mi moto",
                 icon = Icons.Rounded.TwoWheeler,
                 onClick = onStart,
                 testTag = "onboarding_start_button"
             )
-            SecondaryGlassButton(
-                text = "Explorar con datos de ejemplo",
-                onClick = onExploreWithDemo,
+            SecondaryNxButton(
+                text = "¿Tienes una copia de seguridad? Restaurarla",
+                onClick = { restoreLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
                 tint = TextSecondary,
-                testTag = "onboarding_demo_button"
+                testTag = "onboarding_restore_button"
             )
             Text(
-                text = "Los datos de ejemplo son ficticios y puedes borrarlos en un toque desde Ajustes.",
+                text = "Restaura tu respaldo JSON de Copiloto NX o empieza desde cero registrando tu moto.",
                 style = MaterialTheme.typography.labelMedium,
                 color = TextTertiary,
                 modifier = Modifier.padding(horizontal = 8.dp)
@@ -390,13 +393,13 @@ private fun BikeSetupStep(
             )
         }
 
-        GlassCard(
+        NxCard(
             contentPadding = PaddingValues(16.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    IosTextField(
+                    NxTextField(
                         value = brand,
                         onValueChange = onBrand,
                         label = "Marca",
@@ -404,7 +407,7 @@ private fun BikeSetupStep(
                         modifier = Modifier.weight(1f),
                         testTag = "onboarding_brand_input"
                     )
-                    IosTextField(
+                    NxTextField(
                         value = model,
                         onValueChange = onModel,
                         label = "Modelo",
@@ -414,7 +417,7 @@ private fun BikeSetupStep(
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    IosTextField(
+                    NxTextField(
                         value = cc,
                         onValueChange = onCc,
                         label = "Cilindrada",
@@ -424,7 +427,7 @@ private fun BikeSetupStep(
                         modifier = Modifier.weight(0.9f),
                         testTag = "onboarding_cc_input"
                     )
-                    IosTextField(
+                    NxTextField(
                         value = nickname,
                         onValueChange = onNickname,
                         label = "Apodo (opcional)",
@@ -435,7 +438,7 @@ private fun BikeSetupStep(
                 }
                 BikeColorSwatchPicker(selectedHex = colorHex, onSelect = onColor)
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    IosTextField(
+                    NxTextField(
                         value = odometer,
                         onValueChange = onOdometer,
                         label = "Odómetro actual",
@@ -445,7 +448,7 @@ private fun BikeSetupStep(
                         modifier = Modifier.weight(1.1f),
                         testTag = "onboarding_odometer_input"
                     )
-                    IosTextField(
+                    NxTextField(
                         value = plate,
                         onValueChange = onPlate,
                         label = "Placa (opcional)",
@@ -455,7 +458,7 @@ private fun BikeSetupStep(
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    IosTextField(
+                    NxTextField(
                         value = tankCapacity,
                         onValueChange = onTankCapacity,
                         label = "Tanque aprox.",
@@ -464,7 +467,7 @@ private fun BikeSetupStep(
                         keyboardType = KeyboardType.Decimal,
                         modifier = Modifier.weight(1f)
                     )
-                    IosTextField(
+                    NxTextField(
                         value = reserveLiters,
                         onValueChange = onReserveLiters,
                         label = "Reserva aprox.",
@@ -485,13 +488,13 @@ private fun BikeSetupStep(
                     color = TextSecondary
                 )
             }
-            PrimaryIosButton(
+            PrimaryNxButton(
                 text = "Continuar",
                 enabled = isValid,
                 onClick = onNext,
                 testTag = "onboarding_next_button"
             )
-            SecondaryGlassButton(text = "Atrás", onClick = onBack)
+            SecondaryNxButton(text = "Atrás", onClick = onBack)
         }
         Spacer(Modifier.height(16.dp))
     }
@@ -541,11 +544,11 @@ private fun FirstFuelStep(
             )
         }
 
-        GlassCard(contentPadding = PaddingValues(16.dp)) {
+        NxCard(contentPadding = PaddingValues(16.dp)) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                IosDateField(label = "Fecha", dateMillis = dateMillis, onDateSelected = onDate)
+                NxDateField(label = "Fecha", dateMillis = dateMillis, onDateSelected = onDate)
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    IosTextField(
+                    NxTextField(
                         value = liters,
                         onValueChange = onLiters,
                         label = "Litros",
@@ -554,7 +557,7 @@ private fun FirstFuelStep(
                         keyboardType = KeyboardType.Decimal,
                         modifier = Modifier.weight(1f)
                     )
-                    IosTextField(
+                    NxTextField(
                         value = pricePerLiter,
                         onValueChange = onPrice,
                         label = "Precio por litro",
@@ -565,7 +568,7 @@ private fun FirstFuelStep(
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    IosTextField(
+                    NxTextField(
                         value = totalPaid,
                         onValueChange = onTotal,
                         label = "Total pagado",
@@ -574,7 +577,7 @@ private fun FirstFuelStep(
                         keyboardType = KeyboardType.Decimal,
                         modifier = Modifier.weight(1f)
                     )
-                    IosTextField(
+                    NxTextField(
                         value = odometer,
                         onValueChange = onOdometer,
                         label = "Odómetro",
@@ -606,7 +609,7 @@ private fun FirstFuelStep(
                         onCheckedChange = onFullTank,
                         colors = SwitchDefaults.colors(
                             checkedThumbColor = Color.White,
-                            checkedTrackColor = IosBlue
+                            checkedTrackColor = NxBlue
                         )
                     )
                 }
@@ -621,20 +624,20 @@ private fun FirstFuelStep(
                     color = TextSecondary
                 )
             }
-            PrimaryIosButton(
+            PrimaryNxButton(
                 text = "Guardar y comenzar",
                 icon = Icons.Rounded.LocalGasStation,
                 enabled = canSave,
                 onClick = onSave,
                 testTag = "onboarding_save_fuel_button"
             )
-            SecondaryGlassButton(
+            SecondaryNxButton(
                 text = "Saltar por ahora",
                 onClick = onSkip,
-                tint = IosBlue,
+                tint = NxBlue,
                 testTag = "onboarding_skip_fuel_button"
             )
-            SecondaryGlassButton(text = "Atrás", onClick = onBack)
+            SecondaryNxButton(text = "Atrás", onClick = onBack)
         }
         Spacer(Modifier.height(16.dp))
     }
@@ -653,7 +656,7 @@ private fun StepProgressBar(current: Int, total: Int) {
                     .weight(1f)
                     .height(4.dp)
                     .clip(CircleShape)
-                    .background(if (filled) IosBlue else TextPrimary.copy(alpha = 0.14f))
+                    .background(if (filled) NxBlue else TextPrimary.copy(alpha = 0.14f))
             )
         }
     }

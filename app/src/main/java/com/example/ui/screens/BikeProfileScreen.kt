@@ -46,15 +46,18 @@ import androidx.compose.ui.unit.dp
 import com.example.data.BikeProfile
 import com.example.domain.Formatters
 import com.example.ui.components.BikeColorSwatchPicker
-import com.example.ui.components.GlassCard
-import com.example.ui.components.IosTextField
-import com.example.ui.components.PrimaryIosButton
+import com.example.ui.components.NxCard
+import com.example.ui.components.NxTextField
+import com.example.ui.components.PrimaryNxButton
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 
 @Composable
 fun BikeProfileScreen(
     bike: BikeProfile?,
+    bikes: List<BikeProfile> = emptyList(),
+    onAddBike: () -> Unit = {},
+    onSwitchBike: (Int) -> Unit = {},
     bikePhotoPath: String? = null,
     onBack: () -> Unit,
     onSave: (BikeProfile) -> Unit,
@@ -79,6 +82,11 @@ fun BikeProfileScreen(
         if (uri != null) pickedPhoto = uri
     }
 
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val emergencyPrefs = remember { context.getSharedPreferences("copiloto_nx", android.content.Context.MODE_PRIVATE) }
+    var emergencyContact by remember { mutableStateOf(emergencyPrefs.getString("emergency_contact", "") ?: "") }
+    var emergencyBlood by remember { mutableStateOf(emergencyPrefs.getString("emergency_blood", "") ?: "") }
+    var emergencyNotes by remember { mutableStateOf(emergencyPrefs.getString("emergency_notes", "") ?: "") }
     val isValid = brand.isNotBlank() && model.isNotBlank() && Formatters.parseNumber(odometer) != null
     val initial = remember(bike) {
         listOf(
@@ -118,13 +126,29 @@ fun BikeProfileScreen(
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Volver", tint = TextPrimary)
                 }
                 Text(
-                    text = "Perfil de la moto",
+                    text = "Perfil y motos",
                     style = MaterialTheme.typography.headlineMedium,
                     color = TextPrimary
                 )
             }
 
-            GlassCard(contentPadding = PaddingValues(16.dp)) {
+            NxCard(contentPadding = PaddingValues(16.dp)) {
+                Text("Tus motos", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                Text("La moto activa es la que usan gasolina, viajes y servicios.", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                Spacer(Modifier.height(10.dp))
+                bikes.forEach { item ->
+                    PrimaryNxButton(
+                        text = (if (item.id == bike?.id) "Activa · " else "Usar · ") + item.nickname.ifBlank { "Moto ${item.id}" } + " · " + listOf(item.brand, item.model).filter { it.isNotBlank() }.joinToString(" "),
+                        enabled = item.id != bike?.id,
+                        onClick = { onSwitchBike(item.id) },
+                        testTag = "profile_switch_bike_${item.id}"
+                    )
+                    Spacer(Modifier.height(8.dp))
+                }
+                PrimaryNxButton(text = "Agregar otra moto", enabled = true, onClick = onAddBike, testTag = "profile_add_bike")
+            }
+
+            NxCard(contentPadding = PaddingValues(16.dp)) {
                 Text("Foto de tu moto", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
                 Text("Opcional. Elige una foto horizontal, moto completa; se recorta 16:9 para Inicio.", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                 Spacer(Modifier.height(10.dp))
@@ -138,10 +162,10 @@ fun BikeProfileScreen(
                 if (pickedPhoto != null) {
                     Text("Zoom del recorte", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
                     Slider(value = photoZoom, onValueChange = { photoZoom = it }, valueRange = 1f..2.5f)
-                    PrimaryIosButton(text = "Usar esta foto", enabled = true, onClick = { pickedPhoto?.let { onSavePhoto(it, photoZoom) } }, testTag = "profile_photo_save")
+                    PrimaryNxButton(text = "Usar esta foto", enabled = true, onClick = { pickedPhoto?.let { onSavePhoto(it, photoZoom) } }, testTag = "profile_photo_save")
                 }
                 Spacer(Modifier.height(8.dp))
-                PrimaryIosButton(
+                PrimaryNxButton(
                     text = if (bikePhotoPath.isNullOrBlank()) "Elegir foto" else "Cambiar foto",
                     enabled = true,
                     onClick = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
@@ -149,15 +173,15 @@ fun BikeProfileScreen(
                 )
             }
 
-            GlassCard(contentPadding = PaddingValues(16.dp)) {
+            NxCard(contentPadding = PaddingValues(16.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        IosTextField(brand, { brand = it }, "Marca", modifier = Modifier.weight(1f))
-                        IosTextField(model, { model = it }, "Modelo", modifier = Modifier.weight(1f))
+                        NxTextField(brand, { brand = it }, "Marca", modifier = Modifier.weight(1f))
+                        NxTextField(model, { model = it }, "Modelo", modifier = Modifier.weight(1f))
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        IosTextField(cc, { cc = it }, "Cilindrada", suffix = "cc", keyboardType = KeyboardType.Number, modifier = Modifier.weight(0.9f))
-                        IosTextField(nickname, { nickname = it }, "Apodo", modifier = Modifier.weight(1.3f))
+                        NxTextField(cc, { cc = it }, "Cilindrada", suffix = "cc", keyboardType = KeyboardType.Number, modifier = Modifier.weight(0.9f))
+                        NxTextField(nickname, { nickname = it }, "Apodo", modifier = Modifier.weight(1.3f))
                     }
                     BikeColorSwatchPicker(
                         selectedHex = colorHex,
@@ -167,13 +191,13 @@ fun BikeProfileScreen(
                         }
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        IosTextField(odometer, { odometer = it }, "Odómetro actual", suffix = "km", keyboardType = KeyboardType.Decimal, modifier = Modifier.weight(1.1f))
-                        IosTextField(plate, { plate = it }, "Placa (opcional)", modifier = Modifier.weight(1f))
+                        NxTextField(odometer, { odometer = it }, "Odómetro actual", suffix = "km", keyboardType = KeyboardType.Decimal, modifier = Modifier.weight(1.1f))
+                        NxTextField(plate, { plate = it }, "Placa (opcional)", modifier = Modifier.weight(1f))
                     }
                 }
             }
 
-            GlassCard(contentPadding = PaddingValues(16.dp)) {
+            NxCard(contentPadding = PaddingValues(16.dp)) {
                 Text("Parámetros de estimación", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
                 Text(
                     "Usados para calcular combustible estimado, margen de reserva y costo por recorrido.",
@@ -183,13 +207,26 @@ fun BikeProfileScreen(
                 Spacer(Modifier.height(10.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        IosTextField(tankCap, { tankCap = it }, "Capacidad tanque", suffix = "L", keyboardType = KeyboardType.Decimal, modifier = Modifier.weight(1f))
-                        IosTextField(reserve, { reserve = it }, "Reserva aprox.", suffix = "L", keyboardType = KeyboardType.Decimal, modifier = Modifier.weight(1f))
+                        NxTextField(tankCap, { tankCap = it }, "Capacidad tanque", suffix = "L", keyboardType = KeyboardType.Decimal, modifier = Modifier.weight(1f))
+                        NxTextField(reserve, { reserve = it }, "Reserva aprox.", suffix = "L", keyboardType = KeyboardType.Decimal, modifier = Modifier.weight(1f))
                     }
-                    IosTextField(wearCost, { wearCost = it }, "Desgaste estimado por km", prefix = "$", suffix = "/km", keyboardType = KeyboardType.Decimal)
+                    NxTextField(wearCost, { wearCost = it }, "Desgaste estimado por km", prefix = "$", suffix = "/km", keyboardType = KeyboardType.Decimal)
                 }
             }
 
+            NxCard(contentPadding = PaddingValues(16.dp)) {
+                Text("Información de emergencia", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                Text("Opcional y solo en este teléfono. No se sube en respaldos.", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                Spacer(Modifier.height(10.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    NxTextField(emergencyContact, { emergencyContact = it }, "Contacto de emergencia")
+                    NxTextField(emergencyBlood, { emergencyBlood = it }, "Tipo de sangre")
+                    NxTextField(emergencyNotes, { emergencyNotes = it }, "Alergias o notas")
+                    PrimaryNxButton(text = "Guardar emergencia", enabled = true, onClick = {
+                        emergencyPrefs.edit().putString("emergency_contact", emergencyContact).putString("emergency_blood", emergencyBlood).putString("emergency_notes", emergencyNotes).apply()
+                    }, testTag = "profile_emergency_save")
+                }
+            }
             if (missingHint != null) {
                 Text(
                     text = missingHint,
@@ -198,13 +235,13 @@ fun BikeProfileScreen(
                     modifier = Modifier.padding(horizontal = 4.dp)
                 )
             }
-            PrimaryIosButton(
+            PrimaryNxButton(
                 text = "Guardar cambios",
                 enabled = isValid && isDirty,
                 onClick = {
                     onSave(
                         BikeProfile(
-                            id = 1,
+                            id = bike?.id ?: 1,
                             brand = brand.trim(),
                             model = model.trim(),
                             displacementCc = cc.trim().toIntOrNull()?.coerceIn(49, 2500) ?: 150,

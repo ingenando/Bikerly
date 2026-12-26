@@ -11,10 +11,10 @@ import org.json.JSONObject
  */
 object BackupManager {
     const val FORMAT = "copiloto-nx-backup"
-    const val VERSION = 1
+    const val VERSION = 2
 
     fun exportJson(
-        bike: BikeProfile?,
+        bikes: List<BikeProfile>, activeBikeId: Int = 1,
         fuel: List<FuelLogEntity>,
         services: List<ServiceLogEntity>,
         reminders: List<MaintenanceReminderEntity>,
@@ -28,24 +28,27 @@ object BackupManager {
         root.put("format", FORMAT)
         root.put("version", VERSION)
         root.put("exportedAtMillis", System.currentTimeMillis())
-        if (bike != null) root.put("bike", JSONObject().apply {
-            put("brand", bike.brand); put("model", bike.model); put("displacementCc", bike.displacementCc)
+        root.put("activeBikeId", activeBikeId)
+        fun bikeJson(bike: BikeProfile) = JSONObject().apply {
+            put("id", bike.id); put("brand", bike.brand); put("model", bike.model); put("displacementCc", bike.displacementCc)
             put("nickname", bike.nickname); put("colorName", bike.colorName); put("colorHex", bike.colorHex)
             put("plate", bike.plate); put("odometerKm", bike.odometerKm)
             put("tankCapacityLiters", bike.tankCapacityLiters); put("reserveLiters", bike.reserveLiters)
             put("wearCostPerKm", bike.wearCostPerKm)
-        })
+        }
+        bikes.firstOrNull { it.id == activeBikeId }?.let { root.put("bike", bikeJson(it)) }
+        root.put("bikes", JSONArray().apply { bikes.forEach { put(bikeJson(it)) } })
         root.put("fuelLogs", JSONArray().apply { fuel.forEach { f -> put(JSONObject().apply {
-            put("dateMillis", f.dateMillis); put("liters", f.liters); put("pricePerLiter", f.pricePerLiter)
+            put("bikeId", f.bikeId); put("dateMillis", f.dateMillis); put("liters", f.liters); put("pricePerLiter", f.pricePerLiter)
             put("totalPaid", f.totalPaid); if (f.odometerKm != null) put("odometerKm", f.odometerKm)
             put("isFullTank", f.isFullTank); put("notes", f.notes); put("fuelType", f.fuelType); put("stationName", f.stationName)
         }) } })
         root.put("serviceLogs", JSONArray().apply { services.forEach { s -> put(JSONObject().apply {
-            put("dateMillis", s.dateMillis); put("odometerKm", s.odometerKm); put("cost", s.cost)
+            put("bikeId", s.bikeId); put("dateMillis", s.dateMillis); put("odometerKm", s.odometerKm); put("cost", s.cost)
             put("shopName", s.shopName); put("parts", s.parts); put("notes", s.notes)
         }) } })
         root.put("reminders", JSONArray().apply { reminders.forEach { r -> put(JSONObject().apply {
-            put("title", r.title); put("type", r.type)
+            put("bikeId", r.bikeId); put("title", r.title); put("type", r.type)
             if (r.intervalKm != null) put("intervalKm", r.intervalKm)
             if (r.intervalDays != null) put("intervalDays", r.intervalDays)
             if (r.lastDoneKm != null) put("lastDoneKm", r.lastDoneKm)
@@ -54,12 +57,12 @@ object BackupManager {
             put("notes", r.notes); put("isActive", r.isActive)
         }) } })
         root.put("issues", JSONArray().apply { issues.forEach { i -> put(JSONObject().apply {
-            put("title", i.title); put("severity", i.severity); put("dateMillis", i.dateMillis)
+            put("bikeId", i.bikeId); put("title", i.title); put("severity", i.severity); put("dateMillis", i.dateMillis)
             put("odometerKm", i.odometerKm); put("notes", i.notes); put("isResolved", i.isResolved)
             if (i.resolvedDateMillis != null) put("resolvedDateMillis", i.resolvedDateMillis)
         }) } })
         root.put("trips", JSONArray().apply { trips.forEach { t -> put(JSONObject().apply {
-            put("dateMillis", t.dateMillis); put("origin", t.origin); put("destination", t.destination)
+            put("bikeId", t.bikeId); put("dateMillis", t.dateMillis); put("origin", t.origin); put("destination", t.destination)
             put("distanceKm", t.distanceKm); put("purpose", t.purpose); put("estimatedCost", t.estimatedCost)
             put("notes", t.notes); put("startTimeMillis", t.startTimeMillis); put("endTimeMillis", t.endTimeMillis)
             put("totalTimeSeconds", t.totalTimeSeconds); put("movingTimeSeconds", t.movingTimeSeconds)
@@ -75,17 +78,17 @@ object BackupManager {
             put("hasExtraLoad", t.hasExtraLoad); put("heavyTraffic", t.heavyTraffic)
         }) } })
         root.put("dailyCheckIns", JSONArray().apply { checkIns.forEach { c -> put(JSONObject().apply {
-            put("dateMillis", c.dateMillis); if (c.odometerKm != null) put("odometerKm", c.odometerKm)
+            put("bikeId", c.bikeId); put("dateMillis", c.dateMillis); if (c.odometerKm != null) put("odometerKm", c.odometerKm)
             put("distanceSource", c.distanceSource); put("distanceKm", c.distanceKm); put("didRefuel", c.didRefuel)
             put("hasPassenger", c.hasPassenger); put("heavyTraffic", c.heavyTraffic); put("hasExtraLoad", c.hasExtraLoad)
             put("routeType", c.routeType); put("stopsEstimate", c.stopsEstimate); put("notes", c.notes)
         }) } })
         root.put("expenses", JSONArray().apply { expenses.forEach { e -> put(JSONObject().apply {
-            put("dateMillis", e.dateMillis); put("category", e.category); put("title", e.title)
+            put("bikeId", e.bikeId); put("dateMillis", e.dateMillis); put("category", e.category); put("title", e.title)
             put("amount", e.amount); put("notes", e.notes)
         }) } })
         root.put("documents", JSONArray().apply { documents.forEach { d -> put(JSONObject().apply {
-            put("type", d.type); put("title", d.title); put("referenceNumber", d.referenceNumber)
+            put("bikeId", d.bikeId); put("type", d.type); put("title", d.title); put("referenceNumber", d.referenceNumber)
             if (d.expiresAtMillis != null) put("expiresAtMillis", d.expiresAtMillis)
             put("notes", d.notes)
         }) } })
@@ -93,7 +96,7 @@ object BackupManager {
     }
 
     data class Parsed(
-        val bike: BikeProfile?,
+        val bikes: List<BikeProfile>, val activeBikeId: Int = 1,
         val fuel: List<FuelLogEntity>,
         val services: List<ServiceLogEntity>,
         val reminders: List<MaintenanceReminderEntity>,
@@ -114,44 +117,47 @@ object BackupManager {
     fun parse(text: String): Parsed {
         val root = JSONObject(text)
         require(root.optString("format") == FORMAT) { "Este archivo no es un respaldo de Copiloto NX" }
-        val bikeObj = root.optJSONObject("bike")
-        val bike = bikeObj?.let { b -> BikeProfile(
-            id = 1, brand = b.optString("brand"), model = b.optString("model"),
+        fun parseBike(b: JSONObject) = BikeProfile(
+            id = b.optInt("id", 1), brand = b.optString("brand"), model = b.optString("model"),
             displacementCc = b.optInt("displacementCc"), nickname = b.optString("nickname"),
             colorName = b.optString("colorName"), colorHex = b.optString("colorHex", "#0A84FF"),
             plate = b.optString("plate"), odometerKm = b.optDouble("odometerKm"),
             tankCapacityLiters = b.optDouble("tankCapacityLiters", 14.0),
             reserveLiters = b.optDouble("reserveLiters", 2.0),
             wearCostPerKm = b.optDouble("wearCostPerKm", 0.45), isExample = false
-        ) }
+        )
+        val bikesArray = root.optJSONArray("bikes")
+        val bikes = if (bikesArray != null && bikesArray.length() > 0) {
+            (0 until bikesArray.length()).mapNotNull { bikesArray.optJSONObject(it)?.let(::parseBike) }
+        } else listOfNotNull(root.optJSONObject("bike")?.let(::parseBike))
         fun arr(key: String): List<JSONObject> {
             val a = root.optJSONArray(key) ?: return emptyList()
             return (0 until a.length()).mapNotNull { a.optJSONObject(it) }
         }
         return Parsed(
-            bike = bike,
-            fuel = arr("fuelLogs").map { f -> FuelLogEntity(
+            bikes = bikes, activeBikeId = root.optInt("activeBikeId", bikes.firstOrNull()?.id ?: 1),
+            fuel = arr("fuelLogs").map { f -> FuelLogEntity(bikeId = f.optInt("bikeId", 1),
                 dateMillis = f.optLong("dateMillis"), liters = f.optDouble("liters"),
                 pricePerLiter = f.optDouble("pricePerLiter"), totalPaid = f.optDouble("totalPaid"),
                 odometerKm = f.optDoubleOrNull("odometerKm"), isFullTank = f.optBoolean("isFullTank", true),
                 notes = f.optString("notes"), fuelType = f.optString("fuelType", "Magna"),
                 stationName = f.optString("stationName")) },
-            services = arr("serviceLogs").map { s -> ServiceLogEntity(
+            services = arr("serviceLogs").map { s -> ServiceLogEntity(bikeId = s.optInt("bikeId", 1),
                 dateMillis = s.optLong("dateMillis"), odometerKm = s.optDouble("odometerKm"),
                 cost = s.optDouble("cost"), shopName = s.optString("shopName"),
                 parts = s.optString("parts"), notes = s.optString("notes")) },
-            reminders = arr("reminders").map { r -> MaintenanceReminderEntity(
+            reminders = arr("reminders").map { r -> MaintenanceReminderEntity(bikeId = r.optInt("bikeId", 1),
                 title = r.optString("title"), type = r.optString("type", "KM"),
                 intervalKm = r.optDoubleOrNull("intervalKm"), intervalDays = r.optIntOrNull("intervalDays"),
                 lastDoneKm = r.optDoubleOrNull("lastDoneKm"), nextDueKm = r.optDoubleOrNull("nextDueKm"),
                 nextDueDateMillis = r.optLongOrNull("nextDueDateMillis"), notes = r.optString("notes"),
                 isActive = r.optBoolean("isActive", true)) },
-            issues = arr("issues").map { i -> IssueEntity(
+            issues = arr("issues").map { i -> IssueEntity(bikeId = i.optInt("bikeId", 1),
                 title = i.optString("title"), severity = i.optString("severity", "MEDIUM"),
                 dateMillis = i.optLong("dateMillis"), odometerKm = i.optDouble("odometerKm"),
                 notes = i.optString("notes"), isResolved = i.optBoolean("isResolved"),
                 resolvedDateMillis = i.optLongOrNull("resolvedDateMillis")) },
-            trips = arr("trips").map { t -> TripEntity(
+            trips = arr("trips").map { t -> TripEntity(bikeId = t.optInt("bikeId", 1),
                 dateMillis = t.optLong("dateMillis"), origin = t.optString("origin"),
                 destination = t.optString("destination"), distanceKm = t.optDouble("distanceKm"),
                 purpose = t.optString("purpose", "Personal"), estimatedCost = t.optDouble("estimatedCost"),
@@ -167,17 +173,17 @@ object BackupManager {
                 isImportedGpx = t.optBoolean("isImportedGpx"), isPrivate = t.optBoolean("isPrivate", true),
                 pointsJson = t.optString("pointsJson"), hasPassenger = t.optBoolean("hasPassenger"),
                 hasExtraLoad = t.optBoolean("hasExtraLoad"), heavyTraffic = t.optBoolean("heavyTraffic")) },
-            checkIns = arr("dailyCheckIns").map { c -> DailyCheckInEntity(
+            checkIns = arr("dailyCheckIns").map { c -> DailyCheckInEntity(bikeId = c.optInt("bikeId", 1),
                 dateMillis = c.optLong("dateMillis"), odometerKm = c.optDoubleOrNull("odometerKm"),
                 distanceSource = c.optString("distanceSource", "MANUAL"), distanceKm = c.optDouble("distanceKm"),
                 didRefuel = c.optBoolean("didRefuel"), hasPassenger = c.optBoolean("hasPassenger"),
                 heavyTraffic = c.optBoolean("heavyTraffic"), hasExtraLoad = c.optBoolean("hasExtraLoad"),
                 routeType = c.optString("routeType", "Ciudad"), stopsEstimate = c.optInt("stopsEstimate"),
                 notes = c.optString("notes")) },
-            expenses = arr("expenses").map { e -> ExpenseEntity(
+            expenses = arr("expenses").map { e -> ExpenseEntity(bikeId = e.optInt("bikeId", 1),
                 dateMillis = e.optLong("dateMillis"), category = e.optString("category", "OTROS"),
                 title = e.optString("title"), amount = e.optDouble("amount"), notes = e.optString("notes")) },
-            documents = arr("documents").map { d -> DocumentEntity(
+            documents = arr("documents").map { d -> DocumentEntity(bikeId = d.optInt("bikeId", 1),
                 type = d.optString("type", "OTROS"), title = d.optString("title"),
                 referenceNumber = d.optString("referenceNumber"), expiresAtMillis = d.optLongOrNull("expiresAtMillis"),
                 notes = d.optString("notes")) }

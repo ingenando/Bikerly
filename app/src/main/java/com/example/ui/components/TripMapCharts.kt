@@ -45,10 +45,10 @@ import org.osmdroid.views.overlay.Marker
 import org.osmdroid.views.overlay.Polyline
 import com.example.domain.Formatters
 import com.example.gps.TripPoint
-import com.example.ui.theme.GlassHairline
-import com.example.ui.theme.IosBlue
-import com.example.ui.theme.IosCyan
-import com.example.ui.theme.IosMint
+import com.example.ui.theme.NxOutline
+import com.example.ui.theme.NxBlue
+import com.example.ui.theme.NxCyan
+import com.example.ui.theme.NxMint
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TextTertiary
@@ -77,7 +77,7 @@ fun RouteMapCanvas(
             .height(240.dp)
             .clip(shape)
             .background(Color(0xFF0A0C10))
-            .border(0.5.dp, GlassHairline, shape)
+            .border(0.5.dp, NxOutline, shape)
     ) {
         if (points.size < 2) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -284,11 +284,11 @@ fun SpeedProfileChart(
 
             drawPath(
                 path = fill,
-                brush = Brush.verticalGradient(listOf(IosBlue.copy(alpha = 0.28f), Color.Transparent))
+                brush = Brush.verticalGradient(listOf(NxBlue.copy(alpha = 0.28f), Color.Transparent))
             )
             drawPath(
                 path = line,
-                color = IosBlue,
+                color = NxBlue,
                 style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
             )
         }
@@ -346,11 +346,11 @@ fun AltitudeProfileChart(
 
             drawPath(
                 path = fill,
-                brush = Brush.verticalGradient(listOf(IosMint.copy(alpha = 0.24f), Color.Transparent))
+                brush = Brush.verticalGradient(listOf(NxMint.copy(alpha = 0.24f), Color.Transparent))
             )
             drawPath(
                 path = line,
-                color = IosMint,
+                color = NxMint,
                 style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
             )
         }
@@ -381,14 +381,14 @@ fun RoadBandBreakdownBar(
                 .clip(CircleShape)
                 .background(TextPrimary.copy(alpha = 0.08f))
         ) {
-            if (uFrac > 0.01f) Box(Modifier.fillMaxHeight().weight(uFrac).background(IosBlue))
-            if (hFrac > 0.01f) Box(Modifier.fillMaxHeight().weight(hFrac).background(IosMint))
-            if (eFrac > 0.01f) Box(Modifier.fillMaxHeight().weight(eFrac).background(IosCyan))
+            if (uFrac > 0.01f) Box(Modifier.fillMaxHeight().weight(uFrac).background(NxBlue))
+            if (hFrac > 0.01f) Box(Modifier.fillMaxHeight().weight(hFrac).background(NxMint))
+            if (eFrac > 0.01f) Box(Modifier.fillMaxHeight().weight(eFrac).background(NxCyan))
         }
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            BandMetric("Urbana", urbanKm, urbanSec, IosBlue)
-            BandMetric("Carretera", highwayKm, highwaySec, IosMint)
-            BandMetric("Autopista", expressKm, expressSec, IosCyan)
+            BandMetric("Urbana", urbanKm, urbanSec, NxBlue)
+            BandMetric("Carretera", highwayKm, highwaySec, NxMint)
+            BandMetric("Autopista", expressKm, expressSec, NxCyan)
         }
     }
 }

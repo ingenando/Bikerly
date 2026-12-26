@@ -4,7 +4,11 @@ import android.app.Activity
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
+import android.os.Build
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
@@ -16,45 +20,50 @@ import androidx.core.view.WindowCompat
 private val BikerlyDarkScheme = darkColorScheme(
     primary = NxBlueSoft,
     onPrimary = Color(0xFF0B1B33),
-    primaryContainer = IosBlueSoft,
-    onPrimaryContainer = IosBlueBright,
-    secondary = IosCyan,
+    primaryContainer = NxBlueSoft,
+    onPrimaryContainer = NxBlueBright,
+    secondary = NxCyan,
     onSecondary = OledBlack,
-    secondaryContainer = IosCyanSoft,
-    onSecondaryContainer = IosCyan,
-    tertiary = IosMint,
+    secondaryContainer = NxCyanSoft,
+    onSecondaryContainer = NxCyan,
+    tertiary = NxMint,
     onTertiary = OledBlack,
-    tertiaryContainer = IosMintSoft,
-    onTertiaryContainer = IosMint,
+    tertiaryContainer = NxMintSoft,
+    onTertiaryContainer = NxMint,
     background = OledBlack,
     onBackground = TextPrimary,
-    surface = GlassSurface,
+    surface = NxSurface,
     onSurface = TextPrimary,
-    surfaceVariant = GlassSurfaceElevated,
+    surfaceVariant = NxSurfaceElevated,
     onSurfaceVariant = TextSecondary,
     surfaceContainerLowest = OledBlack,
-    surfaceContainerLow = GlassSurfaceSubtle,
-    surfaceContainer = GlassSurface,
-    surfaceContainerHigh = GlassSurfaceElevated,
-    surfaceContainerHighest = GlassSurfaceElevated,
-    outline = GlassHairlineStrong,
+    surfaceContainerLow = NxSurfaceSubtle,
+    surfaceContainer = NxSurface,
+    surfaceContainerHigh = NxSurfaceElevated,
+    surfaceContainerHighest = NxSurfaceElevated,
+    outline = NxOutlineStrong,
     outlineVariant = GroupDivider,
-    error = IosRed,
+    error = NxRed,
     onError = TextPrimary,
-    errorContainer = IosRedSoft,
-    onErrorContainer = IosRed
+    errorContainer = NxRedSoft,
+    onErrorContainer = NxRed
 )
 
 val BikerlyShapes = Shapes(
-    small = RoundedCornerShape(14.dp),
-    medium = RoundedCornerShape(20.dp),
-    large = RoundedCornerShape(24.dp),
-    extraLarge = RoundedCornerShape(32.dp)
+    small = RoundedCornerShape(16.dp),
+    medium = RoundedCornerShape(24.dp),
+    large = RoundedCornerShape(28.dp),
+    extraLarge = RoundedCornerShape(36.dp)
 )
 
 @Composable
-fun BikerlyTheme(darkTheme: Boolean = true, content: @Composable () -> Unit) {
+fun BikerlyTheme(darkTheme: Boolean = true, dynamicColor: Boolean = false, content: @Composable () -> Unit) {
     applyAppearance(darkTheme)
+    val context = LocalContext.current
+    val dynamicScheme = if (dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    } else null
+    if (dynamicScheme != null) { NxBlue = dynamicScheme.primary }
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
@@ -69,25 +78,25 @@ fun BikerlyTheme(darkTheme: Boolean = true, content: @Composable () -> Unit) {
     }
 
     MaterialTheme(
-        colorScheme = if (darkTheme) BikerlyDarkScheme else lightColorScheme(
+        colorScheme = dynamicScheme ?: if (darkTheme) BikerlyDarkScheme else lightColorScheme(
             primary = Color(0xFF2563EB),
             onPrimary = Color.White,
             primaryContainer = Color(0xFFD3E3FD),
             onPrimaryContainer = Color(0xFF0B1B33),
             background = OledBlack,
             onBackground = TextPrimary,
-            surface = GlassSurface,
+            surface = NxSurface,
             onSurface = TextPrimary,
-            surfaceVariant = GlassSurfaceElevated,
+            surfaceVariant = NxSurfaceElevated,
             onSurfaceVariant = TextSecondary,
             surfaceContainerLowest = OledBlack,
-            surfaceContainerLow = GlassSurfaceSubtle,
-            surfaceContainer = GlassSurface,
-            surfaceContainerHigh = GlassSurfaceElevated,
-            surfaceContainerHighest = GlassSurfaceElevated,
-            outline = GlassHairlineStrong,
+            surfaceContainerLow = NxSurfaceSubtle,
+            surfaceContainer = NxSurface,
+            surfaceContainerHigh = NxSurfaceElevated,
+            surfaceContainerHighest = NxSurfaceElevated,
+            outline = NxOutlineStrong,
             outlineVariant = GroupDivider,
-            error = IosRed,
+            error = NxRed,
             onError = Color.White
         ),
         typography = BikerlyTypography,

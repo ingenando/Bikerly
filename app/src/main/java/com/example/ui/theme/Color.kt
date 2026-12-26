@@ -9,37 +9,37 @@ import androidx.compose.ui.graphics.Color
 // so text behind them never shows through; only the floating tab bar is
 // translucent, and even there the fill is dense enough to stay legible.
 var OledBlack by mutableStateOf(Color(0xFF000000))
-var IosCard by mutableStateOf(Color(0xFF14181F))
-var IosField by mutableStateOf(Color(0xFF202633))
-var IosSheet by mutableStateOf(Color(0xFF0B0E14))
-val GlassSurface: Color get() = IosCard
-val GlassSurfaceElevated: Color get() = IosSheet
-val GlassSurfaceSubtle: Color get() = IosField
-var GlassBarFill by mutableStateOf(Color(0xE6141820))         // Floating translucent bottom bar
-var GlassHairline by mutableStateOf(Color(0xFF2A3342))
-var GlassHairlineStrong by mutableStateOf(Color(0xFF3A465C))
+var NxCard by mutableStateOf(Color(0xFF14181F))
+var NxField by mutableStateOf(Color(0xFF202633))
+var NxSheet by mutableStateOf(Color(0xFF0B0E14))
+val NxSurface: Color get() = NxCard
+val NxSurfaceElevated: Color get() = NxSheet
+val NxSurfaceSubtle: Color get() = NxField
+var NxBarFill by mutableStateOf(Color(0xE6141820))         // Floating translucent bottom bar
+var NxOutline by mutableStateOf(Color(0xFF2A3342))
+var NxOutlineStrong by mutableStateOf(Color(0xFF3A465C))
 var GroupDivider by mutableStateOf(Color(0xFF2A3342))
 
 // Primary Accent & Cool Semantic Tones (NO ORANGE)
-var IosBlue by mutableStateOf(Color(0xFFA8C7FA))
-val IosBlueSoft = Color(0x332563EB)
-val IosBlueBright = Color(0xFFD3E3FD)
+var NxBlue by mutableStateOf(Color(0xFFA8C7FA))
+val NxBlueSoft = Color(0x332563EB)
+val NxBlueBright = Color(0xFFD3E3FD)
 val NxBlueSoft = Color(0xFFA8C7FA) // Cloud NX / Pixel blue
 
-val IosMint = Color(0xFF30D158)              // Confirmed / Resolved / Optimal
-val IosMintSoft = Color(0x2630D158)
+val NxMint = Color(0xFF30D158)              // Confirmed / Resolved / Optimal
+val NxMintSoft = Color(0x2630D158)
 
-val IosCyan = Color(0xFF64D2FF)              // Estimated / Approximate / Reserve info
-val IosCyanSoft = Color(0x2464D2FF)
+val NxCyan = Color(0xFF64D2FF)              // Estimated / Approximate / Reserve info
+val NxCyanSoft = Color(0x2464D2FF)
 
-val IosIndigo = Color(0xFF7D7AFF)            // Insufficient / Pending / Secondary category
-val IosIndigoSoft = Color(0x267D7AFF)
+val NxIndigo = Color(0xFF7D7AFF)            // Insufficient / Pending / Secondary category
+val NxIndigoSoft = Color(0x267D7AFF)
 
-val IosTeal = Color(0xFF40CBE0)              // Secondary chart accent
-val IosPurple = Color(0xFFBF5AF2)            // Expense category accent
+val NxTeal = Color(0xFF40CBE0)              // Secondary chart accent
+val NxPurple = Color(0xFFBF5AF2)            // Expense category accent
 
-val IosRed = Color(0xFFFF453A)               // Destructive / Overdue / High severity
-val IosRedSoft = Color(0x26FF453A)
+val NxRed = Color(0xFFFF453A)               // Destructive / Overdue / High severity
+val NxRedSoft = Color(0x26FF453A)
 
 // Label Hierarchy
 var TextPrimary by mutableStateOf(Color(0xFFFFFFFF))
@@ -62,25 +62,25 @@ val BikeSwatchPresets = listOf(
 /** Switches the whole token set. Default stays Negro OLED. */
 fun applyAppearance(dark: Boolean) {
     if (dark) {
-        OledBlack = Color(0xFF000000); IosCard = Color(0xFF14181F)
-        IosField = Color(0xFF202633); IosSheet = Color(0xFF0B0E14)
-        GlassBarFill = Color(0xE6141820); GlassHairline = Color(0xFF2A3342)
-        GlassHairlineStrong = Color(0xFF3A465C); GroupDivider = Color(0xFF2A3342)
-        IosBlue = Color(0xFFA8C7FA); TextPrimary = Color(0xFFFFFFFF)
+        OledBlack = Color(0xFF000000); NxCard = Color(0xFF14181F)
+        NxField = Color(0xFF202633); NxSheet = Color(0xFF0B0E14)
+        NxBarFill = Color(0xE6141820); NxOutline = Color(0xFF2A3342)
+        NxOutlineStrong = Color(0xFF3A465C); GroupDivider = Color(0xFF2A3342)
+        NxBlue = Color(0xFFA8C7FA); TextPrimary = Color(0xFFFFFFFF)
         TextSecondary = Color(0x99EBEBF5); TextTertiary = Color(0x8CEBEBF5)
         TextQuaternary = Color(0x73EBEBF5)
     } else {
-        OledBlack = Color(0xFFF4F6FB); IosCard = Color(0xFFFFFFFF)
-        IosField = Color(0xFFE8EDF6); IosSheet = Color(0xFFFFFFFF)
-        GlassBarFill = Color(0xE6FFFFFF); GlassHairline = Color(0xFFD7DEEA)
-        GlassHairlineStrong = Color(0xFFB9C4D6); GroupDivider = Color(0xFFD7DEEA)
-        IosBlue = Color(0xFF2563EB); TextPrimary = Color(0xFF101828)
+        OledBlack = Color(0xFFF4F6FB); NxCard = Color(0xFFFFFFFF)
+        NxField = Color(0xFFE8EDF6); NxSheet = Color(0xFFFFFFFF)
+        NxBarFill = Color(0xE6FFFFFF); NxOutline = Color(0xFFD7DEEA)
+        NxOutlineStrong = Color(0xFFB9C4D6); GroupDivider = Color(0xFFD7DEEA)
+        NxBlue = Color(0xFF2563EB); TextPrimary = Color(0xFF101828)
         TextSecondary = Color(0xB3101828); TextTertiary = Color(0x99101828)
         TextQuaternary = Color(0x80101828)
     }
 }
 
-fun parseHexColor(hex: String, fallback: Color = IosMint): Color {
+fun parseHexColor(hex: String, fallback: Color = NxMint): Color {
     return try {
         val clean = hex.removePrefix("#")
         val value = clean.toLong(16)

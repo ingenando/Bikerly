@@ -57,10 +57,10 @@ import com.example.ui.components.ExampleBadge
 import com.example.ui.components.RoadBandBreakdownBar
 import com.example.ui.components.RouteMapCanvas
 import com.example.ui.components.SpeedProfileChart
-import com.example.ui.theme.GlassHairline
+import com.example.ui.theme.NxOutline
 import com.example.ui.theme.GroupDivider
-import com.example.ui.theme.IosBlue
-import com.example.ui.theme.IosRed
+import com.example.ui.theme.NxBlue
+import com.example.ui.theme.NxRed
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TextTertiary
@@ -109,7 +109,7 @@ fun TripDetailScreen(
                         color = TextPrimary
                     )
                     IconButton(onClick = { onDeleteTrip(trip) }, modifier = Modifier.testTag("trip_detail_delete_button")) {
-                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "Eliminar viaje", tint = IosRed)
+                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "Eliminar viaje", tint = NxRed)
                     }
                 }
             }
@@ -147,9 +147,9 @@ fun TripDetailScreen(
             }
 
             item {
-                Surface(shape = RoundedCornerShape(20.dp), color = Color(0xFF14181F), border = BorderStroke(0.5.dp, GlassHairline), modifier = Modifier.fillMaxWidth()) {
+                Surface(shape = RoundedCornerShape(20.dp), color = Color(0xFF14181F), border = BorderStroke(0.5.dp, NxOutline), modifier = Modifier.fillMaxWidth()) {
                     Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.PlayArrow, contentDescription = "Inicio", tint = IosBlue, modifier = Modifier.size(22.dp))
+                        Icon(Icons.Rounded.PlayArrow, contentDescription = "Inicio", tint = NxBlue, modifier = Modifier.size(22.dp))
                         Column(modifier = Modifier.weight(1f).padding(horizontal = 8.dp)) {
                             Text("Inicio", style = MaterialTheme.typography.labelMedium, color = TextTertiary)
                             Text(PlaceNames.display(trip.origin, "Inicio del viaje"), style = MaterialTheme.typography.titleMedium, color = TextPrimary)
@@ -159,7 +159,7 @@ fun TripDetailScreen(
                             Text("Meta", style = MaterialTheme.typography.labelMedium, color = TextTertiary)
                             Text(PlaceNames.display(trip.destination, "Meta del viaje"), style = MaterialTheme.typography.titleMedium, color = TextPrimary)
                         }
-                        Icon(Icons.Rounded.Flag, contentDescription = "Meta", tint = IosBlue, modifier = Modifier.size(22.dp))
+                        Icon(Icons.Rounded.Flag, contentDescription = "Meta", tint = NxBlue, modifier = Modifier.size(22.dp))
                     }
                 }
             }
@@ -176,7 +176,7 @@ fun TripDetailScreen(
                 Surface(
                     shape = RoundedCornerShape(20.dp),
                     color = Color(0xFF141416),
-                    border = BorderStroke(0.5.dp, GlassHairline),
+                    border = BorderStroke(0.5.dp, NxOutline),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -221,7 +221,7 @@ fun TripDetailScreen(
                     Surface(
                         shape = RoundedCornerShape(20.dp),
                         color = Color(0xFF141416),
-                        border = BorderStroke(0.5.dp, GlassHairline),
+                        border = BorderStroke(0.5.dp, NxOutline),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         RoadBandBreakdownBar(
@@ -243,7 +243,7 @@ fun TripDetailScreen(
                     Surface(
                         shape = RoundedCornerShape(20.dp),
                         color = Color(0xFF141416),
-                        border = BorderStroke(0.5.dp, GlassHairline),
+                        border = BorderStroke(0.5.dp, NxOutline),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -265,7 +265,7 @@ fun TripDetailScreen(
                 Surface(
                     shape = RoundedCornerShape(20.dp),
                     color = Color(0xFF141416),
-                    border = BorderStroke(0.5.dp, GlassHairline),
+                    border = BorderStroke(0.5.dp, NxOutline),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)) {
@@ -289,7 +289,7 @@ fun TripDetailScreen(
                     Surface(
                         shape = RoundedCornerShape(16.dp),
                         color = Color(0xFF141416),
-                        border = BorderStroke(0.5.dp, GlassHairline),
+                        border = BorderStroke(0.5.dp, NxOutline),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
@@ -314,7 +314,7 @@ private fun StatCell(
     Column(modifier = modifier) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             if (icon != null) {
-                Icon(icon, contentDescription = null, tint = IosBlue, modifier = Modifier.size(14.dp))
+                Icon(icon, contentDescription = null, tint = NxBlue, modifier = Modifier.size(14.dp))
             }
             Text(label, style = MaterialTheme.typography.labelSmall, color = TextTertiary)
         }
@@ -340,7 +340,7 @@ private fun ToggleRow(label: String, checked: Boolean, onCheckedChange: (Boolean
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
-            colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = IosBlue)
+            colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = NxBlue)
         )
     }
 }

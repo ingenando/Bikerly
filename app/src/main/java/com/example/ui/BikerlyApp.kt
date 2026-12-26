@@ -44,8 +44,8 @@ import com.example.gps.TripRecordingStateHolder
 import com.example.logging.AppLog
 import com.example.ui.components.AmbientOledBackdrop
 import com.example.ui.components.BikerlyTab
-import com.example.ui.components.FloatingGlassBottomBar
-import com.example.ui.components.IosConfirmDialog
+import com.example.ui.components.NxNavigationBar
+import com.example.ui.components.NxConfirmDialog
 import com.example.ui.screens.BikeProfileScreen
 import com.example.ui.screens.DocumentVaultScreen
 import com.example.ui.screens.ExpensesScreen
@@ -68,8 +68,8 @@ import com.example.ui.sheets.ReminderSheet
 import com.example.ui.sheets.ServiceLogSheet
 import com.example.ui.sheets.TripSheet
 import com.example.ui.state.BikerlyViewModel
-import com.example.ui.theme.GlassSurfaceElevated
-import com.example.ui.theme.IosBlue
+import com.example.ui.theme.NxSurfaceElevated
+import com.example.ui.theme.NxBlue
 import com.example.ui.theme.OledBlack
 import com.example.ui.theme.TextPrimary
 import kotlinx.coroutines.delay
@@ -143,7 +143,7 @@ fun BikerlyApp(vm: BikerlyViewModel = viewModel(), shortcutAction: String? = nul
                 .background(OledBlack),
             contentAlignment = Alignment.Center
         ) {
-            CircularProgressIndicator(color = IosBlue)
+            CircularProgressIndicator(color = NxBlue)
         }
         return
     }
@@ -151,7 +151,7 @@ fun BikerlyApp(vm: BikerlyViewModel = viewModel(), shortcutAction: String? = nul
     if (!state.onboardingComplete) {
         OnboardingScreen(
             onComplete = { bike, firstFuel -> vm.completeOnboarding(bike, firstFuel) },
-            onExploreWithDemo = { vm.loadExampleData(createDemoBikeIfMissing = true) }
+            onRestoreBackup = { uri -> vm.importBackup(uri) }
         )
         return
     }
@@ -200,6 +200,9 @@ fun BikerlyApp(vm: BikerlyViewModel = viewModel(), shortcutAction: String? = nul
                 )
                 SubScreen.BikeProfile -> BikeProfileScreen(
                     bike = state.bike,
+                    bikes = state.bikes,
+                    onAddBike = vm::addBike,
+                    onSwitchBike = vm::switchBike,
                     bikePhotoPath = state.bikePhotoPath,
                     onBack = { subScreen = SubScreen.None },
                     onSave = vm::saveBikeProfile,
@@ -302,7 +305,7 @@ fun BikerlyApp(vm: BikerlyViewModel = viewModel(), shortcutAction: String? = nul
                                     onOpenBikeProfile = { subScreen = SubScreen.BikeProfile },
                                     onOpenDocumentVault = { subScreen = SubScreen.DocumentVault },
                                     onOpenExpenses = { subScreen = SubScreen.Expenses },
-                                    onLoadExampleData = { vm.loadExampleData(createDemoBikeIfMissing = false) },
+
                                     onClearExampleData = vm::clearExampleData,
                                     onResetAllData = vm::resetAllData,
                                     onExportBackup = vm::exportBackup,
@@ -318,7 +321,7 @@ fun BikerlyApp(vm: BikerlyViewModel = viewModel(), shortcutAction: String? = nul
                             }
                         }
 
-                        FloatingGlassBottomBar(
+                        NxNavigationBar(
                             selectedTab = selectedTab,
                             onTabSelected = { selectedTab = it },
                             modifier = Modifier.align(Alignment.BottomCenter)
@@ -343,7 +346,7 @@ fun BikerlyApp(vm: BikerlyViewModel = viewModel(), shortcutAction: String? = nul
             state.statusMessage?.let { msg ->
                 Surface(
                     shape = CircleShape,
-                    color = GlassSurfaceElevated,
+                    color = NxSurfaceElevated,
                     shadowElevation = 10.dp
                 ) {
                     Text(
@@ -426,7 +429,7 @@ fun BikerlyApp(vm: BikerlyViewModel = viewModel(), shortcutAction: String? = nul
     }
 
     deleteConfirm?.let { (message, action) ->
-        IosConfirmDialog(
+        NxConfirmDialog(
             title = "Confirmar eliminación",
             message = "¿Deseas $message?",
             confirmLabel = "Eliminar",

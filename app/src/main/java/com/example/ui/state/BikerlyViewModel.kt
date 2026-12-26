@@ -47,6 +47,7 @@ data class BikerlyUiState(
     val isLoading: Boolean = true,
     val onboardingComplete: Boolean = false,
     val bike: BikeProfile? = null,
+    val bikes: List<BikeProfile> = emptyList(),
     val bikePhotoPath: String? = null,
     val fuelLogs: List<FuelLogEntity> = emptyList(),
     val serviceLogs: List<ServiceLogEntity> = emptyList(),
@@ -86,14 +87,11 @@ class BikerlyViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private val coreDataFlow = combine(
-        repository.onboardingComplete,
-        repository.bikeProfile,
-        repository.fuelLogs,
-        repository.serviceLogs,
+        combine(repository.onboardingComplete, repository.bikeProfile, repository.bikes, repository.fuelLogs, repository.serviceLogs) { onboarding, bike, bikes, fuel, services ->
+            CoreData(onboarding, bike, bikes, fuel, services, emptyList())
+        },
         repository.reminders
-    ) { onboarding, bike, fuel, services, reminders ->
-        CoreData(onboarding, bike, fuel, services, reminders)
-    }
+    ) { core, reminders -> core.copy(reminders = reminders) }
 
     private val extraDataFlow = combine(
         repository.issues,
@@ -114,6 +112,7 @@ class BikerlyViewModel(application: Application) : AndroidViewModel(application)
     ) { core, extra, selMonth, message, bikePhoto ->
         val fuelSummary = BikerlyCalculator.computeFuelSummary(
             bike = core.bike,
+            bikes = core.bikes,
             logsDesc = core.fuelLogs,
             services = core.serviceLogs,
             expenses = extra.expenses,
@@ -152,6 +151,7 @@ class BikerlyViewModel(application: Application) : AndroidViewModel(application)
             isLoading = false,
             onboardingComplete = core.onboardingComplete && core.bike != null,
             bike = core.bike,
+            bikes = core.bikes,
             bikePhotoPath = bikePhoto,
             fuelLogs = core.fuelLogs,
             serviceLogs = core.serviceLogs,
@@ -180,6 +180,7 @@ class BikerlyViewModel(application: Application) : AndroidViewModel(application)
     private data class CoreData(
         val onboardingComplete: Boolean,
         val bike: BikeProfile?,
+        val bikes: List<BikeProfile>,
         val fuelLogs: List<FuelLogEntity>,
         val serviceLogs: List<ServiceLogEntity>,
         val reminders: List<MaintenanceReminderEntity>
@@ -207,7 +208,7 @@ class BikerlyViewModel(application: Application) : AndroidViewModel(application)
 
     fun completeOnboarding(bike: BikeProfile, firstFuel: FuelLogEntity?) {
         viewModelScope.launch {
-            repository.saveBikeProfile(bike.copy(id = 1, isExample = false))
+            repository.saveBikeProfile(bike.copy(id = if (bike.id==0) 1 else bike.id, isExample = false)); repository.setActiveBike(if (bike.id==0) 1 else bike.id)
             if (firstFuel != null) {
                 repository.saveFuelLog(firstFuel.copy(isExample = false), bumpOdometer = true)
             }
@@ -218,10 +219,13 @@ class BikerlyViewModel(application: Application) : AndroidViewModel(application)
 
     fun saveBikeProfile(profile: BikeProfile) {
         viewModelScope.launch {
-            repository.saveBikeProfile(profile.copy(id = 1, isExample = false))
+            repository.saveBikeProfile(profile.copy(isExample = false))
             _statusMessage.value = "Perfil actualizado"
         }
     }
+
+    fun addBike() { viewModelScope.launch { repository.addBike(); _statusMessage.value = "Nueva moto agregada. Completa su perfil." } }
+    fun switchBike(id: Int) { viewModelScope.launch { repository.setActiveBike(id); _statusMessage.value = "Moto activa cambiada" } }
 
     fun saveBikePhoto(uri: android.net.Uri, zoom: Float) {
         viewModelScope.launch {
@@ -401,13 +405,6 @@ class BikerlyViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun loadExampleData(createDemoBikeIfMissing: Boolean) {
-        viewModelScope.launch {
-            repository.loadExampleData(createDemoBikeIfMissing)
-            _statusMessage.value = "Datos de ejemplo cargados"
-        }
-    }
-
     fun clearExampleData() {
         viewModelScope.launch {
             repository.clearExampleData()
@@ -420,7 +417,7 @@ class BikerlyViewModel(application: Application) : AndroidViewModel(application)
             runCatching {
                 val json = repository.exportBackupJson()
                 withContext(Dispatchers.IO) {
-                    getApplication<Application>().contentResolver.openOutputStream(uri)?.use { out ->
+                    getApplication<Application>().contentResolver.openOutputStream(uri, "wt")?.use { out ->
                         out.write(json.toByteArray(Charsets.UTF_8))
                     } ?: error("No se pudo abrir el destino")
                 }

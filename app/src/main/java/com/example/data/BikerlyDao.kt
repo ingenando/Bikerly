@@ -11,10 +11,26 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface BikerlyDao {
     // Bike Profile
-    @Query("SELECT * FROM bike_profile WHERE id = 1")
+    @Query("SELECT * FROM bike_profile ORDER BY id ASC")
+    fun observeBikes(): Flow<List<BikeProfile>>
+
+    @Query("SELECT * FROM bike_profile ORDER BY id ASC")
+    suspend fun getBikesOnce(): List<BikeProfile>
+
+    @Query("SELECT * FROM bike_profile WHERE id = :id")
+    suspend fun getBikeProfileById(id: Int): BikeProfile?
+
+    @Query("SELECT COALESCE(MAX(id), 0) FROM bike_profile")
+    suspend fun maxBikeId(): Int
+
+    @Query("DELETE FROM bike_profile WHERE id = :id")
+    suspend fun deleteBikeProfileById(id: Int)
+
+    // Compatibilidad: perfil activo se resuelve en Repository con preferencias.
+    @Query("SELECT * FROM bike_profile ORDER BY id ASC LIMIT 1")
     fun observeBikeProfile(): Flow<BikeProfile?>
 
-    @Query("SELECT * FROM bike_profile WHERE id = 1")
+    @Query("SELECT * FROM bike_profile ORDER BY id ASC LIMIT 1")
     suspend fun getBikeProfileOnce(): BikeProfile?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)

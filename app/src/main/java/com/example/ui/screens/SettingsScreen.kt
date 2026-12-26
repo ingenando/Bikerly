@@ -81,21 +81,21 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.example.domain.Formatters
 import com.example.ui.components.ExampleBadge
-import com.example.ui.components.GlassCard
-import com.example.ui.components.GlassGroupedSection
+import com.example.ui.components.NxCard
+import com.example.ui.components.NxSettingsSection
 import com.example.ui.components.GroupedRow
-import com.example.ui.components.IosConfirmDialog
+import com.example.ui.components.NxConfirmDialog
 import com.example.ui.state.BikerlyUiState
-import com.example.ui.theme.IosBlue
-import com.example.ui.theme.IosBlueSoft
-import com.example.ui.theme.IosCyan
-import com.example.ui.theme.IosCyanSoft
-import com.example.ui.theme.IosIndigo
-import com.example.ui.theme.IosIndigoSoft
-import com.example.ui.theme.IosMint
-import com.example.ui.theme.IosMintSoft
-import com.example.ui.theme.IosRed
-import com.example.ui.theme.IosRedSoft
+import com.example.ui.theme.NxBlue
+import com.example.ui.theme.NxBlueSoft
+import com.example.ui.theme.NxCyan
+import com.example.ui.theme.NxCyanSoft
+import com.example.ui.theme.NxIndigo
+import com.example.ui.theme.NxIndigoSoft
+import com.example.ui.theme.NxMint
+import com.example.ui.theme.NxMintSoft
+import com.example.ui.theme.NxRed
+import com.example.ui.theme.NxRedSoft
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TextTertiary
@@ -107,7 +107,6 @@ fun SettingsScreen(
     onOpenBikeProfile: () -> Unit,
     onOpenDocumentVault: () -> Unit,
     onOpenExpenses: () -> Unit,
-    onLoadExampleData: () -> Unit,
     onClearExampleData: () -> Unit,
     onResetAllData: () -> Unit,
     onExportBackup: (Uri) -> Unit = {},
@@ -120,7 +119,6 @@ fun SettingsScreen(
     openUpdatesRequest: Boolean = false,
     onOpenUpdatesConsumed: () -> Unit = {}
 ) {
-    var confirmClearExamples by remember { mutableStateOf(false) }
     var confirmResetAll by remember { mutableStateOf(false) }
     var pendingImportUri by remember { mutableStateOf<Uri?>(null) }
     val exportLauncher = rememberLauncherForActivityResult(
@@ -203,6 +201,7 @@ fun SettingsScreen(
     var checkingUpdate by remember { mutableStateOf(false) }
     var showUpdates by remember { mutableStateOf(false) }
     var showAppearance by remember { mutableStateOf(false) }
+    var detailedDiagnostics by remember { mutableStateOf(context.getSharedPreferences("copiloto_nx", android.content.Context.MODE_PRIVATE).getBoolean("diagnostic_detailed", false)) }
     var updateError by remember { mutableStateOf(false) }
     var downloadingUpdate by remember { mutableStateOf(false) }
     var downloadProgress by remember { mutableStateOf<DownloadProgress?>(null) }
@@ -289,17 +288,18 @@ fun SettingsScreen(
             }
 
             item {
-                GlassGroupedSection {
+                NxSettingsSection {
                     GroupedRow(
                         title = "Apariencia",
                         subtitle = when (appearanceMode) {
                             "blanco" -> "Blanco"
                             "sistema" -> "Sistema"
+                            "dinamico" -> "Dinámico del fondo"
                             else -> "Negro OLED"
                         },
                         leadingIcon = Icons.Rounded.AutoAwesome,
-                        leadingTint = IosBlue,
-                        leadingBg = IosBlueSoft,
+                        leadingTint = NxBlue,
+                        leadingBg = NxBlueSoft,
                         showChevron = true,
                         showDivider = false,
                         onClick = { showAppearance = true },
@@ -310,13 +310,13 @@ fun SettingsScreen(
 
             // Main Sections
             item {
-                GlassGroupedSection(header = "Gestión") {
+                NxSettingsSection {
                     GroupedRow(
-                        title = "Perfil de la moto",
+                        title = "Perfil y motos",
                         subtitle = if (bike != null) "${bike.nickname} · ${bike.brand} ${bike.model} · Tanque ${Formatters.liters(bike.tankCapacityLiters)}" else "Marca, modelo, color, placa y tanque",
                         leadingIcon = Icons.Rounded.TwoWheeler,
-                        leadingTint = IosMint,
-                        leadingBg = IosMintSoft,
+                        leadingTint = NxMint,
+                        leadingBg = NxMintSoft,
                         showChevron = true,
                         onClick = onOpenBikeProfile,
                         testTag = "settings_profile_row"
@@ -325,8 +325,8 @@ fun SettingsScreen(
                         title = "Bóveda de documentos",
                         subtitle = "Seguro, licencia y tarjeta",
                         leadingIcon = Icons.Rounded.FolderShared,
-                        leadingTint = IosBlue,
-                        leadingBg = IosBlueSoft,
+                        leadingTint = NxBlue,
+                        leadingBg = NxBlueSoft,
                         trailingText = "${state.documents.size}",
                         showChevron = true,
                         onClick = onOpenDocumentVault,
@@ -336,8 +336,8 @@ fun SettingsScreen(
                         title = "Resumen de gastos",
                         subtitle = "Este mes",
                         leadingIcon = Icons.Rounded.AccountBalanceWallet,
-                        leadingTint = IosCyan,
-                        leadingBg = IosCyanSoft,
+                        leadingTint = NxCyan,
+                        leadingBg = NxCyanSoft,
                         trailingText = Formatters.currencyWhole(state.currentMonthExpenses.total),
                         showChevron = true,
                         showDivider = false,
@@ -347,36 +347,16 @@ fun SettingsScreen(
                 }
             }
 
-            // Data & Privacy (solo si quedan ejemplos por borrar)
-            if (state.hasExampleData) item {
-                GlassGroupedSection(
-                    header = "Datos y privacidad"
-                ) {
-                    if (state.hasExampleData) {
-                        GroupedRow(
-                            title = "Borrar datos de ejemplo",
-                            subtitle = "Solo ejemplos",
-                            leadingIcon = Icons.Rounded.DeleteSweep,
-                            leadingTint = IosCyan,
-                            leadingBg = IosCyanSoft,
-                            showChevron = true,
-                            onClick = { confirmClearExamples = true },
-                            testTag = "settings_clear_examples_row"
-                        )
-                    }
-                }
-            }
-
             item {
-                GlassGroupedSection(
+                NxSettingsSection(
                     header = "Respaldo"
                 ) {
                     GroupedRow(
                         title = "Guardar respaldo",
                         subtitle = "Archivo JSON",
                         leadingIcon = Icons.Rounded.CloudUpload,
-                        leadingTint = IosBlue,
-                        leadingBg = IosBlueSoft,
+                        leadingTint = NxBlue,
+                        leadingBg = NxBlueSoft,
                         showChevron = true,
                         onClick = { exportLauncher.launch("copiloto-nx-respaldo.json") },
                         testTag = "settings_export_backup_row"
@@ -385,8 +365,8 @@ fun SettingsScreen(
                         title = "Restaurar respaldo",
                         subtitle = "Desde Drive o tu teléfono",
                         leadingIcon = Icons.Rounded.FileDownload,
-                        leadingTint = IosCyan,
-                        leadingBg = IosCyanSoft,
+                        leadingTint = NxCyan,
+                        leadingBg = NxCyanSoft,
                         showChevron = true,
                         showDivider = false,
                         onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
@@ -396,9 +376,8 @@ fun SettingsScreen(
             }
 
             item {
-                GlassGroupedSection(
-                    header = "Google Drive"
-                ) {
+                NxSettingsSection(
+                    ) {
                     GroupedRow(
                         title = if (driveState.connected) "Google Drive conectado" else "Conectar Google Drive",
                         subtitle = when {
@@ -407,8 +386,8 @@ fun SettingsScreen(
                             else -> "Respaldo privado"
                         },
                         leadingIcon = Icons.Rounded.CloudDone,
-                        leadingTint = IosBlue,
-                        leadingBg = IosBlueSoft,
+                        leadingTint = NxBlue,
+                        leadingBg = NxBlueSoft,
                         showChevron = !driveState.connected,
                         onClick = { if (!driveState.connected) connectDrive() },
                         testTag = "settings_drive_connect_row"
@@ -421,8 +400,8 @@ fun SettingsScreen(
                                     .format(Date(driveState.lastBackupAt))
                             } else "Todavía sin respaldo",
                             leadingIcon = Icons.Rounded.CloudUpload,
-                            leadingTint = IosMint,
-                            leadingBg = IosMintSoft,
+                            leadingTint = NxMint,
+                            leadingBg = NxMintSoft,
                             showChevron = true,
                             onClick = {
                                 if (!driveBusy) {
@@ -447,8 +426,8 @@ fun SettingsScreen(
                             title = "Restaurar último respaldo",
                             subtitle = "Reemplaza datos locales",
                             leadingIcon = Icons.Rounded.FileDownload,
-                            leadingTint = IosCyan,
-                            leadingBg = IosCyanSoft,
+                            leadingTint = NxCyan,
+                            leadingBg = NxCyanSoft,
                             showChevron = true,
                             onClick = { if (!driveBusy) confirmDriveRestore = true },
                             testTag = "settings_drive_restore_row"
@@ -489,9 +468,9 @@ fun SettingsScreen(
                             title = "Desconectar Drive",
                             subtitle = "Revoca el permiso",
                             leadingIcon = Icons.Rounded.Lock,
-                            leadingTint = IosRed,
-                            leadingBg = IosRedSoft,
-                            trailingTint = IosRed,
+                            leadingTint = NxRed,
+                            leadingBg = NxRedSoft,
+                            trailingTint = NxRed,
                             showChevron = true,
                             showDivider = false,
                             onClick = { if (!driveBusy) confirmDriveDisconnect = true },
@@ -502,15 +481,14 @@ fun SettingsScreen(
             }
 
             item {
-                GlassGroupedSection(
-                    header = "Actualizaciones"
-                ) {
+                NxSettingsSection(
+                    ) {
                     GroupedRow(
                         title = "Actualizaciones",
                         subtitle = "Versión ${BuildConfig.VERSION_NAME}",
                         leadingIcon = Icons.Rounded.SystemUpdate,
-                        leadingTint = IosCyan,
-                        leadingBg = IosCyanSoft,
+                        leadingTint = NxCyan,
+                        leadingBg = NxCyanSoft,
                         showChevron = true,
                         onClick = {
                             showUpdates = true
@@ -522,29 +500,80 @@ fun SettingsScreen(
             }
 
             item {
-                GlassGroupedSection(header = "Diagnóstico") {
+                NxSettingsSection {
                     GroupedRow(
                         title = "Exportar registro",
                         subtitle = "Logs sin coordenadas ni datos personales",
                         leadingIcon = Icons.Rounded.Info,
-                        leadingTint = IosCyan,
-                        leadingBg = IosCyanSoft,
+                        leadingTint = NxCyan,
+                        leadingBg = NxCyanSoft,
                         showChevron = true,
                         showDivider = false,
                         onClick = { logExportLauncher.launch("copiloto-nx-registro.txt") },
                         testTag = "settings_export_logs_row"
                     )
+                    GroupedRow(
+                        title = "Diagnóstico detallado",
+                        subtitle = if (detailedDiagnostics) "Activado · incluye coordenadas solo en el log" else "Desactivado · sin coordenadas",
+                        leadingIcon = Icons.Rounded.Info,
+                        leadingTint = NxBlue,
+                        leadingBg = NxBlueSoft,
+                        trailingText = if (detailedDiagnostics) "Sí" else "No",
+                        showChevron = true,
+                        onClick = {
+                            detailedDiagnostics = !detailedDiagnostics
+                            context.getSharedPreferences("copiloto_nx", android.content.Context.MODE_PRIVATE)
+                                .edit().putBoolean("diagnostic_detailed", detailedDiagnostics).apply()
+                            onShowStatus(if (detailedDiagnostics) "Diagnóstico detallado activado solo para tus logs" else "Diagnóstico detallado desactivado")
+                        },
+                        testTag = "settings_detailed_logs_row"
+                    )
+                    GroupedRow(
+                        title = "Compartir diagnóstico",
+                        subtitle = "Tú eliges dónde enviarlo",
+                        leadingIcon = Icons.Rounded.CloudUpload,
+                        leadingTint = NxMint,
+                        leadingBg = NxMintSoft,
+                        showChevron = true,
+                        onClick = {
+                            scope.launch {
+                                val text = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { AppLog.exportText(context) }
+                                val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(android.content.Intent.EXTRA_SUBJECT, "Diagnóstico Copiloto NX")
+                                    putExtra(android.content.Intent.EXTRA_TEXT, text)
+                                }
+                                context.startActivity(android.content.Intent.createChooser(send, "Compartir diagnóstico"))
+                            }
+                        },
+                        testTag = "settings_share_logs_row"
+                    )
+                    GroupedRow(
+                        title = "Batería sin restricción",
+                        subtitle = "Ayuda a que Android no mate el GPS",
+                        leadingIcon = Icons.Rounded.Info,
+                        leadingTint = NxCyan,
+                        leadingBg = NxCyanSoft,
+                        showChevron = true,
+                        showDivider = false,
+                        onClick = {
+                            runCatching {
+                                context.startActivity(android.content.Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:" + context.packageName)))
+                            }.onFailure { onShowStatus("Abre Ajustes > Apps > Copiloto NX > Batería > Sin restricción") }
+                        },
+                        testTag = "settings_battery_row"
+                    )
                 }
             }
 
             item {
-                GlassGroupedSection(header = "Acerca de") {
+                NxSettingsSection {
                     GroupedRow(
                         title = "Copiloto NX",
-                        subtitle = "Versión ${BuildConfig.VERSION_NAME}",
+                        subtitle = "Versión ${BuildConfig.VERSION_NAME} · Creado por Nando con Muse",
                         leadingIcon = Icons.Rounded.Info,
-                        leadingTint = IosIndigo,
-                        leadingBg = IosIndigoSoft,
+                        leadingTint = NxIndigo,
+                        leadingBg = NxIndigoSoft,
                         showDivider = false,
                         onClick = {},
                         testTag = "settings_about_row"
@@ -553,16 +582,15 @@ fun SettingsScreen(
             }
 
             item {
-                GlassGroupedSection(
-                    header = "Zona de peligro"
-                ) {
+                NxSettingsSection(
+                    ) {
                     GroupedRow(
                         title = "Reiniciar aplicación",
                         subtitle = "Borra datos locales",
                         leadingIcon = Icons.Rounded.RestartAlt,
-                        leadingTint = IosRed,
-                        leadingBg = IosRedSoft,
-                        trailingTint = IosRed,
+                        leadingTint = NxRed,
+                        leadingBg = NxRedSoft,
+                        trailingTint = NxRed,
                         showChevron = true,
                         showDivider = false,
                         onClick = { confirmResetAll = true },
@@ -573,7 +601,7 @@ fun SettingsScreen(
 
             // Privacy badge footer
             item {
-                GlassCard(
+                NxCard(
                     modifier = Modifier.fillMaxWidth(),
                     contentPadding = PaddingValues(16.dp)
                 ) {
@@ -581,7 +609,7 @@ fun SettingsScreen(
                         Icon(
                             imageVector = Icons.Rounded.Lock,
                             contentDescription = null,
-                            tint = IosMint,
+                            tint = NxMint,
                             modifier = Modifier.size(20.dp)
                         )
                         Spacer(Modifier.width(10.dp))
@@ -621,13 +649,13 @@ fun SettingsScreen(
                     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Surface(
                             shape = CircleShape,
-                            color = IosBlueSoft,
+                            color = NxBlueSoft,
                             onClick = { if (!downloadingUpdate) showUpdates = false }
                         ) {
                             Text(
                                 "‹  Ajustes",
                                 style = MaterialTheme.typography.labelLarge,
-                                color = IosBlue,
+                                color = NxBlue,
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
                             )
                         }
@@ -653,14 +681,14 @@ fun SettingsScreen(
                         else -> Icons.Rounded.CheckCircle
                     }
                     val heroTint = when {
-                        updateError -> IosRed
-                        availableUpdate != null || downloadingUpdate -> IosBlue
-                        else -> IosMint
+                        updateError -> NxRed
+                        availableUpdate != null || downloadingUpdate -> NxBlue
+                        else -> NxMint
                     }
                     val heroBg = when {
-                        updateError -> IosRedSoft
-                        availableUpdate != null || downloadingUpdate -> IosBlueSoft
-                        else -> IosMintSoft
+                        updateError -> NxRedSoft
+                        availableUpdate != null || downloadingUpdate -> NxBlueSoft
+                        else -> NxMintSoft
                     }
                     Box(
                         modifier = Modifier
@@ -704,11 +732,11 @@ fun SettingsScreen(
                         textAlign = TextAlign.Center
                     )
                     Spacer(Modifier.height(14.dp))
-                    Surface(shape = CircleShape, color = IosBlueSoft) {
+                    Surface(shape = CircleShape, color = NxBlueSoft) {
                         Text(
                             "Versión actual ${BuildConfig.VERSION_NAME}",
                             style = MaterialTheme.typography.labelLarge,
-                            color = IosBlue,
+                            color = NxBlue,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                         )
                     }
@@ -717,7 +745,7 @@ fun SettingsScreen(
                     when {
                         checkingUpdate -> {
                             CircularProgressIndicator(
-                                color = IosBlue,
+                                color = NxBlue,
                                 modifier = Modifier.size(56.dp),
                                 strokeWidth = 5.dp
                             )
@@ -731,8 +759,8 @@ fun SettingsScreen(
                                 LinearProgressIndicator(
                                     progress = { percent / 100f },
                                     modifier = Modifier.fillMaxWidth().height(10.dp).clip(CircleShape),
-                                    color = IosBlue,
-                                    trackColor = IosBlueSoft
+                                    color = NxBlue,
+                                    trackColor = NxBlueSoft
                                 )
                                 Spacer(Modifier.height(14.dp))
                                 Text(
@@ -743,8 +771,8 @@ fun SettingsScreen(
                             } else {
                                 LinearProgressIndicator(
                                     modifier = Modifier.fillMaxWidth().height(10.dp).clip(CircleShape),
-                                    color = IosBlue,
-                                    trackColor = IosBlueSoft
+                                    color = NxBlue,
+                                    trackColor = NxBlueSoft
                                 )
                                 Spacer(Modifier.height(14.dp))
                                 Text("Descargando…", color = TextPrimary, style = MaterialTheme.typography.headlineSmall)
@@ -761,7 +789,7 @@ fun SettingsScreen(
                         availableUpdate != null -> {
                             Surface(
                                 shape = RoundedCornerShape(22.dp),
-                                color = IosBlue,
+                                color = NxBlue,
                                 onClick = { downloadAvailableUpdate() },
                                 modifier = Modifier.fillMaxWidth()
                             ) {
@@ -776,13 +804,13 @@ fun SettingsScreen(
                             Spacer(Modifier.height(12.dp))
                             Surface(
                                 shape = RoundedCornerShape(22.dp),
-                                color = IosBlueSoft,
+                                color = NxBlueSoft,
                                 onClick = { checkForUpdates() },
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(
                                     "Buscar de nuevo",
-                                    color = IosBlue,
+                                    color = NxBlue,
                                     textAlign = TextAlign.Center,
                                     modifier = Modifier.padding(horizontal = 22.dp, vertical = 15.dp),
                                     style = MaterialTheme.typography.labelLarge
@@ -792,7 +820,7 @@ fun SettingsScreen(
                         else -> {
                             Surface(
                                 shape = RoundedCornerShape(22.dp),
-                                color = IosBlue,
+                                color = NxBlue,
                                 onClick = { checkForUpdates() },
                                 modifier = Modifier.fillMaxWidth()
                             ) {
@@ -821,7 +849,7 @@ fun SettingsScreen(
     }
 
     if (confirmDriveRestore) {
-        IosConfirmDialog(
+        NxConfirmDialog(
             title = "¿Restaurar desde Drive?",
             message = "Se reemplazarán los datos locales actuales por el último respaldo guardado en tu carpeta privada de Drive.",
             confirmLabel = "Restaurar",
@@ -848,7 +876,7 @@ fun SettingsScreen(
     }
 
     if (confirmDriveDisconnect) {
-        IosConfirmDialog(
+        NxConfirmDialog(
             title = "¿Desconectar Google Drive?",
             message = "Se desconectará esta app y se apagará el respaldo diario. El respaldo ya guardado en Drive no se borra; si quieres revocar el permiso por completo, hazlo desde tu cuenta de Google.",
             confirmLabel = "Desconectar",
@@ -886,13 +914,13 @@ fun SettingsScreen(
                 ) {
                     Surface(
                         shape = CircleShape,
-                        color = IosBlueSoft,
+                        color = NxBlueSoft,
                         onClick = { showAppearance = false }
                     ) {
                         Text(
                             "‹  Ajustes",
                             style = MaterialTheme.typography.labelLarge,
-                            color = IosBlue,
+                            color = NxBlue,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
                         )
                     }
@@ -908,20 +936,21 @@ fun SettingsScreen(
                             color = TextSecondary
                         )
                     }
-                    GlassGroupedSection {
+                    NxSettingsSection {
                         listOf(
                             "oled" to ("Negro OLED" to "El de siempre, ideal de noche"),
                             "blanco" to ("Blanco" to "Claro para el día"),
-                            "sistema" to ("Sistema" to "Sigue el tema del teléfono")
+                            "sistema" to ("Sistema" to "Sigue el tema del teléfono"),
+                            "dinamico" to ("Dinámico" to "Color del fondo de pantalla")
                         ).forEachIndexed { index, (mode, labels) ->
                             GroupedRow(
                                 title = labels.first,
                                 subtitle = labels.second,
                                 leadingIcon = Icons.Rounded.AutoAwesome,
-                                leadingTint = IosBlue,
-                                leadingBg = IosBlueSoft,
+                                leadingTint = NxBlue,
+                                leadingBg = NxBlueSoft,
                                 trailingText = if (appearanceMode == mode) "✓" else "",
-                                showDivider = index < 2,
+                                showDivider = index < 3,
                                 onClick = { onAppearanceChange(mode) },
                                 testTag = "appearance_option_$mode"
                             )
@@ -932,22 +961,8 @@ fun SettingsScreen(
         }
     }
 
-    if (confirmClearExamples) {
-        IosConfirmDialog(
-            title = "Borrar datos de ejemplo",
-            message = "Solo se eliminarán los elementos marcados como “Ejemplo”. Tus registros reales permanecerán intactos.",
-            confirmLabel = "Borrar ejemplos",
-            isDestructive = true,
-            onConfirm = {
-                confirmClearExamples = false
-                onClearExampleData()
-            },
-            onDismiss = { confirmClearExamples = false }
-        )
-    }
-
     if (pendingImportUri != null) {
-        IosConfirmDialog(
+        NxConfirmDialog(
             title = "¿Restaurar este respaldo?",
             message = "Se reemplazarán los datos locales actuales por los del archivo elegido. Si quieres conservar lo de hoy, guarda primero un respaldo nuevo.",
             confirmLabel = "Restaurar",
@@ -961,7 +976,7 @@ fun SettingsScreen(
     }
 
     if (confirmResetAll) {
-        IosConfirmDialog(
+        NxConfirmDialog(
             title = "¿Reiniciar todo?",
             message = "Se borrarán permanentemente todos los datos locales de tu moto, cargas, servicios, gastos, viajes y documentos guardados.",
             confirmLabel = "Borrar todo",

@@ -61,15 +61,15 @@ import java.util.Calendar
 import com.example.ui.components.ExampleBanner
 import com.example.ui.state.BikerlyUiState
 import com.example.ui.theme.GroupDivider
-import com.example.ui.theme.IosBlue
-import com.example.ui.theme.IosBlueSoft
-import com.example.ui.theme.IosCard
-import com.example.ui.theme.IosCyan
-import com.example.ui.theme.IosField
-import com.example.ui.theme.IosMint
-import com.example.ui.theme.IosMintSoft
-import com.example.ui.theme.IosPurple
-import com.example.ui.theme.IosRed
+import com.example.ui.theme.NxBlue
+import com.example.ui.theme.NxBlueSoft
+import com.example.ui.theme.NxCard
+import com.example.ui.theme.NxCyan
+import com.example.ui.theme.NxField
+import com.example.ui.theme.NxMint
+import com.example.ui.theme.NxMintSoft
+import com.example.ui.theme.NxPurple
+import com.example.ui.theme.NxRed
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TextTertiary
@@ -145,7 +145,7 @@ fun HomeScreen(
                     }
                     Surface(
                         shape = CircleShape,
-                        color = IosCard,
+                        color = NxCard,
                         onClick = onOpenProfile,
                         modifier = Modifier.testTag("home_profile_chip")
                     ) {
@@ -157,7 +157,7 @@ fun HomeScreen(
                                 modifier = Modifier
                                     .size(8.dp)
                                     .clip(CircleShape)
-                                    .background(if (openIssuesCount > 0) IosRed else IosMint)
+                                    .background(if (openIssuesCount > 0) NxRed else NxMint)
                             )
                             Spacer(Modifier.width(6.dp))
                             Text(
@@ -185,7 +185,7 @@ fun HomeScreen(
                         .fillMaxWidth()
                         .height(232.dp)
                         .clip(RoundedCornerShape(24.dp))
-                        .background(IosCard)
+                        .background(NxCard)
                         .testTag("home_hero")
                 ) {
                     if (!state.bikePhotoPath.isNullOrBlank() && File(state.bikePhotoPath).exists()) {
@@ -242,7 +242,7 @@ fun HomeScreen(
                                     "Todo en orden"
                                 },
                                 style = MaterialTheme.typography.labelMedium,
-                                color = if (openIssuesCount > 0) IosRed else IosMint
+                                color = if (openIssuesCount > 0) NxRed else NxMint
                             )
                         }
                         Row(
@@ -267,7 +267,7 @@ fun HomeScreen(
                             }
                             Surface(
                                 shape = CircleShape,
-                                color = IosBlueSoft,
+                                color = NxBlueSoft,
                                 onClick = onEditOdometer,
                                 modifier = Modifier.testTag("home_edit_odometer_button")
                             ) {
@@ -278,14 +278,14 @@ fun HomeScreen(
                                     Icon(
                                         imageVector = Icons.Rounded.Edit,
                                         contentDescription = null,
-                                        tint = IosBlue,
+                                        tint = NxBlue,
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Spacer(Modifier.width(6.dp))
                                     Text(
                                         text = "Actualizar",
                                         style = MaterialTheme.typography.labelLarge,
-                                        color = IosBlue
+                                        color = NxBlue
                                     )
                                 }
                             }
@@ -298,7 +298,7 @@ fun HomeScreen(
             item {
                 Surface(
                     shape = RoundedCornerShape(16.dp),
-                    color = IosCard,
+                    color = NxCard,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -314,7 +314,7 @@ fun HomeScreen(
                                 Icon(
                                     imageVector = Icons.Rounded.LocalGasStation,
                                     contentDescription = null,
-                                    tint = IosBlue,
+                                    tint = NxBlue,
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(Modifier.width(8.dp))
@@ -345,11 +345,11 @@ fun HomeScreen(
                                     color = TextSecondary
                                 )
                                 Spacer(Modifier.width(8.dp))
-                                Surface(shape = RoundedCornerShape(6.dp), color = IosField) {
+                                Surface(shape = RoundedCornerShape(6.dp), color = NxField) {
                                     Text(
                                         text = "ESTIMADO",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = IosCyan,
+                                        color = NxCyan,
                                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
                                     )
                                 }
@@ -368,7 +368,7 @@ fun HomeScreen(
                                 .fillMaxWidth()
                                 .height(6.dp)
                                 .clip(CircleShape)
-                                .background(IosField)
+                                .background(NxField)
                         ) {
                             if (fuelPercent != null && fuelPercent > 0f) {
                                 Box(
@@ -376,7 +376,7 @@ fun HomeScreen(
                                         .fillMaxWidth(fuelPercent)
                                         .height(6.dp)
                                         .clip(CircleShape)
-                                        .background(IosBlue)
+                                        .background(NxBlue)
                                 )
                             }
                         }
@@ -434,7 +434,7 @@ fun HomeScreen(
                         QuickAction(
                             label = "Gasolina",
                             icon = Icons.Rounded.LocalGasStation,
-                            tint = IosBlue,
+                            tint = NxBlue,
                             onClick = onQuickFuel,
                             testTag = "quick_fuel_button",
                             modifier = Modifier.weight(1f)
@@ -442,7 +442,7 @@ fun HomeScreen(
                         QuickAction(
                             label = "Servicio",
                             icon = Icons.Rounded.Build,
-                            tint = IosMint,
+                            tint = NxMint,
                             onClick = onQuickService,
                             testTag = "quick_service_button",
                             modifier = Modifier.weight(1f)
@@ -450,7 +450,7 @@ fun HomeScreen(
                         QuickAction(
                             label = "Gasto",
                             icon = Icons.Rounded.ReceiptLong,
-                            tint = IosPurple,
+                            tint = NxPurple,
                             onClick = onQuickExpense,
                             testTag = "quick_expense_button",
                             modifier = Modifier.weight(1f)
@@ -458,7 +458,7 @@ fun HomeScreen(
                         QuickAction(
                             label = "Viaje",
                             icon = Icons.Rounded.Route,
-                            tint = IosCyan,
+                            tint = NxCyan,
                             onClick = onStartOrOpenTrip,
                             testTag = "quick_trip_button",
                             modifier = Modifier.weight(1f)
@@ -467,7 +467,7 @@ fun HomeScreen(
                     // GPS compacto, sin dominar la pantalla
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = if (recordingState.isRecording) IosMintSoft else IosCard,
+                        color = if (recordingState.isRecording) NxMintSoft else NxCard,
                         onClick = onStartOrOpenTrip,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -484,7 +484,7 @@ fun HomeScreen(
                             Icon(
                                 imageVector = if (recordingState.isRecording) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
                                 contentDescription = null,
-                                tint = if (recordingState.isRecording) IosMint else IosBlue,
+                                tint = if (recordingState.isRecording) NxMint else NxBlue,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(Modifier.width(8.dp))
@@ -534,7 +534,7 @@ fun HomeScreen(
 
                 Surface(
                     shape = RoundedCornerShape(16.dp),
-                    color = IosCard,
+                    color = NxCard,
                     onClick = onOpenServices,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -550,13 +550,13 @@ fun HomeScreen(
                             modifier = Modifier
                                 .size(38.dp)
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(IosMintSoft),
+                                .background(NxMintSoft),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.CheckCircle,
                                 contentDescription = null,
-                                tint = if (isUrgent) IosRed else IosMint,
+                                tint = if (isUrgent) NxRed else NxMint,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -572,7 +572,7 @@ fun HomeScreen(
                             Text(
                                 text = maintenanceCaption,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = if (isUrgent) IosRed else TextTertiary,
+                                color = if (isUrgent) NxRed else TextTertiary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -591,7 +591,7 @@ fun HomeScreen(
             item {
                 Surface(
                     shape = RoundedCornerShape(16.dp),
-                    color = IosCard,
+                    color = NxCard,
                     onClick = onOpenExpenses,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -607,13 +607,13 @@ fun HomeScreen(
                             modifier = Modifier
                                 .size(38.dp)
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(IosField),
+                                .background(NxField),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.ReceiptLong,
                                 contentDescription = null,
-                                tint = IosBlue,
+                                tint = NxBlue,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -651,10 +651,10 @@ fun HomeScreen(
 
             state.trips.firstOrNull()?.let { lastTrip ->
                 item {
-                    Surface(shape = RoundedCornerShape(20.dp), color = IosCard, onClick = onStartOrOpenTrip, modifier = Modifier.fillMaxWidth()) {
+                    Surface(shape = RoundedCornerShape(20.dp), color = NxCard, onClick = onStartOrOpenTrip, modifier = Modifier.fillMaxWidth()) {
                         Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Box(modifier = Modifier.size(42.dp).clip(CircleShape).background(IosBlueSoft), contentAlignment = Alignment.Center) {
-                                Icon(Icons.Rounded.Route, contentDescription = null, tint = IosBlue, modifier = Modifier.size(21.dp))
+                            Box(modifier = Modifier.size(42.dp).clip(CircleShape).background(NxBlueSoft), contentAlignment = Alignment.Center) {
+                                Icon(Icons.Rounded.Route, contentDescription = null, tint = NxBlue, modifier = Modifier.size(21.dp))
                             }
                             Spacer(Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
@@ -688,7 +688,7 @@ fun HomeScreen(
                             "Cierre rápido del día"
                         },
                         style = MaterialTheme.typography.labelLarge,
-                        color = IosBlue
+                        color = NxBlue
                     )
                 }
             }
@@ -740,7 +740,7 @@ private fun QuickAction(
 ) {
     Surface(
         shape = RoundedCornerShape(20.dp),
-        color = IosCard,
+        color = NxCard,
         onClick = onClick,
         modifier = modifier
             .heightIn(min = 76.dp)
@@ -757,7 +757,7 @@ private fun QuickAction(
                 modifier = Modifier
                     .size(36.dp)
                     .clip(CircleShape)
-                    .background(IosBlueSoft),
+                    .background(NxBlueSoft),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(

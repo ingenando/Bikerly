@@ -37,7 +37,6 @@ object AppLog {
         }
         if (!headerWrittenForProcess) {
             headerWrittenForProcess = true
-            appendRaw(header(appContext))
             log("app", "inicio proceso")
             logEnvironment(appContext)
         }
@@ -123,18 +122,35 @@ object AppLog {
         }
     }
 
+    fun exportText(context: Context): String {
+        init(context); logEnvironment(context)
+        val detailed = context.getSharedPreferences("copiloto_nx", Context.MODE_PRIVATE)
+            .getBoolean("diagnostic_detailed", false)
+        val raw = logFile?.takeIf { it.exists() }?.readText().orEmpty()
+        // Un solo encabezado: se quitan encabezados viejos por proceso.
+        val body = raw.replace(Regex("(?m)^===== Copiloto NX.*?(^=+$\n)?", RegexOption.DOT_MATCHES_ALL), "")
+            .replace(Regex("(?m)^(fecha|app|android|dispositivo|privacidad)=.*\n"), "")
+            .trim().ifBlank { "Sin registros todavía." }
+        val text = header(context) + body + "\n"
+        return if (detailed) sanitizeSecretsOnly(text) else sanitize(text, Int.MAX_VALUE)
+    }
+
     fun exportTo(context: Context, uri: Uri): Boolean = runCatching {
-        init(context)
-        logEnvironment(context)
-        val body = logFile?.takeIf { it.exists() }?.readText().orEmpty()
-            .ifBlank { "Sin registros todavía.\n" }
-        val text = if (body.contains("registro de diagnóstico")) body else header(context) + body
-        context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use {
-            it.write(sanitize(text, Int.MAX_VALUE))
+        val bytes = exportText(context).toByteArray(Charsets.UTF_8)
+        check(bytes.isNotEmpty()) { "registro vacío" }
+        // "wt" trunca destinos existentes; sin esto algunos proveedores
+        // dejaban el archivo en 0 bytes al compartir/exportar.
+        context.contentResolver.openOutputStream(uri, "wt")?.use { out ->
+            out.write(bytes); out.flush()
         } ?: return false
-        log("diagnostico", "registro exportado por el usuario")
+        log("diagnostico", "registro exportado bytes=${bytes.size}")
         true
-    }.getOrDefault(false)
+    }.onFailure { log("diagnostico", "exportación falló tipo=${it.javaClass.simpleName}", Level.WARN) }.getOrDefault(false)
+
+    fun sanitizeSecretsOnly(raw: String): String = raw
+        .replace(Regex("""[\w.+-]+@[\w-]+\.[\w.-]+"""), "[correo omitido]")
+        .replace(Regex("""(?i)(token|password|contraseña|secret|authorization)\s*[:=]\s*\S+"""), "$1=[omitido]")
+        .replace(Regex("""\b[A-Za-z0-9+/=_-]{64,}\b"""), "[valor largo omitido]")
 
     fun sanitize(raw: String, limit: Int = 900): String = raw
         .replace(Regex("""-?\d{1,3}\.\d{4,}\s*,\s*-?\d{1,3}\.\d{4,}"""), "[coordenadas omitidas]")

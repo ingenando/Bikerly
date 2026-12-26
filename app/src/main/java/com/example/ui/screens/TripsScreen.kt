@@ -79,20 +79,20 @@ import com.example.domain.Formatters
 import com.example.gps.LiveRecordingState
 import com.example.gps.PlaceNames
 import com.example.gps.TripRecordingService
-import com.example.ui.components.EmptyGlassState
+import com.example.ui.components.EmptyNxState
 import com.example.ui.components.ExampleBadge
 import com.example.ui.components.ExampleBanner
 import com.example.ui.components.GroupCaption
-import com.example.ui.components.PrimaryIosButton
+import com.example.ui.components.PrimaryNxButton
 import com.example.ui.components.RouteMapCanvas
-import com.example.ui.components.SecondaryGlassButton
+import com.example.ui.components.SecondaryNxButton
 import com.example.ui.state.BikerlyUiState
-import com.example.ui.theme.GlassHairline
+import com.example.ui.theme.NxOutline
 import com.example.ui.theme.GroupDivider
-import com.example.ui.theme.IosBlue
-import com.example.ui.theme.IosMint
-import com.example.ui.theme.IosMintSoft
-import com.example.ui.theme.IosRed
+import com.example.ui.theme.NxBlue
+import com.example.ui.theme.NxMint
+import com.example.ui.theme.NxMintSoft
+import com.example.ui.theme.NxRed
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TextTertiary
@@ -190,7 +190,7 @@ fun TripsScreen(
                     Surface(
                         shape = RoundedCornerShape(22.dp),
                         color = Color(0xFF14181F),
-                        border = BorderStroke(0.75.dp, IosBlue.copy(alpha = 0.45f)),
+                        border = BorderStroke(0.75.dp, NxBlue.copy(alpha = 0.45f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -217,13 +217,13 @@ fun TripsScreen(
                                 modifier = Modifier.fillMaxWidth()
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                SecondaryGlassButton(
+                                SecondaryNxButton(
                                     text = "Usar GPS",
                                     icon = Icons.Rounded.Route,
                                     onClick = onDismissOdometerConfirmation,
                                     modifier = Modifier.weight(1f)
                                 )
-                                PrimaryIosButton(
+                                PrimaryNxButton(
                                     text = "Confirmar",
                                     icon = Icons.Rounded.PlayArrow,
                                     onClick = {
@@ -245,8 +245,8 @@ fun TripsScreen(
                 if (recordingState.isRecording) {
                     Surface(
                         shape = RoundedCornerShape(22.dp),
-                        color = com.example.ui.theme.GlassSurface,
-                        border = BorderStroke(0.75.dp, IosMint.copy(alpha = 0.45f)),
+                        color = com.example.ui.theme.NxSurface,
+                        border = BorderStroke(0.75.dp, NxMint.copy(alpha = 0.45f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -264,13 +264,13 @@ fun TripsScreen(
                                         modifier = Modifier
                                             .size(10.dp)
                                             .clip(CircleShape)
-                                            .background(if (recordingState.isPaused) TextTertiary else IosRed)
+                                            .background(if (recordingState.isPaused) TextTertiary else NxRed)
                                     )
                                     Spacer(Modifier.width(8.dp))
                                     Icon(
                                         imageVector = Icons.Rounded.GpsFixed,
                                         contentDescription = null,
-                                        tint = if (recordingState.isPaused) TextTertiary else IosMint,
+                                        tint = if (recordingState.isPaused) TextTertiary else NxMint,
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Spacer(Modifier.width(6.dp))
@@ -283,7 +283,7 @@ fun TripsScreen(
                                 Text(
                                     text = Formatters.durationShort(recordingState.elapsedSeconds),
                                     style = MaterialTheme.typography.titleLarge.tabular(),
-                                    color = IosMint
+                                    color = NxMint
                                 )
                             }
 
@@ -343,16 +343,16 @@ fun TripsScreen(
                             }
 
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                SecondaryGlassButton(
+                                SecondaryNxButton(
                                     text = if (recordingState.isPaused) "Reanudar" else "Pausar",
                                     icon = if (recordingState.isPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
                                     onClick = { TripRecordingService.togglePause(context, recordingState.isPaused) },
                                     modifier = Modifier.weight(1f).heightIn(min = 60.dp)
                                 )
-                                PrimaryIosButton(
+                                PrimaryNxButton(
                                     text = "Finalizar",
                                     icon = Icons.Rounded.Stop,
-                                    containerColor = IosRed,
+                                    containerColor = NxRed,
                                     onClick = { TripRecordingService.stopAndSave(context) },
                                     modifier = Modifier.weight(1f).heightIn(min = 60.dp),
                                     testTag = "trip_stop_recording_button"
@@ -372,14 +372,14 @@ fun TripsScreen(
                     }
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        PrimaryIosButton(
+                        PrimaryNxButton(
                             text = "Iniciar viaje GPS",
                             icon = Icons.Rounded.PlayArrow,
                             onClick = { requestStartRecording() },
                             testTag = "trip_start_gps_button"
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            SecondaryGlassButton(
+                            SecondaryNxButton(
                                 text = "Importar GPX",
                                 icon = Icons.Rounded.FileUpload,
                                 tint = TextSecondary,
@@ -389,7 +389,7 @@ fun TripsScreen(
                                 modifier = Modifier.weight(1f),
                                 testTag = "trip_import_gpx_button"
                             )
-                            SecondaryGlassButton(
+                            SecondaryNxButton(
                                 text = "Manual",
                                 icon = Icons.Rounded.Add,
                                 tint = TextSecondary,
@@ -402,7 +402,7 @@ fun TripsScreen(
                             Text(
                                 text = "Se necesita permiso de ubicación para grabar viajes GPS. Puedes seguir registrando viajes manualmente o importar GPX.",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = IosRed
+                                color = NxRed
                             )
                         }
                     }
@@ -413,8 +413,8 @@ fun TripsScreen(
             item {
                 Surface(
                     shape = RoundedCornerShape(20.dp),
-                    color = com.example.ui.theme.GlassSurface,
-                    border = BorderStroke(0.5.dp, GlassHairline),
+                    color = com.example.ui.theme.NxSurface,
+                    border = BorderStroke(0.5.dp, NxOutline),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -434,7 +434,7 @@ fun TripsScreen(
             // Trips grouped by month
             if (overview.groupedByMonth.isEmpty()) {
                 item {
-                    EmptyGlassState(
+                    EmptyNxState(
                         icon = Icons.Rounded.Route,
                         title = "Aún sin viajes",
                         message = "Graba tu primer recorrido con GPS, importa un archivo GPX o anota un viaje manual."
@@ -448,8 +448,8 @@ fun TripsScreen(
                     item(key = "grp_$monthLabel") {
                         Surface(
                             shape = RoundedCornerShape(20.dp),
-                            color = com.example.ui.theme.GlassSurface,
-                            border = BorderStroke(0.5.dp, GlassHairline),
+                            color = com.example.ui.theme.NxSurface,
+                            border = BorderStroke(0.5.dp, NxOutline),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column {
@@ -479,7 +479,7 @@ fun TripsScreen(
 private fun Speedometer(speedKmh: Double, isPaused: Boolean) {
     val clamped = speedKmh.coerceIn(0.0, 140.0)
     val fraction = (clamped / 140.0).toFloat()
-    val arcColor = if (isPaused) TextTertiary else IosBlue
+    val arcColor = if (isPaused) TextTertiary else NxBlue
     Box(
         modifier = Modifier.size(228.dp),
         contentAlignment = Alignment.Center
@@ -540,7 +540,7 @@ private fun LiveMetric(
     Column(modifier = modifier) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             if (icon != null) {
-                Icon(icon, contentDescription = null, tint = IosBlue, modifier = Modifier.size(14.dp))
+                Icon(icon, contentDescription = null, tint = NxBlue, modifier = Modifier.size(14.dp))
             }
             Text(label, style = MaterialTheme.typography.labelSmall, color = TextTertiary)
         }
@@ -645,7 +645,7 @@ private fun TripListRow(
 @Composable
 private fun TripMiniMetric(icon: ImageVector, value: String) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-        Icon(icon, contentDescription = null, tint = IosBlue, modifier = Modifier.size(13.dp))
+        Icon(icon, contentDescription = null, tint = NxBlue, modifier = Modifier.size(13.dp))
         Text(
             text = value,
             style = MaterialTheme.typography.labelSmall.tabular(),

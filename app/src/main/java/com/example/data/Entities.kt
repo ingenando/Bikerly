@@ -23,6 +23,7 @@ data class BikeProfile(
 @Entity(tableName = "fuel_logs")
 data class FuelLogEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val bikeId: Int = 1,
     val dateMillis: Long,
     val liters: Double,
     val pricePerLiter: Double,
@@ -38,6 +39,7 @@ data class FuelLogEntity(
 @Entity(tableName = "service_logs")
 data class ServiceLogEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val bikeId: Int = 1,
     val dateMillis: Long,
     val odometerKm: Double,
     val cost: Double,
@@ -57,6 +59,7 @@ enum class ReminderType(val label: String) {
 @Entity(tableName = "maintenance_reminders")
 data class MaintenanceReminderEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val bikeId: Int = 1,
     val title: String,
     val type: String, // ReminderType.name
     val intervalKm: Double? = null,
@@ -79,6 +82,7 @@ enum class IssueSeverity(val label: String) {
 @Entity(tableName = "issues")
 data class IssueEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val bikeId: Int = 1,
     val title: String,
     val severity: String, // IssueSeverity.name
     val dateMillis: Long,
@@ -92,6 +96,7 @@ data class IssueEntity(
 @Entity(tableName = "trips")
 data class TripEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val bikeId: Int = 1,
     val dateMillis: Long,
     val origin: String,
     val destination: String,
@@ -129,6 +134,7 @@ data class TripEntity(
 @Entity(tableName = "daily_checkins")
 data class DailyCheckInEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val bikeId: Int = 1,
     val dateMillis: Long,
     val odometerKm: Double? = null,
     val distanceSource: String = "MANUAL", // GPS, ODOMETRO, MANUAL
@@ -156,6 +162,7 @@ enum class ExpenseCategory(val label: String) {
 @Entity(tableName = "expenses")
 data class ExpenseEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val bikeId: Int = 1,
     val dateMillis: Long,
     val category: String, // ExpenseCategory.name
     val title: String,
@@ -174,6 +181,7 @@ enum class DocumentType(val label: String) {
 @Entity(tableName = "documents")
 data class DocumentEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val bikeId: Int = 1,
     val type: String, // DocumentType.name
     val title: String,
     val referenceNumber: String = "",

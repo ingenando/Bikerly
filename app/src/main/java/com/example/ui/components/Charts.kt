@@ -35,13 +35,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.ExpenseCategory
 import com.example.domain.Formatters
-import com.example.ui.theme.IosBlue
-import com.example.ui.theme.IosCyan
-import com.example.ui.theme.IosIndigo
-import com.example.ui.theme.IosMint
-import com.example.ui.theme.IosPurple
-import com.example.ui.theme.IosRed
-import com.example.ui.theme.IosTeal
+import com.example.ui.theme.NxBlue
+import com.example.ui.theme.NxCyan
+import com.example.ui.theme.NxIndigo
+import com.example.ui.theme.NxMint
+import com.example.ui.theme.NxPurple
+import com.example.ui.theme.NxRed
+import com.example.ui.theme.NxTeal
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TextTertiary
@@ -116,8 +116,8 @@ fun EfficiencyLineChart(
 
             if (data.size == 1) {
                 val pt = Offset(w / 2f, padY + drawH * 0.45f)
-                drawCircle(color = IosBlue.copy(alpha = 0.25f), radius = 14.dp.toPx(), center = pt)
-                drawCircle(color = IosBlue, radius = 5.dp.toPx(), center = pt)
+                drawCircle(color = NxBlue.copy(alpha = 0.25f), radius = 14.dp.toPx(), center = pt)
+                drawCircle(color = NxBlue, radius = 5.dp.toPx(), center = pt)
                 return@Canvas
             }
 
@@ -148,19 +148,19 @@ fun EfficiencyLineChart(
             drawPath(
                 path = fillPath,
                 brush = Brush.verticalGradient(
-                    colors = listOf(IosBlue.copy(alpha = 0.32f), Color.Transparent),
+                    colors = listOf(NxBlue.copy(alpha = 0.32f), Color.Transparent),
                     startY = padY,
                     endY = h
                 )
             )
             drawPath(
                 path = linePath,
-                color = IosBlue,
+                color = NxBlue,
                 style = Stroke(width = 2.8.dp.toPx(), cap = StrokeCap.Round)
             )
             points.forEach { pt ->
                 drawCircle(color = Color.Black, radius = 5.5.dp.toPx(), center = pt)
-                drawCircle(color = IosBlue, radius = 3.8.dp.toPx(), center = pt)
+                drawCircle(color = NxBlue, radius = 3.8.dp.toPx(), center = pt)
             }
         }
         Spacer(Modifier.height(6.dp))
@@ -222,7 +222,7 @@ fun MonthlySpendBarChart(
                 val isLast = idx == data.lastIndex
                 drawRoundRect(
                     brush = Brush.verticalGradient(
-                        if (isLast) listOf(IosCyan, IosBlue)
+                        if (isLast) listOf(NxCyan, NxBlue)
                         else listOf(TextPrimary.copy(alpha = 0.24f), TextPrimary.copy(alpha = 0.12f))
                     ),
                     topLeft = Offset(x, y),
@@ -258,13 +258,13 @@ fun MonthlySpendBarChart(
 }
 
 fun categoryColor(category: ExpenseCategory): Color = when (category) {
-    ExpenseCategory.GASOLINA -> IosBlue
-    ExpenseCategory.SERVICIOS -> IosMint
-    ExpenseCategory.REFACCIONES -> IosCyan
-    ExpenseCategory.ACCESORIOS -> IosIndigo
-    ExpenseCategory.MULTAS -> IosRed
-    ExpenseCategory.SEGURO -> IosTeal
-    ExpenseCategory.OTROS -> IosPurple
+    ExpenseCategory.GASOLINA -> NxBlue
+    ExpenseCategory.SERVICIOS -> NxMint
+    ExpenseCategory.REFACCIONES -> NxCyan
+    ExpenseCategory.ACCESORIOS -> NxIndigo
+    ExpenseCategory.MULTAS -> NxRed
+    ExpenseCategory.SEGURO -> NxTeal
+    ExpenseCategory.OTROS -> NxPurple
 }
 
 @Composable

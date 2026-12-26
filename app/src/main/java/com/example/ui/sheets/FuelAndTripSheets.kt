@@ -39,13 +39,13 @@ import com.example.data.ExpenseEntity
 import com.example.data.FuelLogEntity
 import com.example.data.TripEntity
 import com.example.domain.Formatters
-import com.example.ui.components.IosDateField
-import com.example.ui.components.IosTextField
-import com.example.ui.components.IosBottomSheet
+import com.example.ui.components.NxDateField
+import com.example.ui.components.NxTextField
+import com.example.ui.components.NxBottomSheet
 import com.example.ui.components.SheetHeader
-import com.example.ui.theme.GlassSurfaceElevated
-import com.example.ui.theme.IosBlue
-import com.example.ui.theme.IosBlueSoft
+import com.example.ui.theme.NxSurfaceElevated
+import com.example.ui.theme.NxBlue
+import com.example.ui.theme.NxBlueSoft
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TextTertiary
@@ -61,7 +61,7 @@ fun OdometerSheet(
     val parsed = Formatters.parseNumber(value)
     val isValid = parsed != null && parsed >= 0.0
 
-    IosBottomSheet(onDismiss = onDismiss) {
+    NxBottomSheet(onDismiss = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -83,7 +83,7 @@ fun OdometerSheet(
                     }
                 }
             )
-            IosTextField(
+            NxTextField(
                 value = value,
                 onValueChange = { value = it },
                 label = "Kilometraje en tablero",
@@ -127,7 +127,7 @@ fun FuelLogSheet(
     val priceNum = Formatters.parseNumber(price) ?: 0.0
     val isValid = litersNum > 0.0 && (totalNum > 0.0 || priceNum > 0.0)
 
-    IosBottomSheet(onDismiss = onDismiss) {
+    NxBottomSheet(onDismiss = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -175,8 +175,8 @@ fun FuelLogSheet(
                 }
             )
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                IosDateField("Fecha", dateMillis, onDateSelected = { dateMillis = it }, modifier = Modifier.weight(1.4f))
-                IosTextField(
+                NxDateField("Fecha", dateMillis, onDateSelected = { dateMillis = it }, modifier = Modifier.weight(1.4f))
+                NxTextField(
                     value = timeText,
                     onValueChange = { timeText = it },
                     label = "Hora",
@@ -191,7 +191,7 @@ fun FuelLogSheet(
                     val selected = fuelType == option
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = if (selected) IosBlue else GlassSurfaceElevated,
+                        color = if (selected) NxBlue else NxSurfaceElevated,
                         modifier = Modifier.weight(1f).clickable { fuelType = option }
                     ) {
                         Text(
@@ -203,7 +203,7 @@ fun FuelLogSheet(
                     }
                 }
             }
-            IosTextField(
+            NxTextField(
                 value = stationName,
                 onValueChange = { stationName = it },
                 label = "Gasolinera (opcional)",
@@ -215,7 +215,7 @@ fun FuelLogSheet(
                     favoriteStations.take(6).forEach { station ->
                         Surface(
                             shape = CircleShape,
-                            color = if (stationName == station) IosBlueSoft else GlassSurfaceElevated,
+                            color = if (stationName == station) NxBlueSoft else NxSurfaceElevated,
                             modifier = Modifier.clickable { stationName = station }
                         ) {
                             Text(station, style = MaterialTheme.typography.labelLarge, color = TextPrimary,
@@ -232,7 +232,7 @@ fun FuelLogSheet(
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                IosTextField(
+                NxTextField(
                     value = liters,
                     onValueChange = { raw ->
                         liters = raw
@@ -248,7 +248,7 @@ fun FuelLogSheet(
                     modifier = Modifier.weight(1f),
                     testTag = "fuel_liters_input"
                 )
-                IosTextField(
+                NxTextField(
                     value = price,
                     onValueChange = { raw ->
                         price = raw
@@ -266,7 +266,7 @@ fun FuelLogSheet(
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                IosTextField(
+                NxTextField(
                     value = total,
                     onValueChange = { raw ->
                         total = raw
@@ -282,7 +282,7 @@ fun FuelLogSheet(
                     modifier = Modifier.weight(1f),
                     testTag = "fuel_total_input"
                 )
-                IosTextField(
+                NxTextField(
                     value = odometer,
                     onValueChange = { odometer = it },
                     label = "Odómetro",
@@ -313,10 +313,10 @@ fun FuelLogSheet(
                 Switch(
                     checked = isFullTank,
                     onCheckedChange = { isFullTank = it },
-                    colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = IosBlue)
+                    colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = NxBlue)
                 )
             }
-            IosTextField(
+            NxTextField(
                 value = notes,
                 onValueChange = { notes = it },
                 label = "Notas (opcional)",
@@ -347,7 +347,7 @@ fun TripSheet(
     val distNum = Formatters.parseNumber(distance) ?: 0.0
     val isValid = origin.isNotBlank() && destination.isNotBlank() && distNum > 0.0
 
-    IosBottomSheet(onDismiss = onDismiss) {
+    NxBottomSheet(onDismiss = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -381,13 +381,13 @@ fun TripSheet(
                     onDismiss()
                 }
             )
-            IosDateField("Fecha", dateMillis, onDateSelected = { dateMillis = it })
+            NxDateField("Fecha", dateMillis, onDateSelected = { dateMillis = it })
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                IosTextField(origin, { origin = it }, "Origen", placeholder = "Ej. Casa", modifier = Modifier.weight(1f), testTag = "trip_origin_input")
-                IosTextField(destination, { destination = it }, "Destino", placeholder = "Ej. Centro", modifier = Modifier.weight(1f), testTag = "trip_dest_input")
+                NxTextField(origin, { origin = it }, "Origen", placeholder = "Ej. Casa", modifier = Modifier.weight(1f), testTag = "trip_origin_input")
+                NxTextField(destination, { destination = it }, "Destino", placeholder = "Ej. Centro", modifier = Modifier.weight(1f), testTag = "trip_dest_input")
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                IosTextField(
+                NxTextField(
                     value = distance,
                     onValueChange = { raw ->
                         distance = raw
@@ -402,7 +402,7 @@ fun TripSheet(
                     modifier = Modifier.weight(1f),
                     testTag = "trip_distance_input"
                 )
-                IosTextField(
+                NxTextField(
                     value = estCost,
                     onValueChange = { estCost = it },
                     label = "Costo estimado",
@@ -417,20 +417,20 @@ fun TripSheet(
                     val selected = p == purpose
                     Surface(
                         shape = CircleShape,
-                        color = if (selected) IosBlueSoft else TextPrimary.copy(alpha = 0.06f),
+                        color = if (selected) NxBlueSoft else TextPrimary.copy(alpha = 0.06f),
                         onClick = { purpose = p },
                         modifier = Modifier.heightIn(min = 48.dp)
                     ) {
                         Text(
                             text = p,
                             style = MaterialTheme.typography.labelLarge,
-                            color = if (selected) IosBlue else TextSecondary,
+                            color = if (selected) NxBlue else TextSecondary,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
                         )
                     }
                 }
             }
-            IosTextField(notes, { notes = it }, "Notas (opcional)", singleLine = false)
+            NxTextField(notes, { notes = it }, "Notas (opcional)", singleLine = false)
         }
     }
 }
@@ -458,7 +458,7 @@ fun ExpenseSheet(
     val amtNum = Formatters.parseNumber(amount) ?: 0.0
     val isValid = title.isNotBlank() && amtNum > 0.0
 
-    IosBottomSheet(onDismiss = onDismiss) {
+    NxBottomSheet(onDismiss = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -489,29 +489,29 @@ fun ExpenseSheet(
                     onDismiss()
                 }
             )
-            IosDateField("Fecha", dateMillis, onDateSelected = { dateMillis = it })
+            NxDateField("Fecha", dateMillis, onDateSelected = { dateMillis = it })
             Text("Categoría", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 categories.forEach { cat ->
                     val selected = cat == selectedCategory
                     Surface(
                         shape = CircleShape,
-                        color = if (selected) IosBlueSoft else TextPrimary.copy(alpha = 0.06f),
+                        color = if (selected) NxBlueSoft else TextPrimary.copy(alpha = 0.06f),
                         onClick = { selectedCategory = cat },
                         modifier = Modifier.heightIn(min = 48.dp)
                     ) {
                         Text(
                             text = cat.label,
                             style = MaterialTheme.typography.labelLarge,
-                            color = if (selected) IosBlue else TextSecondary,
+                            color = if (selected) NxBlue else TextSecondary,
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp)
                         )
                     }
                 }
             }
-            IosTextField(title, { title = it }, "Concepto", placeholder = "Ej. Casco, bujía, mensualidad seguro", testTag = "expense_title_input")
-            IosTextField(amount, { amount = it }, "Monto", prefix = "$", keyboardType = KeyboardType.Decimal, testTag = "expense_amount_input")
-            IosTextField(notes, { notes = it }, "Notas (opcional)", singleLine = false)
+            NxTextField(title, { title = it }, "Concepto", placeholder = "Ej. Casco, bujía, mensualidad seguro", testTag = "expense_title_input")
+            NxTextField(amount, { amount = it }, "Monto", prefix = "$", keyboardType = KeyboardType.Decimal, testTag = "expense_amount_input")
+            NxTextField(notes, { notes = it }, "Notas (opcional)", singleLine = false)
         }
     }
 }

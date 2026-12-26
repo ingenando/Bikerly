@@ -35,14 +35,14 @@ import androidx.compose.ui.unit.dp
 import com.example.data.DailyCheckInEntity
 import com.example.domain.Formatters
 import com.example.domain.TodayGpsSummary
-import com.example.ui.components.IosTextField
-import com.example.ui.components.IosBottomSheet
+import com.example.ui.components.NxTextField
+import com.example.ui.components.NxBottomSheet
 import com.example.ui.components.SheetHeader
-import com.example.ui.theme.GlassHairline
-import com.example.ui.theme.GlassSurfaceElevated
-import com.example.ui.theme.IosBlue
-import com.example.ui.theme.IosBlueSoft
-import com.example.ui.theme.IosMint
+import com.example.ui.theme.NxOutline
+import com.example.ui.theme.NxSurfaceElevated
+import com.example.ui.theme.NxBlue
+import com.example.ui.theme.NxBlueSoft
+import com.example.ui.theme.NxMint
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TextTertiary
@@ -69,7 +69,7 @@ fun DailyCheckInSheet(
 
     val routeOptions = listOf("Ciudad", "Mixto", "Carretera")
 
-    IosBottomSheet(onDismiss = onDismiss) {
+    NxBottomSheet(onDismiss = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -120,14 +120,14 @@ fun DailyCheckInSheet(
                 Surface(
                     shape = RoundedCornerShape(14.dp),
                     color = TextPrimary.copy(alpha = 0.05f),
-                    border = BorderStroke(0.5.dp, GlassHairline),
+                    border = BorderStroke(0.5.dp, NxOutline),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text(
                             text = "Detectado por GPS hoy",
                             style = MaterialTheme.typography.labelSmall,
-                            color = IosMint
+                            color = NxMint
                         )
                         Text(
                             text = "${Formatters.km(todayGps.distanceKm)} · ${Formatters.durationHoursMinutes(todayGps.totalTimeSeconds)} · ${todayGps.stopCount} paradas · ${todayGps.detectedRouteType}",
@@ -138,7 +138,7 @@ fun DailyCheckInSheet(
                 }
             }
 
-            IosTextField(
+            NxTextField(
                 value = odometer,
                 onValueChange = { odometer = it },
                 label = if (todayGps != null) "Confirmar odómetro actual" else "¿Cuál es tu odómetro actual?",
@@ -160,14 +160,14 @@ fun DailyCheckInSheet(
                         val selected = option == routeType
                         Surface(
                             shape = CircleShape,
-                            color = if (selected) IosBlueSoft else TextPrimary.copy(alpha = 0.06f),
+                            color = if (selected) NxBlueSoft else TextPrimary.copy(alpha = 0.06f),
                             onClick = { routeType = option },
                             modifier = Modifier.heightIn(min = 48.dp)
                         ) {
                             Text(
                                 text = option,
                                 style = MaterialTheme.typography.labelLarge,
-                                color = if (selected) IosBlue else TextSecondary,
+                                color = if (selected) NxBlue else TextSecondary,
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
                             )
                         }
@@ -196,7 +196,7 @@ private fun CheckToggleRow(label: String, checked: Boolean, onCheckedChange: (Bo
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
-            colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = IosBlue)
+            colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = NxBlue)
         )
     }
 }

@@ -47,22 +47,22 @@ import com.example.data.FuelLogEntity
 import com.example.domain.Formatters
 import com.example.domain.FuelStatus
 import com.example.ui.components.EfficiencyLineChart
-import com.example.ui.components.EmptyGlassState
+import com.example.ui.components.EmptyNxState
 import com.example.ui.components.EstimatedFuelGauge
 import com.example.ui.components.ExampleBadge
 import com.example.ui.components.ExampleBanner
-import com.example.ui.components.GlassCard
+import com.example.ui.components.NxCard
 import com.example.ui.components.MonthlySpendBarChart
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.StatusPill
 import com.example.ui.components.statusColorsFor
 import com.example.ui.state.BikerlyUiState
 import com.example.ui.theme.GroupDivider
-import com.example.ui.theme.IosBlue
-import com.example.ui.theme.IosBlueSoft
-import com.example.ui.theme.IosCyan
-import com.example.ui.theme.IosCyanSoft
-import com.example.ui.theme.IosRed
+import com.example.ui.theme.NxBlue
+import com.example.ui.theme.NxBlueSoft
+import com.example.ui.theme.NxCyan
+import com.example.ui.theme.NxCyanSoft
+import com.example.ui.theme.NxRed
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TextTertiary
@@ -112,7 +112,7 @@ fun FuelScreen(
                     }
                     Surface(
                         shape = CircleShape,
-                        color = IosBlue,
+                        color = NxBlue,
                         onClick = onAddFuel,
                         modifier = Modifier
                             .size(48.dp)
@@ -136,7 +136,7 @@ fun FuelScreen(
 
             // Summary KPI + Estimated Tank Card
             item {
-                GlassCard(modifier = Modifier.fillMaxWidth()) {
+                NxCard(modifier = Modifier.fillMaxWidth()) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -175,7 +175,7 @@ fun FuelScreen(
                                 color = TextSecondary
                             )
                             Spacer(Modifier.width(6.dp))
-                            StatusPill(label = "ESTIMADO", tint = IosCyan, backgroundColor = IosCyanSoft)
+                            StatusPill(label = "ESTIMADO", tint = NxCyan, backgroundColor = NxCyanSoft)
                         }
                         Text(
                             text = summary.estimatedFuelLiters?.let { "${Formatters.liters(it)} aprox." } ?: "—",
@@ -228,7 +228,7 @@ fun FuelScreen(
 
             // Efficiency Chart
             item {
-                GlassCard(modifier = Modifier.fillMaxWidth()) {
+                NxCard(modifier = Modifier.fillMaxWidth()) {
                     Text(
                         text = "Evolución de rendimiento",
                         style = MaterialTheme.typography.titleMedium,
@@ -241,7 +241,7 @@ fun FuelScreen(
 
             // Monthly Spend Chart
             item {
-                GlassCard(modifier = Modifier.fillMaxWidth()) {
+                NxCard(modifier = Modifier.fillMaxWidth()) {
                     Text(
                         text = "Gasto mensual en gasolina",
                         style = MaterialTheme.typography.titleMedium,
@@ -263,7 +263,7 @@ fun FuelScreen(
 
             if (state.fuelLogs.isEmpty()) {
                 item {
-                    EmptyGlassState(
+                    EmptyNxState(
                         icon = Icons.Rounded.LocalGasStation,
                         title = "Sin cargas registradas",
                         message = "Agrega tu primera carga de gasolina para llevar el control de gastos y rendimiento lleno a lleno.",
@@ -276,13 +276,13 @@ fun FuelScreen(
                     val metrics = summary.perLogMetrics[log.id]
                     val status = metrics?.status ?: FuelStatus.INSUFFICIENT
                     val (sTint, sBg) = statusColorsFor(status.label)
-                    GlassCard(
+                    NxCard(
                         modifier = Modifier.fillMaxWidth(),
                         onClick = { onEditFuel(log) },
                         testTag = "fuel_item_${log.id}"
                     ) {
                         val isPremium = log.fuelType.contains("Premium", ignoreCase = true)
-                        val fuelTint = if (isPremium) IosRed else Color(0xFF30D158)
+                        val fuelTint = if (isPremium) NxRed else Color(0xFF30D158)
                         val tankCapacity = state.bike?.tankCapacityLiters?.takeIf { it > 0.0 } ?: 14.0
                         val fillFraction = if (log.isFullTank) 1f else
                             (log.liters / tankCapacity).toFloat().coerceIn(0f, 1f)
@@ -417,7 +417,7 @@ fun FuelScreen(
                                     Icon(
                                         imageVector = Icons.Rounded.DeleteOutline,
                                         contentDescription = "Eliminar carga",
-                                        tint = IosRed.copy(alpha = 0.85f),
+                                        tint = NxRed.copy(alpha = 0.85f),
                                         modifier = Modifier.size(19.dp)
                                     )
                                 }

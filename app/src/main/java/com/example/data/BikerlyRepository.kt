@@ -2,6 +2,8 @@ package com.example.data
 
 import android.net.Uri
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 
 class BikerlyRepository(
     private val dao: BikerlyDao,
@@ -10,20 +12,37 @@ class BikerlyRepository(
 ) {
     val onboardingComplete: Flow<Boolean> = prefs.onboardingComplete
     val bikePhotoPath: Flow<String?> = prefs.bikePhotoPath
-    val bikeProfile: Flow<BikeProfile?> = dao.observeBikeProfile()
-    val fuelLogs: Flow<List<FuelLogEntity>> = dao.observeFuelLogs()
-    val serviceLogs: Flow<List<ServiceLogEntity>> = dao.observeServiceLogs()
-    val reminders: Flow<List<MaintenanceReminderEntity>> = dao.observeReminders()
-    val issues: Flow<List<IssueEntity>> = dao.observeIssues()
-    val trips: Flow<List<TripEntity>> = dao.observeTrips()
-    val dailyCheckIns: Flow<List<DailyCheckInEntity>> = dao.observeDailyCheckIns()
-    val expenses: Flow<List<ExpenseEntity>> = dao.observeExpenses()
-    val documents: Flow<List<DocumentEntity>> = dao.observeDocuments()
+    val bikes: Flow<List<BikeProfile>> = dao.observeBikes()
+    val activeBikeId: Flow<Int> = prefs.activeBikeId
+    val bikeProfile: Flow<BikeProfile?> = combine(dao.observeBikes(), prefs.activeBikeId) { bikes, activeId ->
+        bikes.firstOrNull { it.id == activeId } ?: bikes.firstOrNull()
+    }
+    private fun <T> onlyActive(flow: Flow<List<T>>, bikeId: (T) -> Int): Flow<List<T>> =
+        combine(flow, prefs.activeBikeId) { items, activeId -> items.filter { bikeId(it) == activeId } }
+    val fuelLogs: Flow<List<FuelLogEntity>> = onlyActive(dao.observeFuelLogs()) { it.bikeId }
+    val serviceLogs: Flow<List<ServiceLogEntity>> = onlyActive(dao.observeServiceLogs()) { it.bikeId }
+    val reminders: Flow<List<MaintenanceReminderEntity>> = onlyActive(dao.observeReminders()) { it.bikeId }
+    val issues: Flow<List<IssueEntity>> = onlyActive(dao.observeIssues()) { it.bikeId }
+    val trips: Flow<List<TripEntity>> = onlyActive(dao.observeTrips()) { it.bikeId }
+    val dailyCheckIns: Flow<List<DailyCheckInEntity>> = onlyActive(dao.observeDailyCheckIns()) { it.bikeId }
+    val expenses: Flow<List<ExpenseEntity>> = onlyActive(dao.observeExpenses()) { it.bikeId }
+    val documents: Flow<List<DocumentEntity>> = onlyActive(dao.observeDocuments()) { it.bikeId }
+
+    suspend fun activeBike(): BikeProfile? {
+        val activeId = prefs.activeBikeId.first()
+        return dao.getBikeProfileById(activeId) ?: dao.getBikeProfileOnce()
+    }
+    suspend fun setActiveBike(id: Int) = prefs.setActiveBikeId(id)
+    suspend fun addBike(): BikeProfile {
+        val id = dao.maxBikeId() + 1
+        val bike = BikeProfile(id=id, brand="", model="", displacementCc=0, nickname="Moto $id", colorName="Azul noche", colorHex="#2563EB", odometerKm=0.0)
+        dao.upsertBikeProfile(bike); prefs.setActiveBikeId(id); return bike
+    }
 
     suspend fun saveDailyCheckIn(checkIn: DailyCheckInEntity, bumpOdometer: Boolean = true) {
-        dao.insertDailyCheckIn(checkIn)
+        dao.insertDailyCheckIn(if (checkIn.id==0L) checkIn.copy(bikeId=activeBike()?.id ?: 1) else checkIn)
         if (bumpOdometer && checkIn.odometerKm != null) {
-            val bike = dao.getBikeProfileOnce()
+            val bike = activeBike()
             if (bike != null && checkIn.odometerKm > bike.odometerKm) {
                 dao.upsertBikeProfile(bike.copy(odometerKm = checkIn.odometerKm))
             }
@@ -43,18 +62,18 @@ class BikerlyRepository(
     suspend fun saveBikeProfile(profile: BikeProfile) = dao.upsertBikeProfile(profile)
 
     suspend fun updateOdometer(newOdometerKm: Double) {
-        val current = dao.getBikeProfileOnce() ?: return
+        val current = activeBike() ?: return
         dao.upsertBikeProfile(current.copy(odometerKm = newOdometerKm))
     }
 
     suspend fun saveFuelLog(log: FuelLogEntity, bumpOdometer: Boolean = true) {
         if (log.id == 0L) {
-            dao.insertFuelLog(log)
+            dao.insertFuelLog(log.copy(bikeId=activeBike()?.id ?: 1))
         } else {
             dao.updateFuelLog(log)
         }
         if (bumpOdometer && log.odometerKm != null) {
-            val bike = dao.getBikeProfileOnce()
+            val bike = activeBike()
             if (bike != null && log.odometerKm > bike.odometerKm) {
                 dao.upsertBikeProfile(bike.copy(odometerKm = log.odometerKm))
             }
@@ -65,12 +84,12 @@ class BikerlyRepository(
 
     suspend fun saveServiceLog(log: ServiceLogEntity, bumpOdometer: Boolean = true) {
         if (log.id == 0L) {
-            dao.insertServiceLog(log)
+            dao.insertServiceLog(log.copy(bikeId=activeBike()?.id ?: 1))
         } else {
             dao.updateServiceLog(log)
         }
         if (bumpOdometer) {
-            val bike = dao.getBikeProfileOnce()
+            val bike = activeBike()
             if (bike != null && log.odometerKm > bike.odometerKm) {
                 dao.upsertBikeProfile(bike.copy(odometerKm = log.odometerKm))
             }
@@ -84,7 +103,7 @@ class BikerlyRepository(
 
     suspend fun saveReminder(reminder: MaintenanceReminderEntity) {
         if (reminder.id == 0L) {
-            dao.insertReminder(reminder)
+            dao.insertReminder(reminder.copy(bikeId=activeBike()?.id ?: 1))
         } else {
             dao.updateReminder(reminder)
         }
@@ -94,7 +113,7 @@ class BikerlyRepository(
 
     suspend fun saveIssue(issue: IssueEntity) {
         if (issue.id == 0L) {
-            dao.insertIssue(issue)
+            dao.insertIssue(issue.copy(bikeId=activeBike()?.id ?: 1))
         } else {
             dao.updateIssue(issue)
         }
@@ -114,7 +133,7 @@ class BikerlyRepository(
 
     suspend fun saveTrip(trip: TripEntity) {
         if (trip.id == 0L) {
-            dao.insertTrip(trip)
+            dao.insertTrip(trip.copy(bikeId=activeBike()?.id ?: 1))
         } else {
             dao.updateTrip(trip)
         }
@@ -128,7 +147,7 @@ class BikerlyRepository(
      * bike odometer to the dashboard value and the trip distance by delta.
      */
     suspend fun confirmTripOdometer(tripId: Long, correctedOdometerKm: Double, suggestedOdometerKm: Double) {
-        val bike = dao.getBikeProfileOnce() ?: return
+        val bike = activeBike() ?: return
         dao.upsertBikeProfile(bike.copy(odometerKm = correctedOdometerKm))
         val trip = dao.getTripById(tripId) ?: return
         val deltaKm = correctedOdometerKm - suggestedOdometerKm
@@ -141,7 +160,7 @@ class BikerlyRepository(
 
     suspend fun saveExpense(expense: ExpenseEntity) {
         if (expense.id == 0L) {
-            dao.insertExpense(expense)
+            dao.insertExpense(expense.copy(bikeId=activeBike()?.id ?: 1))
         } else {
             dao.updateExpense(expense)
         }
@@ -151,7 +170,7 @@ class BikerlyRepository(
 
     suspend fun saveDocument(doc: DocumentEntity) {
         if (doc.id == 0L) {
-            dao.insertDocument(doc)
+            dao.insertDocument(doc.copy(bikeId=activeBike()?.id ?: 1))
         } else {
             dao.updateDocument(doc)
         }
@@ -167,33 +186,8 @@ class BikerlyRepository(
 
     suspend fun deletePickedImage(path: String?) = imageStorage.deleteImage(path)
 
-    suspend fun loadExampleData(createDemoBikeIfMissing: Boolean) {
-        // Clear any existing example rows first to prevent duplicates
-        dao.clearAllExampleData()
-        val existingBike = dao.getBikeProfileOnce()
-        val targetBike = if (existingBike != null) {
-            existingBike
-        } else if (createDemoBikeIfMissing) {
-            SampleDataGenerator.demoBike().also { dao.upsertBikeProfile(it) }
-        } else {
-            SampleDataGenerator.demoBike()
-        }
-        val baseOdo = targetBike.odometerKm
-        SampleDataGenerator.demoFuelLogs(baseOdo).forEach { dao.insertFuelLog(it) }
-        SampleDataGenerator.demoServices(baseOdo).forEach { dao.insertServiceLog(it) }
-        SampleDataGenerator.demoReminders(baseOdo).forEach { dao.insertReminder(it) }
-        SampleDataGenerator.demoIssues(baseOdo).forEach { dao.insertIssue(it) }
-        SampleDataGenerator.demoTrips().forEach { dao.insertTrip(it) }
-        SampleDataGenerator.demoCheckIns(baseOdo).forEach { dao.insertDailyCheckIn(it) }
-        SampleDataGenerator.demoExpenses().forEach { dao.insertExpense(it) }
-        SampleDataGenerator.demoDocuments().forEach { dao.insertDocument(it) }
-        if (createDemoBikeIfMissing) {
-            prefs.setOnboardingComplete(true)
-        }
-    }
-
     suspend fun clearExampleData() {
-        val currentBike = dao.getBikeProfileOnce()
+        val currentBike = activeBike()
         dao.clearAllExampleData()
         if (currentBike?.isExample == true) {
             prefs.setOnboardingComplete(false)
@@ -201,7 +195,7 @@ class BikerlyRepository(
     }
 
     suspend fun exportBackupJson(): String = BackupManager.exportJson(
-        bike = dao.getBikeProfileOnce(),
+        bikes = dao.getBikesOnce(), activeBikeId = prefs.activeBikeId.first(),
         fuel = dao.getFuelLogsOnce(),
         services = dao.getServiceLogsOnce(),
         reminders = dao.getRemindersOnce(),
@@ -216,7 +210,8 @@ class BikerlyRepository(
     suspend fun importBackupJson(text: String): Boolean {
         val parsed = BackupManager.parse(text)
         dao.clearAllData()
-        parsed.bike?.let { dao.upsertBikeProfile(it) }
+        parsed.bikes.forEach { dao.upsertBikeProfile(it) }
+        prefs.setActiveBikeId(parsed.activeBikeId)
         parsed.fuel.forEach { dao.insertFuelLog(it) }
         parsed.services.forEach { dao.insertServiceLog(it) }
         parsed.reminders.forEach { dao.insertReminder(it) }
@@ -225,8 +220,8 @@ class BikerlyRepository(
         parsed.checkIns.forEach { dao.insertDailyCheckIn(it) }
         parsed.expenses.forEach { dao.insertExpense(it) }
         parsed.documents.forEach { dao.insertDocument(it) }
-        if (parsed.bike != null) prefs.setOnboardingComplete(true)
-        return parsed.bike != null
+        if (parsed.bikes.isNotEmpty()) prefs.setOnboardingComplete(true)
+        return parsed.bikes.isNotEmpty()
     }
 
     suspend fun resetAllData() {

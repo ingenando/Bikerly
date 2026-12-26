@@ -46,16 +46,16 @@ import com.example.data.ExpenseEntity
 import com.example.domain.ExpenseSource
 import com.example.domain.Formatters
 import com.example.ui.components.CategoryDonutChart
-import com.example.ui.components.EmptyGlassState
+import com.example.ui.components.EmptyNxState
 import com.example.ui.components.ExampleBadge
-import com.example.ui.components.GlassCard
+import com.example.ui.components.NxCard
 import com.example.ui.components.GroupCaption
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.categoryColor
 import com.example.ui.state.BikerlyUiState
 import com.example.ui.theme.GroupDivider
-import com.example.ui.theme.IosBlue
-import com.example.ui.theme.IosRed
+import com.example.ui.theme.NxBlue
+import com.example.ui.theme.NxRed
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TextTertiary
@@ -103,7 +103,7 @@ fun ExpensesScreen(
                     )
                     Surface(
                         shape = CircleShape,
-                        color = IosBlue,
+                        color = NxBlue,
                         onClick = onAddExpense,
                         modifier = Modifier
                             .size(48.dp)
@@ -118,7 +118,7 @@ fun ExpensesScreen(
 
             // Month Selector
             item {
-                GlassCard(
+                NxCard(
                     modifier = Modifier.fillMaxWidth(),
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
                 ) {
@@ -128,7 +128,7 @@ fun ExpensesScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         IconButton(onClick = onPrevMonth) {
-                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = "Mes anterior", tint = IosBlue)
+                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = "Mes anterior", tint = NxBlue)
                         }
                         Text(
                             text = Formatters.fullMonthYear(monthSummary.year, monthSummary.monthZeroIndexed),
@@ -136,7 +136,7 @@ fun ExpensesScreen(
                             color = TextPrimary
                         )
                         IconButton(onClick = onNextMonth) {
-                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = "Mes siguiente", tint = IosBlue)
+                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = "Mes siguiente", tint = NxBlue)
                         }
                     }
                 }
@@ -144,7 +144,7 @@ fun ExpensesScreen(
 
             // Donut Breakdown Card
             item {
-                GlassCard(modifier = Modifier.fillMaxWidth()) {
+                NxCard(modifier = Modifier.fillMaxWidth()) {
                     Text(
                         text = "Resumen del mes",
                         style = MaterialTheme.typography.titleMedium,
@@ -161,7 +161,7 @@ fun ExpensesScreen(
             // All 7 categories table
             item {
                 GroupCaption("Por categoría")
-                GlassCard(
+                NxCard(
                     modifier = Modifier.fillMaxWidth(),
                     contentPadding = PaddingValues(0.dp)
                 ) {
@@ -213,7 +213,7 @@ fun ExpensesScreen(
 
             if (monthSummary.items.isEmpty()) {
                 item {
-                    EmptyGlassState(
+                    EmptyNxState(
                         icon = Icons.Rounded.AccountBalanceWallet,
                         title = "Sin movimientos este mes",
                         message = "Las cargas de gasolina y servicios se suman automáticamente. Aquí puedes agregar refacciones, accesorios, multas o seguro.",
@@ -224,7 +224,7 @@ fun ExpensesScreen(
             } else {
                 items(monthSummary.items, key = { it.id }) { item ->
                     val manualRaw = item.rawExpenseId?.let { id -> state.manualExpenses.firstOrNull { it.id == id } }
-                    GlassCard(
+                    NxCard(
                         modifier = Modifier.fillMaxWidth(),
                         onClick = if (manualRaw != null) ({ onEditManualExpense(manualRaw) }) else null
                     ) {
@@ -278,7 +278,7 @@ fun ExpensesScreen(
                                     Icon(Icons.Rounded.Edit, contentDescription = "Editar gasto", tint = TextSecondary, modifier = Modifier.size(18.dp))
                                 }
                                 IconButton(onClick = { onDeleteManualExpense(manualRaw.id) }) {
-                                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Eliminar gasto", tint = IosRed.copy(alpha = 0.85f), modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Eliminar gasto", tint = NxRed.copy(alpha = 0.85f), modifier = Modifier.size(18.dp))
                                 }
                             }
                         }

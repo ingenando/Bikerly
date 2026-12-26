@@ -11,6 +11,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.isSystemInDarkTheme
 import com.example.logging.AppLog
+import com.example.gps.TripCheckpointStore
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import com.example.ui.BikerlyApp
 import com.example.ui.theme.BikerlyTheme
 import com.example.update.UpdateCheckScheduler
@@ -31,6 +35,7 @@ class MainActivity : ComponentActivity() {
         shortcutAction = intent?.getStringExtra("shortcut_action")
         openUpdates = intent?.getBooleanExtra(UpdateCheckWorker.EXTRA_OPEN_UPDATES, false) == true
         UpdateCheckScheduler.schedule(this)
+        CoroutineScope(Dispatchers.IO).launch { runCatching { TripCheckpointStore.recoverIfNeeded(applicationContext) } }
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
@@ -42,10 +47,10 @@ class MainActivity : ComponentActivity() {
             )
             val darkTheme = when (appearanceMode) {
                 "blanco" -> false
-                "sistema" -> isSystemInDarkTheme()
+                "sistema", "dinamico" -> isSystemInDarkTheme()
                 else -> true
             }
-            BikerlyTheme(darkTheme = darkTheme) {
+            BikerlyTheme(darkTheme = darkTheme, dynamicColor = appearanceMode == "dinamico") {
                 BikerlyApp(
                     shortcutAction = shortcutAction,
                     onShortcutConsumed = { shortcutAction = null },
