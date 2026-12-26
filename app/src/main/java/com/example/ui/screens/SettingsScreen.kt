@@ -1,7 +1,9 @@
 package com.example.ui.screens
 
+import android.app.Activity
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -47,6 +49,9 @@ import com.example.BuildConfig
 import com.example.backup.DriveBackup
 import com.example.update.UpdateInfo
 import com.example.update.UpdateManager
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlinx.coroutines.launch
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -93,6 +98,9 @@ fun SettingsScreen(
     onResetAllData: () -> Unit,
     onExportBackup: (Uri) -> Unit = {},
     onImportBackup: (Uri) -> Unit = {},
+    onExportBackupJson: suspend () -> String = { "" },
+    onImportBackupJson: suspend (String) -> Unit = {},
+    onShowStatus: (String) -> Unit = {},
     appearanceMode: String = "oled",
     onAppearanceChange: (String) -> Unit = {}
 ) {
@@ -109,8 +117,75 @@ fun SettingsScreen(
     val bike = state.bike
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var autoDrive by remember { mutableStateOf(DriveBackup.isAutoEnabled(context)) }
-    var showDriveHelp by remember { mutableStateOf(false) }
+    var driveState by remember { mutableStateOf(DriveBackup.state(context)) }
+    var autoDrive by remember { mutableStateOf(driveState.autoEnabled) }
+    var driveBusy by remember { mutableStateOf(false) }
+    var confirmDriveRestore by remember { mutableStateOf(false) }
+    var confirmDriveDisconnect by remember { mutableStateOf(false) }
+    fun refreshDrive() {
+        driveState = DriveBackup.state(context)
+        autoDrive = driveState.autoEnabled
+    }
+    fun driveError(e: Throwable): String = when (e) {
+        is DriveBackup.AuthRequiredException -> "Conecta Google Drive para continuar"
+        is DriveBackup.DriveException -> e.message ?: "Drive no respondió"
+        else -> "No se pudo completar la acción en Drive"
+    }
+    val driveAuthLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        if (result.resultCode != Activity.RESULT_OK) {
+            driveBusy = false
+            onShowStatus("Conexión con Drive cancelada")
+            AppLog.log("drive", "autorización cancelada por el usuario")
+        } else {
+            scope.launch {
+                runCatching {
+                    val auth = DriveBackup.resultFromIntent(context, result.data)
+                    DriveBackup.completeConnection(context, auth)
+                }.onSuccess {
+                    refreshDrive()
+                    onShowStatus("Google Drive conectado")
+                }.onFailure { e ->
+                    refreshDrive()
+                    onShowStatus(driveError(e))
+                }
+                driveBusy = false
+            }
+        }
+    }
+    fun connectDrive() {
+        if (driveBusy) return
+        driveBusy = true
+        scope.launch {
+            runCatching { DriveBackup.requestAuthorization(context) }
+                .onSuccess { auth ->
+                    val pending = auth.pendingIntent
+                    if (auth.hasResolution() && pending != null) {
+                        driveAuthLauncher.launch(
+                            IntentSenderRequest.Builder(pending.intentSender).build()
+                        )
+                    } else {
+                        runCatching { DriveBackup.completeConnection(context, auth) }
+                            .onSuccess {
+                                refreshDrive()
+                                onShowStatus("Google Drive conectado")
+                            }
+                            .onFailure { e ->
+                                refreshDrive()
+                                onShowStatus(driveError(e))
+                            }
+                        driveBusy = false
+                    }
+                }
+                .onFailure { e ->
+                    driveBusy = false
+                    refreshDrive()
+                    onShowStatus(driveError(e))
+                    AppLog.warn("drive", "autorización falló tipo=${e.javaClass.simpleName}")
+                }
+        }
+    }
     var updateStatus by remember { mutableStateOf<String?>(null) }
     var availableUpdate by remember { mutableStateOf<UpdateInfo?>(null) }
     var checkingUpdate by remember { mutableStateOf(false) }
@@ -270,29 +345,102 @@ fun SettingsScreen(
                     header = "Google Drive"
                 ) {
                     GroupedRow(
-                        title = "Conectar Google Drive",
-                        subtitle = if (DriveBackup.isConnected(context)) "Cuenta conectada" else "Pendiente de conectar",
+                        title = if (driveState.connected) "Google Drive conectado" else "Conectar Google Drive",
+                        subtitle = when {
+                            driveBusy -> "Trabajando…"
+                            driveState.connected -> driveState.email ?: "Carpeta privada de la app"
+                            else -> "Respaldo privado"
+                        },
                         leadingIcon = Icons.Rounded.CloudDone,
                         leadingTint = IosBlue,
                         leadingBg = IosBlueSoft,
-                        showChevron = true,
-                        onClick = { showDriveHelp = true },
+                        showChevron = !driveState.connected,
+                        onClick = { if (!driveState.connected) connectDrive() },
                         testTag = "settings_drive_connect_row"
                     )
+                    if (driveState.connected) {
+                        GroupedRow(
+                            title = "Respaldar ahora",
+                            subtitle = if (driveState.lastBackupAt > 0) {
+                                "Último: " + SimpleDateFormat("d MMM, HH:mm", Locale("es", "MX"))
+                                    .format(Date(driveState.lastBackupAt))
+                            } else "Todavía sin respaldo",
+                            leadingIcon = Icons.Rounded.CloudUpload,
+                            leadingTint = IosMint,
+                            leadingBg = IosMintSoft,
+                            showChevron = true,
+                            onClick = {
+                                if (!driveBusy) {
+                                    driveBusy = true
+                                    scope.launch {
+                                        runCatching {
+                                            DriveBackup.backupNow(context, onExportBackupJson())
+                                        }.onSuccess {
+                                            refreshDrive()
+                                            onShowStatus("Respaldo guardado en Drive")
+                                        }.onFailure { e ->
+                                            refreshDrive()
+                                            onShowStatus(driveError(e))
+                                        }
+                                        driveBusy = false
+                                    }
+                                }
+                            },
+                            testTag = "settings_drive_backup_now_row"
+                        )
+                        GroupedRow(
+                            title = "Restaurar último respaldo",
+                            subtitle = "Reemplaza datos locales",
+                            leadingIcon = Icons.Rounded.FileDownload,
+                            leadingTint = IosCyan,
+                            leadingBg = IosCyanSoft,
+                            showChevron = true,
+                            onClick = { if (!driveBusy) confirmDriveRestore = true },
+                            testTag = "settings_drive_restore_row"
+                        )
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(androidx.compose.ui.graphics.Color(0xFF14181F)).padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Respaldo diario", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
-                            Text("Automático", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                            Text(
+                                if (driveState.connected) "Automático" else "Conecta Drive primero",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = TextSecondary
+                            )
                         }
                         Switch(
                             checked = autoDrive,
+                            enabled = driveState.connected,
                             onCheckedChange = { enabled ->
                                 autoDrive = enabled
                                 DriveBackup.setAutoEnabled(context, enabled)
+                                refreshDrive()
                             }
+                        )
+                    }
+                    if (!driveState.lastStatus.isNullOrBlank()) {
+                        Text(
+                            driveState.lastStatus!!,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextTertiary,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                        )
+                    }
+                    if (driveState.connected) {
+                        GroupedRow(
+                            title = "Desconectar Drive",
+                            subtitle = "Revoca el permiso",
+                            leadingIcon = Icons.Rounded.Lock,
+                            leadingTint = IosRed,
+                            leadingBg = IosRedSoft,
+                            trailingTint = IosRed,
+                            showChevron = true,
+                            showDivider = false,
+                            onClick = { if (!driveBusy) confirmDriveDisconnect = true },
+                            testTag = "settings_drive_disconnect_row"
                         )
                     }
                 }
@@ -497,14 +645,56 @@ fun SettingsScreen(
         }
     }
 
-    if (showDriveHelp) {
+    if (confirmDriveRestore) {
         IosConfirmDialog(
-            title = "Conectar Google Drive",
-            message = "Falta crear el cliente OAuth en Google Cloud Console: proyecto, Drive API, pantalla de consentimiento y credencial Android con paquete com.cloudnx.copiloto y el SHA-1 de tu llave de firma. Alcance recomendado: drive.appdata. Sin eso, usa Guardar respaldo manualmente.",
-            confirmLabel = "Entendido",
-            isDestructive = false,
-            onConfirm = { showDriveHelp = false },
-            onDismiss = { showDriveHelp = false }
+            title = "¿Restaurar desde Drive?",
+            message = "Se reemplazarán los datos locales actuales por el último respaldo guardado en tu carpeta privada de Drive.",
+            confirmLabel = "Restaurar",
+            isDestructive = true,
+            onConfirm = {
+                confirmDriveRestore = false
+                driveBusy = true
+                scope.launch {
+                    runCatching {
+                        val json = DriveBackup.downloadLatest(context)
+                        onImportBackupJson(json)
+                    }.onSuccess {
+                        refreshDrive()
+                        onShowStatus("Respaldo de Drive restaurado")
+                    }.onFailure { e ->
+                        refreshDrive()
+                        onShowStatus(driveError(e))
+                    }
+                    driveBusy = false
+                }
+            },
+            onDismiss = { confirmDriveRestore = false }
+        )
+    }
+
+    if (confirmDriveDisconnect) {
+        IosConfirmDialog(
+            title = "¿Desconectar Google Drive?",
+            message = "Se revocará el permiso de Copiloto NX y se apagará el respaldo diario. El respaldo ya guardado en Drive no se borra.",
+            confirmLabel = "Desconectar",
+            isDestructive = true,
+            onConfirm = {
+                confirmDriveDisconnect = false
+                driveBusy = true
+                scope.launch {
+                    runCatching { DriveBackup.disconnect(context) }
+                        .onSuccess {
+                            refreshDrive()
+                            onShowStatus("Google Drive desconectado")
+                        }
+                        .onFailure { e ->
+                            refreshDrive()
+                            onShowStatus(driveError(e))
+                        }
+                    driveBusy = false
+                }
+            },
+            onDismiss = { confirmDriveDisconnect = false }
         )
     }
 

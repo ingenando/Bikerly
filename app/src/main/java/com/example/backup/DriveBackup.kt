@@ -1,6 +1,8 @@
 package com.example.backup
 
+import android.accounts.Account
 import android.content.Context
+import android.content.Intent
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -12,40 +14,80 @@ import com.example.data.BikerlyDatabase
 import com.example.data.BikerlyRepository
 import com.example.data.PreferencesManager
 import com.example.data.PrivateImageStorage
-import java.io.File
+import com.example.logging.AppLog
+import com.google.android.gms.auth.api.identity.AuthorizationRequest
+import com.google.android.gms.auth.api.identity.AuthorizationResult
+import com.google.android.gms.auth.api.identity.Identity
+import com.google.android.gms.auth.api.identity.RevokeAccessRequest
+import com.google.android.gms.common.api.Scope
+import com.google.android.gms.tasks.Task
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 /**
- * Respaldo automático diario en Google Drive.
+ * Respaldo real en Google Drive, carpeta privada de la app (appDataFolder).
  *
- * Estado: la estructura queda lista (WorkManager diario, UI de conexión y
- * generación del JSON), pero subir a Drive requiere OAuth de Google con un
- * cliente Android creado por Nando en Google Cloud Console:
- * 1) Crear proyecto en console.cloud.google.com y habilitar Google Drive API.
- * 2) Pantalla de consentimiento OAuth (externa, app "Copiloto NX").
- * 3) Credencial OAuth tipo Android con paquete com.cloudnx.copiloto y el
- *    SHA-1 de la llave de firma que se use para compilar.
- * 4) Alcance recomendado: drive.appdata (carpeta privada de la app).
- * Sin ese cliente no se inventa ningún client ID ni se piden contraseñas.
- * Mientras tanto, el trabajador genera el JSON diario en almacenamiento
- * privado y el respaldo manual con selector sigue siendo el fallback.
- * Las fotos de documentos/recibos no viajan en el JSON, solo metadatos.
+ * Autorización moderna con AuthorizationClient y un solo alcance:
+ * https://www.googleapis.com/auth/drive.appdata
+ * El cliente OAuth Android se reconoce por paquete + SHA-1 de firma; no hay
+ * client secret en la app ni en el repositorio. El JSON es el mismo formato
+ * del respaldo manual. Las fotos de documentos/recibos no viajan en el JSON.
  */
 object DriveBackup {
+    const val SCOPE = "https://www.googleapis.com/auth/drive.appdata"
+    private const val FILE_NAME = "copiloto-nx-respaldo.json"
     private const val PREFS = "drive_backup"
     private const val KEY_AUTO = "auto_daily"
     private const val KEY_CONNECTED = "connected"
+    private const val KEY_EMAIL = "account_email"
+    private const val KEY_LAST_BACKUP = "last_backup_at"
+    private const val KEY_LAST_RESTORE = "last_restore_at"
+    private const val KEY_LAST_STATUS = "last_status"
     private const val WORK_NAME = "copiloto-drive-daily-backup"
 
-    fun isAutoEnabled(context: Context): Boolean =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_AUTO, false)
+    class AuthRequiredException : Exception("Conecta Google Drive para continuar")
+    class DriveException(message: String) : Exception(message)
 
-    fun isConnected(context: Context): Boolean =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_CONNECTED, false)
+    data class DriveState(
+        val connected: Boolean,
+        val email: String?,
+        val autoEnabled: Boolean,
+        val lastBackupAt: Long,
+        val lastRestoreAt: Long,
+        val lastStatus: String?
+    )
+
+    private fun prefs(context: Context) =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    fun state(context: Context): DriveState {
+        val p = prefs(context)
+        return DriveState(
+            connected = p.getBoolean(KEY_CONNECTED, false),
+            email = p.getString(KEY_EMAIL, null),
+            autoEnabled = p.getBoolean(KEY_AUTO, false),
+            lastBackupAt = p.getLong(KEY_LAST_BACKUP, 0L),
+            lastRestoreAt = p.getLong(KEY_LAST_RESTORE, 0L),
+            lastStatus = p.getString(KEY_LAST_STATUS, null)
+        )
+    }
+
+    fun isAutoEnabled(context: Context): Boolean = state(context).autoEnabled
+    fun isConnected(context: Context): Boolean = state(context).connected
 
     fun setAutoEnabled(context: Context, enabled: Boolean) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_AUTO, enabled).apply()
-        val wm = WorkManager.getInstance(context)
+        prefs(context).edit().putBoolean(KEY_AUTO, enabled).apply()
+        val wm = WorkManager.getInstance(context.applicationContext)
         if (enabled) {
             val request = PeriodicWorkRequestBuilder<DriveBackupWorker>(1, TimeUnit.DAYS)
                 .setConstraints(
@@ -53,26 +95,263 @@ object DriveBackup {
                 )
                 .build()
             wm.enqueueUniquePeriodicWork(WORK_NAME, ExistingPeriodicWorkPolicy.UPDATE, request)
+            AppLog.log("drive", "respaldo diario activado")
         } else {
             wm.cancelUniqueWork(WORK_NAME)
+            AppLog.log("drive", "respaldo diario desactivado")
         }
+    }
+
+    fun authorizationRequest(): AuthorizationRequest =
+        AuthorizationRequest.builder()
+            .setRequestedScopes(listOf(Scope(SCOPE)))
+            .build()
+
+    suspend fun requestAuthorization(context: Context): AuthorizationResult =
+        Identity.getAuthorizationClient(context).authorize(authorizationRequest()).awaitTask()
+
+    fun resultFromIntent(context: Context, data: Intent?): AuthorizationResult =
+        Identity.getAuthorizationClient(context).getAuthorizationResultFromIntent(data)
+
+    /** Completa la conexión con un resultado ya autorizado y guarda la cuenta. */
+    suspend fun completeConnection(context: Context, result: AuthorizationResult): DriveState {
+        val token = result.accessToken?.takeIf { it.isNotBlank() }
+            ?: throw AuthRequiredException()
+        if (result.grantedScopes.isNotEmpty() && SCOPE !in result.grantedScopes) {
+            throw DriveException("No se concedió el permiso privado de Drive")
+        }
+        val email = fetchAccountEmail(token)
+        prefs(context).edit()
+            .putBoolean(KEY_CONNECTED, true)
+            .putString(KEY_EMAIL, email)
+            .putString(KEY_LAST_STATUS, "Conectado")
+            .apply()
+        AppLog.log("drive", "cuenta conectada alcance=appdata")
+        if (isAutoEnabled(context)) setAutoEnabled(context, true)
+        return state(context)
+    }
+
+    suspend fun disconnect(context: Context): DriveState {
+        val email = state(context).email
+        if (!email.isNullOrBlank()) {
+            runCatching {
+                Identity.getAuthorizationClient(context).revokeAccess(
+                    RevokeAccessRequest.builder()
+                        .setAccount(Account(email, "com.google"))
+                        .setScopes(listOf(Scope(SCOPE)))
+                        .build()
+                ).awaitTask()
+            }.onFailure {
+                AppLog.warn("drive", "revocación remota no confirmada tipo=${it.javaClass.simpleName}")
+            }
+        }
+        setAutoEnabled(context, false)
+        prefs(context).edit()
+            .putBoolean(KEY_CONNECTED, false)
+            .remove(KEY_EMAIL)
+            .putString(KEY_LAST_STATUS, "Desconectado")
+            .apply()
+        AppLog.log("drive", "cuenta desconectada")
+        return state(context)
+    }
+
+    suspend fun backupNow(context: Context, json: String): DriveState {
+        return try {
+            val token = accessToken(context)
+            upload(token, json)
+            prefs(context).edit()
+                .putLong(KEY_LAST_BACKUP, System.currentTimeMillis())
+                .putString(KEY_LAST_STATUS, "Respaldo guardado en Drive")
+                .apply()
+            AppLog.log("drive", "respaldo subido bytes=${json.toByteArray(Charsets.UTF_8).size}")
+            state(context)
+        } catch (e: Exception) {
+            recordError(context, "respaldo", e)
+            throw e
+        }
+    }
+
+    suspend fun downloadLatest(context: Context): String {
+        return try {
+            val token = accessToken(context)
+            val file = findBackupFile(token)
+                ?: throw DriveException("Todavía no hay respaldo en Drive")
+            val text = download(token, file.id)
+            prefs(context).edit()
+                .putLong(KEY_LAST_RESTORE, System.currentTimeMillis())
+                .putString(KEY_LAST_STATUS, "Último respaldo descargado")
+                .apply()
+            AppLog.log("drive", "respaldo descargado bytes=${text.toByteArray(Charsets.UTF_8).size}")
+            text
+        } catch (e: Exception) {
+            recordError(context, "restauración", e)
+            throw e
+        }
+    }
+
+    private suspend fun accessToken(context: Context): String {
+        val result = requestAuthorization(context)
+        if (result.hasResolution()) {
+            prefs(context).edit().putBoolean(KEY_CONNECTED, false).apply()
+            throw AuthRequiredException()
+        }
+        return result.accessToken?.takeIf { it.isNotBlank() } ?: throw AuthRequiredException()
+    }
+
+    private fun recordError(context: Context, action: String, error: Throwable) {
+        val message = when (error) {
+            is AuthRequiredException -> "Conecta Google Drive para continuar"
+            is DriveException -> error.message ?: "Drive no respondió"
+            is IOException -> "Sin conexión con Drive"
+            else -> "No se pudo completar $action en Drive"
+        }
+        prefs(context).edit().putString(KEY_LAST_STATUS, message).apply()
+        AppLog.warn("drive", "$action falló tipo=${error.javaClass.simpleName}")
+    }
+
+    private data class DriveFile(val id: String)
+
+    private suspend fun fetchAccountEmail(token: String): String? = withContext(Dispatchers.IO) {
+        runCatching {
+            val body = http(
+                method = "GET",
+                url = "https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)",
+                token = token
+            )
+            JSONObject(body).optJSONObject("user")?.optString("emailAddress")?.takeIf { it.isNotBlank() }
+        }.getOrNull()
+    }
+
+    private suspend fun findBackupFile(token: String): DriveFile? = withContext(Dispatchers.IO) {
+        val query = URLEncoder.encode(
+            "name = '$FILE_NAME' and 'appDataFolder' in parents and trashed = false",
+            "UTF-8"
+        )
+        val body = http(
+            method = "GET",
+            url = "https://www.googleapis.com/drive/v3/files?q=$query&spaces=appDataFolder" +
+                "&fields=files(id,name,modifiedTime,size)&orderBy=modifiedTime%20desc&pageSize=1",
+            token = token
+        )
+        val files = JSONObject(body).optJSONArray("files") ?: JSONArray()
+        if (files.length() == 0) null else DriveFile(files.getJSONObject(0).getString("id"))
+    }
+
+    private suspend fun upload(token: String, json: String) {
+        val existing = findBackupFile(token)
+        withContext(Dispatchers.IO) {
+            if (existing != null) {
+                http(
+                    method = "PATCH",
+                    url = "https://www.googleapis.com/upload/drive/v3/files/${existing.id}?uploadType=media",
+                    token = token,
+                    body = json.toByteArray(Charsets.UTF_8),
+                    contentType = "application/json; charset=UTF-8"
+                )
+            } else {
+                val boundary = "copiloto-nx-${System.currentTimeMillis()}"
+                val metadata = JSONObject()
+                    .put("name", FILE_NAME)
+                    .put("parents", JSONArray().put("appDataFolder"))
+                    .put("mimeType", "application/json")
+                    .toString()
+                val payload = buildString {
+                    append("--$boundary\r\n")
+                    append("Content-Type: application/json; charset=UTF-8\r\n\r\n")
+                    append(metadata)
+                    append("\r\n--$boundary\r\n")
+                    append("Content-Type: application/json; charset=UTF-8\r\n\r\n")
+                    append(json)
+                    append("\r\n--$boundary--\r\n")
+                }
+                http(
+                    method = "POST",
+                    url = "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,modifiedTime",
+                    token = token,
+                    body = payload.toByteArray(Charsets.UTF_8),
+                    contentType = "multipart/related; boundary=$boundary"
+                )
+            }
+        }
+    }
+
+    private suspend fun download(token: String, fileId: String): String = withContext(Dispatchers.IO) {
+        http(
+            method = "GET",
+            url = "https://www.googleapis.com/drive/v3/files/$fileId?alt=media",
+            token = token
+        )
+    }
+
+    private fun http(
+        method: String,
+        url: String,
+        token: String,
+        body: ByteArray? = null,
+        contentType: String? = null
+    ): String {
+        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = method
+            connectTimeout = 20_000
+            readTimeout = 30_000
+            setRequestProperty("Authorization", "Bearer $token")
+            setRequestProperty("Accept", "application/json")
+            if (contentType != null) setRequestProperty("Content-Type", contentType)
+            if (body != null) {
+                doOutput = true
+                setFixedLengthStreamingMode(body.size)
+            }
+        }
+        try {
+            if (body != null) connection.outputStream.use { it.write(body) }
+            val code = connection.responseCode
+            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+            val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            if (code !in 200..299) {
+                AppLog.warn("drive", "http=$code")
+                throw DriveException(
+                    when (code) {
+                        401, 403 -> "Drive rechazó el permiso; vuelve a conectar"
+                        404 -> "No se encontró el respaldo en Drive"
+                        429 -> "Drive pidió esperar; inténtalo más tarde"
+                        else -> "Drive respondió con error $code"
+                    }
+                )
+            }
+            return text
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private suspend fun <T> Task<T>.awaitTask(): T = suspendCancellableCoroutine { cont ->
+        addOnSuccessListener { value -> if (cont.isActive) cont.resume(value) }
+        addOnFailureListener { error -> if (cont.isActive) cont.resumeWithException(error) }
+        addOnCanceledListener { cont.cancel() }
     }
 }
 
 class DriveBackupWorker(context: Context, params: WorkerParameters) :
     CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
-        return runCatching {
-            val ctx = applicationContext
+        val ctx = applicationContext
+        if (!DriveBackup.isConnected(ctx) || !DriveBackup.isAutoEnabled(ctx)) {
+            return Result.success()
+        }
+        return try {
             val db = BikerlyDatabase.getInstance(ctx)
             val repo = BikerlyRepository(db.bikerlyDao(), PreferencesManager(ctx), PrivateImageStorage(ctx))
-            val json = repo.exportBackupJson()
-            // Copia local diaria lista para subir cuando OAuth esté conectado.
-            val dir = File(ctx.filesDir, "drive-backup").apply { mkdirs() }
-            File(dir, "copiloto-nx-respaldo.json").writeText(json)
-            // TODO(Nando/Google Cloud): con OAuth drive.appdata conectado,
-            // subir este JSON a la carpeta privada de la app en Drive.
+            DriveBackup.backupNow(ctx, repo.exportBackupJson())
             Result.success()
-        }.getOrElse { Result.retry() }
+        } catch (e: DriveBackup.AuthRequiredException) {
+            AppLog.warn("drive", "respaldo diario requiere reconectar")
+            Result.failure()
+        } catch (e: IOException) {
+            AppLog.warn("drive", "respaldo diario sin conexión; se reintentará")
+            Result.retry()
+        } catch (e: Exception) {
+            AppLog.warn("drive", "respaldo diario falló tipo=${e.javaClass.simpleName}")
+            Result.retry()
+        }
     }
 }

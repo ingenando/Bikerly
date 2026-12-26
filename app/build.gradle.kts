@@ -16,8 +16,8 @@ android {
     applicationId = "com.cloudnx.copiloto"
     minSdk = 24
     targetSdk = 37
-    versionCode = 5
-    versionName = "1.4.0"
+    versionCode = 6
+    versionName = "1.5.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -143,6 +143,7 @@ dependencies {
   // implementation(libs.moshi.kotlin)
   // implementation(libs.okhttp)
   implementation(libs.play.services.location)
+  implementation(libs.play.services.auth)
   implementation(libs.osmdroid)
   implementation(libs.androidx.work.runtime.ktx)
   implementation("com.google.android.gms:play-services-mlkit-document-scanner:16.0.0")

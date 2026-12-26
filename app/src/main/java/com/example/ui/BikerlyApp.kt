@@ -282,6 +282,9 @@ fun BikerlyApp(vm: BikerlyViewModel = viewModel(), shortcutAction: String? = nul
                                     onResetAllData = vm::resetAllData,
                                     onExportBackup = vm::exportBackup,
                                     onImportBackup = vm::importBackup,
+                                    onExportBackupJson = vm::exportBackupJsonText,
+                                    onImportBackupJson = vm::importBackupJsonText,
+                                    onShowStatus = vm::showStatus,
                                     appearanceMode = appearanceMode,
                                     onAppearanceChange = onAppearanceChange
                                 )

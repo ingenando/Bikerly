@@ -442,6 +442,17 @@ class BikerlyViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    suspend fun exportBackupJsonText(): String = repository.exportBackupJson()
+
+    suspend fun importBackupJsonText(text: String) {
+        repository.importBackupJson(text)
+        _statusMessage.value = "Respaldo de Drive restaurado"
+    }
+
+    fun showStatus(message: String) {
+        _statusMessage.value = message
+    }
+
     fun resetAllData() {
         viewModelScope.launch {
             repository.resetAllData()
