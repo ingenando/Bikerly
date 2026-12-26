@@ -216,7 +216,7 @@ fun ExpensesScreen(
                     EmptyNxState(
                         icon = Icons.Rounded.AccountBalanceWallet,
                         title = "Sin movimientos este mes",
-                        message = "Las cargas de gasolina y servicios se suman automáticamente. Aquí puedes agregar refacciones, accesorios, multas o seguro.",
+                        message = "La gasolina y los servicios se suman solos. Si este mes no hubo extras, no tienes que registrar nada.",
                         actionLabel = "Registrar gasto",
                         onAction = onAddExpense
                     )

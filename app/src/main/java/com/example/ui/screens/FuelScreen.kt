@@ -266,7 +266,7 @@ fun FuelScreen(
                     EmptyNxState(
                         icon = Icons.Rounded.LocalGasStation,
                         title = "Sin cargas registradas",
-                        message = "Agrega tu primera carga de gasolina para llevar el control de gastos y rendimiento lleno a lleno.",
+                        message = "Cuando cargues gasolina, anótala aquí en segundos. Con dos tanques llenos empezamos a calcular tu rendimiento; mientras tanto, sin presión.",
                         actionLabel = "Registrar carga",
                         onAction = onAddFuel
                     )

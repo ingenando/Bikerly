@@ -284,7 +284,7 @@ fun FuelLogSheet(
     NxBottomSheet(onDismiss = onDismiss) {
         SheetHeader(
             title = if (existing == null) "Registrar gasolina" else "Editar carga",
-            subtitle = "El rendimiento exacto se calcula con cargas marcadas como tanque lleno.",
+            subtitle = "Solo necesitas litros y total; lo demás es opcional y puedes corregirlo después.",
             onCancel = onDismiss,
             icon = Icons.Rounded.LocalGasStation
         )
@@ -595,7 +595,7 @@ fun TripSheet(
     NxBottomSheet(onDismiss = onDismiss) {
         SheetHeader(
             title = if (existing == null) "Nuevo viaje manual" else "Editar viaje",
-            subtitle = "Sin rastreo GPS ni rutas automáticas.",
+            subtitle = "Anota lo que recuerdes; puedes editarlo después. Sin GPS y sin presión.",
             onCancel = onDismiss,
             icon = Icons.Rounded.Route
         )
@@ -722,7 +722,7 @@ fun ExpenseSheet(
     NxBottomSheet(onDismiss = onDismiss) {
         SheetHeader(
             title = if (existing == null) "Registrar gasto" else "Editar gasto",
-            subtitle = "Gasolina y servicios se suman solos desde sus secciones.",
+            subtitle = "Solo extras: gasolina y servicios ya se suman solos.",
             onCancel = onDismiss,
             icon = Icons.Rounded.AccountBalanceWallet
         )

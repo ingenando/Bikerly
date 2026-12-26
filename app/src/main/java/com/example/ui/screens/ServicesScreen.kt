@@ -187,7 +187,7 @@ fun ServicesScreen(
                             EmptyNxState(
                                 icon = Icons.Rounded.Speed,
                                 title = "Sin recordatorios aún",
-                                message = "Organiza mantenimientos por kilometraje, por fecha o por inspección visual.",
+                                message = "Si quieres, te avisamos cuando toque un mantenimiento. Tú eliges cuáles y cada cuánto; nada es obligatorio.",
                                 actionLabel = "Crear recordatorio",
                                 onAction = { onAddReminder(ReminderType.KM) }
                             )
@@ -296,7 +296,7 @@ fun ServicesScreen(
                             EmptyNxState(
                                 icon = Icons.Rounded.Build,
                                 title = "Sin servicios registrados",
-                                message = "Lleva un historial real de cambios de aceite, balatas, cadena y comprobantes.",
+                                message = "Aquí quedará tu historial de aceite, balatas, cadena y comprobantes, para que no dependas de tu memoria.",
                                 actionLabel = "Registrar servicio",
                                 onAction = onAddService
                             )

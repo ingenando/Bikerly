@@ -11,10 +11,18 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material3.Icon
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -111,7 +119,7 @@ fun BikerlyApp(vm: BikerlyViewModel = viewModel(), shortcutAction: String? = nul
 
     LaunchedEffect(state.statusMessage) {
         if (state.statusMessage != null) {
-            delay(2200)
+            delay(3600)
             vm.clearStatusMessage()
         }
     }
@@ -346,16 +354,27 @@ fun BikerlyApp(vm: BikerlyViewModel = viewModel(), shortcutAction: String? = nul
         ) {
             state.statusMessage?.let { msg ->
                 Surface(
-                    shape = CircleShape,
+                    shape = RoundedCornerShape(20.dp),
                     color = NxSurfaceElevated,
-                    shadowElevation = 10.dp
+                    shadowElevation = 10.dp,
+                    modifier = Modifier.padding(horizontal = 20.dp).widthIn(max = 520.dp)
                 ) {
-                    Text(
-                        text = msg,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = TextPrimary,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.CheckCircle,
+                            contentDescription = null,
+                            tint = NxBlue
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            text = msg,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = TextPrimary
+                        )
+                    }
                 }
             }
         }

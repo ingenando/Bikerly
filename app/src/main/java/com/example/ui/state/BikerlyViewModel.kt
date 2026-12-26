@@ -227,21 +227,21 @@ class BikerlyViewModel(application: Application) : AndroidViewModel(application)
 
     fun saveBikePhoto(uri: android.net.Uri, zoom: Float) {
         viewModelScope.launch {
-            _statusMessage.value = if (repository.saveBikePhoto(uri, zoom)) "Foto de tu moto guardada" else "No se pudo guardar la foto"
+            _statusMessage.value = if (repository.saveBikePhoto(uri, zoom)) "Foto de tu moto guardada" else "No pudimos guardar la foto. Tu perfil sigue como estaba; inténtalo de nuevo cuando quieras."
         }
     }
 
     fun updateOdometer(newKm: Double) {
         viewModelScope.launch {
             repository.updateOdometer(newKm)
-            _statusMessage.value = "Odómetro actualizado"
+            _statusMessage.value = "Odómetro guardado. Gracias por mantenerlo al día."
         }
     }
 
     fun saveFuelLog(log: FuelLogEntity) {
         viewModelScope.launch {
             repository.saveFuelLog(log, bumpOdometer = true)
-            _statusMessage.value = if (log.id == 0L) "Carga registrada" else "Carga actualizada"
+            _statusMessage.value = if (log.id == 0L) "Carga guardada. Tu historial quedó actualizado." else "Carga actualizada. Todo quedó guardado."
         }
     }
 
@@ -260,7 +260,7 @@ class BikerlyViewModel(application: Application) : AndroidViewModel(application)
                 log.receiptImagePath
             }
             repository.saveServiceLog(log.copy(receiptImagePath = path), bumpOdometer = true)
-            _statusMessage.value = if (log.id == 0L) "Servicio registrado" else "Servicio actualizado"
+            _statusMessage.value = if (log.id == 0L) "Servicio guardado. Ya forma parte de tu historial." else "Servicio actualizado. Todo quedó guardado."
         }
     }
 
@@ -326,7 +326,7 @@ class BikerlyViewModel(application: Application) : AndroidViewModel(application)
     fun saveTrip(trip: TripEntity) {
         viewModelScope.launch {
             repository.saveTrip(trip)
-            _statusMessage.value = if (trip.id == 0L) "Viaje guardado" else "Viaje actualizado"
+            _statusMessage.value = if (trip.id == 0L) "Viaje guardado. Puedes verlo en tu historial." else "Viaje actualizado. Todo quedó guardado."
         }
     }
 
@@ -334,7 +334,7 @@ class BikerlyViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             repository.confirmTripOdometer(tripId, correctedOdometerKm, suggestedOdometerKm)
             TripRecordingStateHolder.clearPendingOdometer()
-            _statusMessage.value = "Odómetro confirmado"
+            _statusMessage.value = "Odómetro confirmado. Viaje cerrado sin pendientes."
         }
     }
 
@@ -358,7 +358,7 @@ class BikerlyViewModel(application: Application) : AndroidViewModel(application)
                 repository.saveTrip(imported.trip)
                 _statusMessage.value = "GPX importado (${imported.pointCount} puntos)"
             }.onFailure { err ->
-                _statusMessage.value = err.message ?: "No se pudo leer el archivo GPX"
+                _statusMessage.value = err.message ?: "No pudimos leer ese GPX. Tus viajes siguen como estaban; prueba con otro archivo cuando quieras."
             }
         }
     }
@@ -366,14 +366,14 @@ class BikerlyViewModel(application: Application) : AndroidViewModel(application)
     fun saveDailyCheckIn(checkIn: DailyCheckInEntity) {
         viewModelScope.launch {
             repository.saveDailyCheckIn(checkIn, bumpOdometer = true)
-            _statusMessage.value = "Cierre del día guardado"
+            _statusMessage.value = "Cierre del día guardado. Con eso basta por hoy."
         }
     }
 
     fun saveExpense(expense: ExpenseEntity) {
         viewModelScope.launch {
             repository.saveExpense(expense)
-            _statusMessage.value = if (expense.id == 0L) "Gasto registrado" else "Gasto actualizado"
+            _statusMessage.value = if (expense.id == 0L) "Gasto guardado. Ya se sumó a tus cuentas." else "Gasto actualizado. Todo quedó guardado."
         }
     }
 
@@ -420,7 +420,7 @@ class BikerlyViewModel(application: Application) : AndroidViewModel(application)
                     } ?: error("No se pudo abrir el destino")
                 }
             }.onSuccess { _statusMessage.value = "Respaldo guardado" }
-                .onFailure { _statusMessage.value = "No se pudo guardar el respaldo" }
+                .onFailure { _statusMessage.value = "No pudimos guardar el respaldo. Tus datos siguen en la app; inténtalo de nuevo cuando quieras." }
         }
     }
 
@@ -434,7 +434,7 @@ class BikerlyViewModel(application: Application) : AndroidViewModel(application)
                 }
                 repository.importBackupJson(text)
             }.onSuccess { _statusMessage.value = "Respaldo restaurado" }
-                .onFailure { _statusMessage.value = it.message ?: "No se pudo restaurar el respaldo" }
+                .onFailure { _statusMessage.value = it.message ?: "No pudimos restaurar ese respaldo. Tus datos actuales no se tocaron." }
         }
     }
 

@@ -112,6 +112,11 @@ fun TripsScreen(
 ) {
     val context = LocalContext.current
     var permissionDeniedNote by remember { mutableStateOf(false) }
+    // Psychological UX: if we arrive to an already-running recording, say so
+    // plainly instead of leaving the rider wondering whether it survived.
+    var showRecoveredNote by remember {
+        mutableStateOf(recordingState.isRecording && recordingState.elapsedSeconds > 30)
+    }
 
     val gpxPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) onImportGpx(uri)
@@ -208,13 +213,13 @@ fun TripsScreen(
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Text(
-                                "Confirma tu odómetro",
+                                "Viaje guardado",
                                 style = MaterialTheme.typography.titleLarge,
                                 color = TextPrimary
                             )
                             Text(
-                                "El viaje ya se guardó con ${Formatters.km(recordingState.pendingGpsDistanceKm)} de GPS. " +
-                                    "Si tu tablero marca otro número, corrígelo aquí.",
+                                "Recorriste ${Formatters.km(recordingState.pendingGpsDistanceKm)} y ya quedó en tu historial. " +
+                                    "Solo falta confirmar el odómetro: deja el del GPS o corrígelo con el de tu tablero, sin prisa.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = TextSecondary
                             )
@@ -228,13 +233,13 @@ fun TripsScreen(
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 SecondaryNxButton(
-                                    text = "Usar GPS",
+                                    text = "Dejar el GPS",
                                     icon = Icons.Rounded.Route,
                                     onClick = onDismissOdometerConfirmation,
                                     modifier = Modifier.weight(1f)
                                 )
                                 PrimaryNxButton(
-                                    text = "Confirmar",
+                                    text = "Confirmar odómetro",
                                     icon = Icons.Rounded.PlayArrow,
                                     onClick = {
                                         val corrected = Formatters.parseNumber(odometerText)
@@ -324,6 +329,45 @@ fun TripsScreen(
                                 )
                             }
 
+                            if (showRecoveredNote) {
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = NxMintSoft,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Text(
+                                            text = "Recuperamos tu viaje en curso",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = TextPrimary
+                                        )
+                                        Text(
+                                            text = "Sigue grabando y tu avance no se perdió. Puedes finalizarlo cuando llegues.",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = TextSecondary
+                                        )
+                                        Text(
+                                            text = "Entendido",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = NxBlue,
+                                            modifier = Modifier.clickable { showRecoveredNote = false }
+                                        )
+                                    }
+                                }
+                            }
+                            Text(
+                                text = if (recordingState.isPaused) {
+                                    "Está en pausa y tu avance ya está guardado. Reanuda cuando quieras."
+                                } else {
+                                    "Puedes apagar la pantalla o usar otra app: seguimos grabando y guardando tu avance."
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = TextSecondary
+                            )
+
                             Row(modifier = Modifier.fillMaxWidth()) {
                                 LiveMetric("Distancia", Formatters.km(recordingState.distanceKm), Modifier.weight(1f), Icons.Rounded.Route)
                                 LiveMetric("Tiempo", Formatters.durationShort(recordingState.elapsedSeconds), Modifier.weight(1f), Icons.Rounded.Timer)
@@ -410,9 +454,9 @@ fun TripsScreen(
                         }
                         if (permissionDeniedNote) {
                             Text(
-                                text = "Se necesita permiso de ubicación para grabar viajes GPS. Puedes seguir registrando viajes manualmente o importar GPX.",
+                                text = "Sin permiso de ubicación no podemos grabar el GPS, y no pasa nada: puedes registrar el viaje manual o importar un GPX. Si quieres, activa la ubicación en Ajustes y vuelve cuando gustes.",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = NxRed
+                                color = TextSecondary
                             )
                         }
                     }
@@ -459,8 +503,10 @@ fun TripsScreen(
                 item {
                     EmptyNxState(
                         icon = Icons.Rounded.Route,
-                        title = "Aún sin viajes",
-                        message = "Graba tu primer recorrido con GPS, importa un archivo GPX o anota un viaje manual."
+                        title = "Aún sin viajes, y está bien",
+                        message = "Cuando quieras, graba un recorrido con GPS o anota uno manual. Sin presión y sin rachas que cuidar.",
+                        actionLabel = "Registrar viaje manual",
+                        onAction = onAddManualTrip
                     )
                 }
             } else if (!recordingFocus) {

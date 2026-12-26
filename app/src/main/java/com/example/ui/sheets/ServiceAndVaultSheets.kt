@@ -520,7 +520,7 @@ fun IssueSheet(
     NxBottomSheet(onDismiss = onDismiss) {
         SheetHeader(
             title = if (existing == null) "Reportar incidencia" else "Editar incidencia",
-            subtitle = "Permanecerá abierta hasta que la marques como resuelta.",
+            subtitle = "Anótalo para no olvidarlo; lo marcas resuelto cuando puedas, sin prisa.",
             onCancel = onDismiss,
             icon = Icons.Rounded.WarningAmber,
             accent = NxRed
