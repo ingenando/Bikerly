@@ -117,6 +117,18 @@ fun BikerlyApp(vm: BikerlyViewModel = viewModel(), shortcutAction: String? = nul
     val tutorialPrefs = remember { context.getSharedPreferences("copiloto_nx", Context.MODE_PRIVATE) }
     var tutorialSeen by remember { mutableStateOf(tutorialPrefs.getBoolean("tutorial_seen", false)) }
 
+    LaunchedEffect(selectedTab, subScreen, activeSheet) {
+        val sub = when (subScreen) {
+            SubScreen.None -> "ninguna"
+            SubScreen.Expenses -> "gastos"
+            SubScreen.DocumentVault -> "boveda"
+            SubScreen.BikeProfile -> "perfil_moto"
+            is SubScreen.TripDetail -> "detalle_viaje"
+        }
+        val sheet = activeSheet.javaClass.simpleName
+        AppLog.log("navegacion", "pestana=${selectedTab.name} subpantalla=$sub hoja=$sheet")
+    }
+
     LaunchedEffect(state.statusMessage) {
         if (state.statusMessage != null) {
             delay(3600)

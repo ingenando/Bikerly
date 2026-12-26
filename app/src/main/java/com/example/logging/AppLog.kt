@@ -31,9 +31,14 @@ object AppLog {
 
     fun init(context: Context) {
         val appContext = context.applicationContext
-        if (logFile == null) {
-            val dir = File(appContext.filesDir, "logs").apply { mkdirs() }
-            logFile = File(dir, "copiloto-nx.log")
+        synchronized(this) {
+            if (logFile == null) {
+                val dir = File(appContext.filesDir, "logs").apply { mkdirs() }
+                logFile = File(dir, "copiloto-nx.log").apply {
+                    // Create on app start so export is never a 0-byte surprise.
+                    if (!exists()) createNewFile()
+                }
+            }
         }
         if (!headerWrittenForProcess) {
             headerWrittenForProcess = true
@@ -84,7 +89,13 @@ object AppLog {
             synchronized(this) {
                 rotateIfNeeded(file)
                 val time = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
-                file.appendText("$time ${level.name} [$event] ${sanitize(detail)}\n")
+                // Write + flush + sync per event: a freeze/kill right after
+                // the event must not lose it (scroll bug left no trace).
+                java.io.FileOutputStream(file, true).use { out ->
+                    out.write("$time ${level.name} [$event] ${sanitize(detail)}\n".toByteArray(Charsets.UTF_8))
+                    out.flush()
+                    runCatching { out.fd.sync() }
+                }
             }
         }
     }
@@ -130,7 +141,9 @@ object AppLog {
             .getBoolean("diagnostic_detailed", false)
 
     fun exportText(context: Context, detailedOverride: Boolean? = null): String {
-        init(context); logEnvironment(context)
+        init(context)
+        log("diagnostico", "exportación solicitada detallado=${detailedOverride ?: isDetailedEnabled(context)}")
+        logEnvironment(context)
         val detailed = detailedOverride ?: isDetailedEnabled(context)
         val raw = logFile?.takeIf { it.exists() }?.readText().orEmpty()
         // Un solo encabezado: se quitan encabezados viejos por proceso.

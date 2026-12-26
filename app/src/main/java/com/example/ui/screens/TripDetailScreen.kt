@@ -53,9 +53,11 @@ import com.example.domain.Formatters
 import com.example.gps.PlaceNames
 import com.example.gps.TripMetricsAnalyzer
 import com.example.ui.components.AltitudeProfileChart
+import com.example.ui.components.rememberLoggedLazyListState
 import com.example.ui.components.ExampleBadge
 import com.example.ui.components.RoadBandBreakdownBar
 import com.example.ui.components.RouteMapCanvas
+import com.example.ui.components.rememberRouteMapView
 import com.example.ui.components.SpeedProfileChart
 import com.example.ui.theme.NxOutline
 import com.example.ui.theme.GroupDivider
@@ -83,10 +85,12 @@ fun TripDetailScreen(
         trip.estimatedCost * (metrics.distanceKm / trip.distanceKm)
     } else trip.estimatedCost
     val startMs = trip.startTimeMillis.takeIf { it > 0 } ?: trip.dateMillis
+    val routeMapView = rememberRouteMapView()
     val endMs = trip.endTimeMillis.takeIf { it > 0 } ?: (startMs + trip.totalTimeSeconds * 1000L)
 
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
+            state = rememberLoggedLazyListState("detalle_viaje"),
             modifier = Modifier
                 .widthIn(max = 600.dp)
                 .fillMaxSize()
@@ -167,7 +171,7 @@ fun TripDetailScreen(
             // Offline Vector Route Map
             if (points.size >= 2) {
                 item {
-                    RouteMapCanvas(points = points)
+                    RouteMapCanvas(points = points, externalMapView = routeMapView)
                 }
             }
 

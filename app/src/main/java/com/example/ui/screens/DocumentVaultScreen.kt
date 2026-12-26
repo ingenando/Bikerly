@@ -51,6 +51,7 @@ import com.example.data.DocumentType
 import com.example.domain.BikerlyCalculator
 import com.example.domain.Formatters
 import com.example.ui.components.EmptyNxState
+import com.example.ui.components.rememberLoggedLazyListState
 import com.example.ui.components.ExampleBadge
 import com.example.ui.components.NxCard
 import com.example.ui.components.StatusPill
@@ -83,6 +84,7 @@ fun DocumentVaultScreen(
 
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
+            state = rememberLoggedLazyListState("boveda"),
             modifier = Modifier
                 .widthIn(max = 620.dp)
                 .fillMaxSize()

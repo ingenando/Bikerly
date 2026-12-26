@@ -76,6 +76,7 @@ import java.util.Calendar
 import kotlin.math.PI
 import kotlin.math.sin
 import com.example.ui.components.ExampleBanner
+import com.example.ui.components.rememberLoggedLazyListState
 import com.example.ui.state.BikerlyUiState
 import com.example.ui.theme.GroupDivider
 import com.example.ui.theme.NxBlue
@@ -129,6 +130,7 @@ fun HomeScreen(
 
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
+            state = rememberLoggedLazyListState("inicio"),
             modifier = Modifier
                 .widthIn(max = 560.dp)
                 .fillMaxSize()

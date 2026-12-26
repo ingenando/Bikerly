@@ -91,6 +91,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.example.domain.Formatters
 import com.example.ui.components.ExampleBadge
+import com.example.ui.components.rememberLoggedLazyListState
 import com.example.ui.components.NxCard
 import com.example.ui.components.NxSettingsSection
 import com.example.ui.components.GroupedRow
@@ -316,6 +317,7 @@ fun SettingsScreen(
 
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
+            state = rememberLoggedLazyListState("ajustes"),
             modifier = Modifier
                 .widthIn(max = 620.dp)
                 .fillMaxSize()

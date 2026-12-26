@@ -65,6 +65,7 @@ import com.example.data.ServiceLogEntity
 import com.example.domain.Formatters
 import com.example.domain.ReminderStatus
 import com.example.ui.components.EmptyNxState
+import com.example.ui.components.rememberLoggedLazyListState
 import com.example.ui.components.ExampleBadge
 import com.example.ui.components.ExampleBanner
 import com.example.ui.components.NxCard
@@ -110,6 +111,7 @@ fun ServicesScreen(
 
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
+            state = rememberLoggedLazyListState("servicios"),
             modifier = Modifier
                 .widthIn(max = 620.dp)
                 .fillMaxSize()

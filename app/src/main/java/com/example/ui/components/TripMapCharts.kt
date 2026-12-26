@@ -63,14 +63,71 @@ import kotlin.math.cos
  * loading per point. The preview is non-interactive inside scrolling lists,
  * which removes the Compose scroll vs MapView touch freeze/crash.
  */
+/**
+ * Creates the MapView at screen level (outside LazyColumn items) so scrolling
+ * it off-screen does not dispose/recreate it — recreation on scroll-back was
+ * part of the freeze. Lifecycle is tied to the screen, not the list item.
+ */
+@Composable
+fun rememberRouteMapView(): MapView {
+    val context = LocalContext.current
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    val mapView = remember { createRouteMapView(context) }
+    DisposableEffect(mapView, lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            when (event) {
+                androidx.lifecycle.Lifecycle.Event.ON_RESUME -> runCatching { mapView.onResume() }
+                androidx.lifecycle.Lifecycle.Event.ON_PAUSE -> runCatching { mapView.onPause() }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        runCatching { mapView.onResume() }
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            runCatching { mapView.onPause() }
+            runCatching { mapView.onDetach() }
+            com.example.logging.AppLog.log("mapa", "MapView liberado al salir de pantalla")
+        }
+    }
+    return mapView
+}
+
+private fun createRouteMapView(context: android.content.Context): MapView {
+    val config = Configuration.getInstance()
+    config.load(context, context.getSharedPreferences("osmdroid", android.content.Context.MODE_PRIVATE))
+    config.userAgentValue = "CopilotoNX/1.6.4 (Android; com.cloudnx.copiloto)"
+    config.osmdroidBasePath = java.io.File(context.cacheDir, "osmdroid").apply { mkdirs() }
+    config.osmdroidTileCache = java.io.File(config.osmdroidBasePath, "tiles").apply { mkdirs() }
+    config.tileFileSystemCacheMaxBytes = 80L * 1024L * 1024L
+    com.example.logging.AppLog.init(context)
+    com.example.logging.AppLog.log("mapa", "MapView creado una vez, toques desactivados para no robar scroll")
+    return object : MapView(context) {
+        override fun dispatchTouchEvent(event: android.view.MotionEvent?): Boolean = false
+        override fun onTouchEvent(event: android.view.MotionEvent?): Boolean = false
+    }.apply {
+        setTileSource(TileSourceFactory.MAPNIK)
+        setUseDataConnection(true)
+        setMultiTouchControls(false)
+        setBuiltInZoomControls(false)
+        isClickable = false
+        isEnabled = false
+        isFocusable = false
+        isHorizontalMapRepetitionEnabled = false
+        isVerticalMapRepetitionEnabled = false
+        minZoomLevel = 3.0
+        maxZoomLevel = 19.0
+    }
+}
+
 @Composable
 fun RouteMapCanvas(
     points: List<TripPoint>,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    externalMapView: MapView
 ) {
     val shape = RoundedCornerShape(20.dp)
     val context = LocalContext.current
-    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -85,30 +142,10 @@ fun RouteMapCanvas(
             }
             return@Box
         }
-        val mapView = remember {
-            val config = Configuration.getInstance()
-            config.load(context, context.getSharedPreferences("osmdroid", android.content.Context.MODE_PRIVATE))
-            config.userAgentValue = "CopilotoNX/1.4.0 (Android; com.cloudnx.copiloto)"
-            config.osmdroidBasePath = java.io.File(context.cacheDir, "osmdroid").apply { mkdirs() }
-            config.osmdroidTileCache = java.io.File(config.osmdroidBasePath, "tiles").apply { mkdirs() }
-            config.tileFileSystemCacheMaxBytes = 80L * 1024L * 1024L
-            com.example.logging.AppLog.init(context)
-            com.example.logging.AppLog.logThrottled("mapa_creado", 60_000L, "mapa", "MapView creado una vez")
-            MapView(context).apply {
-                setTileSource(TileSourceFactory.MAPNIK)
-                setUseDataConnection(true)
-                // Non-interactive preview: parent LazyColumn owns scrolling.
-                setMultiTouchControls(false)
-                setBuiltInZoomControls(false)
-                isClickable = false
-                isFocusable = false
-                isHorizontalMapRepetitionEnabled = false
-                isVerticalMapRepetitionEnabled = false
-                minZoomLevel = 3.0
-                maxZoomLevel = 19.0
-            }
-        }
+        val mapView = externalMapView
         val routeLine = remember(mapView) {
+            // Item may recompose after scrolling away; avoid duplicate overlays.
+            mapView.overlays.clear()
             Polyline(mapView).apply {
                 outlinePaint.color = android.graphics.Color.rgb(37, 99, 235)
                 outlinePaint.strokeWidth = 11f
@@ -119,22 +156,6 @@ fun RouteMapCanvas(
         }
         val startMarker = remember(mapView) { Marker(mapView).also { mapView.overlays.add(it) } }
         val endMarker = remember(mapView) { Marker(mapView).also { mapView.overlays.add(it) } }
-        DisposableEffect(mapView, lifecycleOwner) {
-            val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-                when (event) {
-                    androidx.lifecycle.Lifecycle.Event.ON_RESUME -> runCatching { mapView.onResume() }
-                    androidx.lifecycle.Lifecycle.Event.ON_PAUSE -> runCatching { mapView.onPause() }
-                    else -> Unit
-                }
-            }
-            lifecycleOwner.lifecycle.addObserver(observer)
-            runCatching { mapView.onResume() }
-            onDispose {
-                lifecycleOwner.lifecycle.removeObserver(observer)
-                runCatching { mapView.onPause() }
-                runCatching { mapView.onDetach() }
-            }
-        }
         AndroidView(
             factory = { mapView },
             update = { view ->
@@ -244,7 +265,7 @@ fun SpeedProfileChart(
     points: List<TripPoint>,
     modifier: Modifier = Modifier
 ) {
-    val speeds = com.example.gps.TripMetricsAnalyzer.normalizedPoints(points).map { it.speedKmh }
+    val speeds = remember(points) { com.example.gps.TripMetricsAnalyzer.normalizedPoints(points).map { it.speedKmh } }
     if (speeds.size < 2) return
     val maxSpd = speeds.maxOrNull()?.coerceAtLeast(20.0) ?: 60.0
 
@@ -300,7 +321,7 @@ fun AltitudeProfileChart(
     points: List<TripPoint>,
     modifier: Modifier = Modifier
 ) {
-    val alts = com.example.gps.TripMetricsAnalyzer.normalizedPoints(points).mapNotNull { it.altitudeM }
+    val alts = remember(points) { com.example.gps.TripMetricsAnalyzer.normalizedPoints(points).mapNotNull { it.altitudeM } }
     if (alts.size < 2) return
     val minAlt = alts.minOrNull() ?: 0.0
     val maxAlt = alts.maxOrNull() ?: minAlt

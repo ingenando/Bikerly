@@ -80,6 +80,7 @@ import com.example.gps.LiveRecordingState
 import com.example.gps.PlaceNames
 import com.example.gps.TripRecordingService
 import com.example.ui.components.EmptyNxState
+import com.example.ui.components.rememberLoggedLazyListState
 import com.example.ui.components.ExampleBadge
 import com.example.ui.components.ExampleBanner
 import com.example.ui.components.GroupCaption
@@ -166,6 +167,7 @@ fun TripsScreen(
 
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
+            state = rememberLoggedLazyListState("viajes"),
             modifier = Modifier
                 .widthIn(max = 600.dp)
                 .fillMaxSize()

@@ -46,6 +46,7 @@ import com.example.data.ExpenseEntity
 import com.example.domain.ExpenseSource
 import com.example.domain.Formatters
 import com.example.ui.components.CategoryDonutChart
+import com.example.ui.components.rememberLoggedLazyListState
 import com.example.ui.components.EmptyNxState
 import com.example.ui.components.ExampleBadge
 import com.example.ui.components.NxCard
@@ -76,6 +77,7 @@ fun ExpensesScreen(
 
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
+            state = rememberLoggedLazyListState("gastos"),
             modifier = Modifier
                 .widthIn(max = 620.dp)
                 .fillMaxSize()
