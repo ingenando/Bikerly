@@ -68,7 +68,8 @@ data class LiveRecordingState(
     val lastLocationAtMillis: Long = 0L,
     val pendingOdometerTripId: Long? = null,
     val pendingSuggestedOdometerKm: Double? = null,
-    val pendingGpsDistanceKm: Double = 0.0
+    val pendingGpsDistanceKm: Double = 0.0,
+    val isSavingTrip: Boolean = false
 )
 
 object TripRecordingStateHolder {
@@ -538,7 +539,7 @@ class TripRecordingService : Service() {
         // Publish the end of recording synchronously so the UI leaves the
         // recording panel on the first Finalizar tap.
         TripRecordingStateHolder.update {
-            LiveRecordingState(statusText = "Guardando viaje…")
+            LiveRecordingState(statusText = "Guardando viaje… calculando ruta y distancia", isSavingTrip = true)
         }
         // Always persist a user-finished trip, even a short/stationary test
         // with fewer than two GPS points. The old >=2-points gate silently
@@ -640,7 +641,7 @@ class TripRecordingService : Service() {
                 "Grabación de viajes GPS",
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "Muestra el estado mientras grabas un viaje en Bikerly."
+                description = "Muestra el estado mientras grabas un viaje."
                 setShowBadge(false)
             }
             val nm = getSystemService(NotificationManager::class.java)
@@ -681,9 +682,9 @@ class TripRecordingService : Service() {
         )
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("Copiloto NX · Viaje en curso")
+            .setContentTitle("Viaje en curso")
             .setContentText(contentText)
-            .setSmallIcon(android.R.drawable.ic_menu_mylocation)
+            .setSmallIcon(com.example.R.drawable.ic_stat_viaje_gps)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(openPi)

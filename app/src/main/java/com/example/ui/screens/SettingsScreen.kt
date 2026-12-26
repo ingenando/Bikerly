@@ -148,6 +148,7 @@ fun SettingsScreen(
     var driveState by remember { mutableStateOf(DriveBackup.state(context)) }
     var autoDrive by remember { mutableStateOf(driveState.autoEnabled) }
     var driveBusy by remember { mutableStateOf(false) }
+    var processingLabel by remember { mutableStateOf<String?>(null) }
     var confirmDriveRestore by remember { mutableStateOf(false) }
     var confirmDriveDisconnect by remember { mutableStateOf(false) }
     fun refreshDrive() {
@@ -313,7 +314,16 @@ fun SettingsScreen(
             checkForUpdates()
         }
     }
-    val logExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri -> if (uri != null) AppLog.exportTo(context, uri) }
+    val logExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+        if (uri != null) {
+            processingLabel = "Exportando registro…"
+            scope.launch {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { AppLog.exportTo(context, uri) }
+                processingLabel = null
+                onShowStatus("Registro exportado. Ya puedes compartirlo donde quieras.")
+            }
+        }
+    }
 
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
@@ -337,6 +347,18 @@ fun SettingsScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextSecondary
                     )
+                }
+            }
+
+            if (processingLabel != null || driveBusy || diagnosticBusy) {
+                item {
+                    Surface(shape = RoundedCornerShape(22.dp), color = NxSurfaceElevated, modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(processingLabel ?: if (diagnosticBusy) "Enviando diagnóstico…" else "Trabajando en Drive…", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                            Text("Esto es el avance real de la tarea; te avisamos en cuanto termine.", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        }
+                    }
                 }
             }
 
@@ -478,6 +500,7 @@ fun SettingsScreen(
                             onClick = {
                                 if (!driveBusy) {
                                     driveBusy = true
+                                    processingLabel = "Respaldando en Drive…"
                                     scope.launch {
                                         runCatching {
                                             DriveBackup.backupNow(context, onExportBackupJson())
@@ -489,6 +512,7 @@ fun SettingsScreen(
                                             onShowStatus(driveError(e))
                                         }
                                         driveBusy = false
+                                        processingLabel = null
                                     }
                                 }
                             },
@@ -608,8 +632,10 @@ fun SettingsScreen(
                         leadingBg = NxMintSoft,
                         showChevron = true,
                         onClick = {
+                            processingLabel = "Preparando diagnóstico…"
                             scope.launch {
                                 val text = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { AppLog.exportText(context) }
+                                processingLabel = null
                                 val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
                                     type = "text/plain"
                                     putExtra(android.content.Intent.EXTRA_SUBJECT, "Diagnóstico Copiloto NX")

@@ -49,6 +49,7 @@ import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -193,6 +194,18 @@ fun TripsScreen(
 
             if (state.hasExampleData) {
                 item { ExampleBanner(onClearExamples = onClearExamples) }
+            }
+
+            if (recordingState.isSavingTrip) {
+                item {
+                    Surface(shape = RoundedCornerShape(22.dp), color = com.example.ui.theme.NxSurface, border = BorderStroke(0.5.dp, NxOutline), modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("Guardando viaje…", style = MaterialTheme.typography.titleLarge, color = TextPrimary)
+                            Text("Estamos calculando la ruta y la distancia. No cierres la app; en un momento te confirmamos que quedó guardado.", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        }
+                    }
+                }
             }
 
             if (recordingState.pendingOdometerTripId != null &&

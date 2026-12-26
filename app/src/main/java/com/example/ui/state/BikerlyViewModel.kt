@@ -411,6 +411,7 @@ class BikerlyViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun exportBackup(uri: Uri) {
+        _statusMessage.value = "Guardando respaldo…"
         viewModelScope.launch {
             runCatching {
                 val json = repository.exportBackupJson()
@@ -425,6 +426,7 @@ class BikerlyViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun importBackup(uri: Uri) {
+        _statusMessage.value = "Restaurando respaldo…"
         viewModelScope.launch {
             runCatching {
                 val text = withContext(Dispatchers.IO) {
