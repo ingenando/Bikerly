@@ -250,6 +250,7 @@ private fun WelcomeStep(
     onRestoreBackup: (Uri) -> Unit
 ) {
     val previewPainter = if (LocalInspectionMode.current) painterResource(R.drawable.img_onboarding_moto) else null
+    val restoreLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) onRestoreBackup(uri) }
     Column(
         modifier = Modifier
             .widthIn(max = 560.dp)
