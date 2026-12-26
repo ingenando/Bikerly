@@ -336,8 +336,8 @@ class TripRecordingService : Service() {
         if (!hasLocationPermission()) return
         try {
             val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 1000L)
-                .setMinUpdateIntervalMillis(500L)
-                .setMaxUpdateDelayMillis(2000L)
+                .setMinUpdateIntervalMillis(1000L)
+                .setMaxUpdateDelayMillis(0L)
                 .setMinUpdateDistanceMeters(0f)
                 .setWaitForAccurateLocation(false)
                 .build()
@@ -399,6 +399,19 @@ class TripRecordingService : Service() {
             accuracyM = accuracy
         )
 
+        // Velocímetro: loc.speed directo con suavizado ligero. Si la lectura
+        // no trae velocidad o es imprecisa, se conserva la anterior; nunca se
+        // promedia con 0. La distancia/estadísticas siguen usando segmentos.
+        if (loc.hasSpeed() && accuracy != null && accuracy <= 30f) {
+            smoothedSpeedKmh = when {
+                sensorSpeed < 2.0 -> 0.0
+                smoothedSpeedKmh == 0.0 -> sensorSpeed
+                else -> smoothedSpeedKmh * 0.3 + sensorSpeed * 0.7
+            }
+            lastAcceptedAtMillis = System.currentTimeMillis()
+            TripRecordingStateHolder.update { it.copy(currentSpeedKmh = smoothedSpeedKmh, lastAccuracyM = accuracy, lastLocationAtMillis = lastAcceptedAtMillis) }
+        }
+
         synchronized(collectedPoints) {
             val last = collectedPoints.lastOrNull()
             var segmentSpeed = sensorSpeed
@@ -443,8 +456,7 @@ class TripRecordingService : Service() {
                     last.latitude, last.longitude, pt.latitude, pt.longitude
                 )
                 if (!segment.isMoving && movedKm < 0.004 && intervalMs < 8_000L) {
-                    smoothedSpeedKmh *= 0.55
-                    if (smoothedSpeedKmh < 1.0) smoothedSpeedKmh = 0.0
+                    if (sensorSpeed < 2.0) smoothedSpeedKmh = 0.0
                     lastAcceptedAtMillis = System.currentTimeMillis()
                     TripRecordingStateHolder.update {
                         it.copy(
@@ -463,14 +475,6 @@ class TripRecordingService : Service() {
             lastAcceptedAtMillis = System.currentTimeMillis()
 
             // Live speed smoothing: fast attack, gentle release, no instant 0.
-            val alpha = when {
-                collectedPoints.size <= 2 -> 1.0
-                intervalMs >= 4_000L -> 0.85 // intervalo degradado: manda el segmento derivado
-                segmentSpeed >= smoothedSpeedKmh -> 0.65
-                segmentSpeed <= 0.5 -> 0.45
-                else -> 0.45
-            }
-            smoothedSpeedKmh = smoothedSpeedKmh * (1.0 - alpha) + segmentSpeed * alpha
             if (smoothedSpeedKmh < 0.8 && segmentSpeed < 0.8) smoothedSpeedKmh = 0.0
 
             val avgSpeed = if (liveMovingSeconds > 0) {

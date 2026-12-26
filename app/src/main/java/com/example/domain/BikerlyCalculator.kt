@@ -175,68 +175,19 @@ object BikerlyCalculator {
             }
         }
 
-        val totalConfirmedKm = confirmedSegments.sumOf { it.first }
-        val totalConfirmedLiters = confirmedSegments.sumOf { it.second }
+        // Lleno a lleno medido: últimos 3 tramos, ponderados por litros.
+        // Pasajero/tráfico ya están dentro de la medición; no se reajusta con
+        // porcentajes fijos ni se inventa consumo desde GPS/litros.
+        val recentSegments = confirmedSegments.takeLast(3)
+        val totalConfirmedKm = recentSegments.sumOf { it.first }
+        val totalConfirmedLiters = recentSegments.sumOf { it.second }
         val confirmedAvg = if (totalConfirmedLiters > 0.0) totalConfirmedKm / totalConfirmedLiters else null
-
-        // Adaptive consumption learning combining full-to-full + GPS trips + daily check-ins
-        val gpsTrips = trips.filter { it.hasGpsData && it.distanceKm > 0.1 }
-        val recentCheckIns = checkIns.take(14)
-        var adjustmentFactor = 1.0
-        val signalsUsed = mutableListOf<String>()
-
-        if (recentCheckIns.isNotEmpty()) {
-            val passengerRatio = recentCheckIns.count { it.hasPassenger }.toDouble() / recentCheckIns.size
-            val trafficRatio = recentCheckIns.count { it.heavyTraffic }.toDouble() / recentCheckIns.size
-            val loadRatio = recentCheckIns.count { it.hasExtraLoad }.toDouble() / recentCheckIns.size
-            val cityRatio = recentCheckIns.count { it.routeType == "Ciudad" }.toDouble() / recentCheckIns.size
-            val hwyRatio = recentCheckIns.count { it.routeType == "Carretera" }.toDouble() / recentCheckIns.size
-
-            adjustmentFactor -= passengerRatio * 0.05
-            adjustmentFactor -= trafficRatio * 0.07
-            adjustmentFactor -= loadRatio * 0.04
-            adjustmentFactor -= cityRatio * 0.03
-            adjustmentFactor += hwyRatio * 0.04
-            signalsUsed.add("${recentCheckIns.size} cierres del día")
-        }
-
-        if (gpsTrips.isNotEmpty()) {
-            val totalGpsDist = gpsTrips.sumOf { it.distanceKm }
-            val totalStops = gpsTrips.sumOf { it.stopCount }
-            val stopsPerKm = if (totalGpsDist > 0.5) totalStops / totalGpsDist else 0.0
-            if (stopsPerKm > 0.8) {
-                adjustmentFactor -= 0.04
-            } else if (stopsPerKm < 0.25 && gpsTrips.any { it.highwayDistanceKm > it.urbanDistanceKm }) {
-                adjustmentFactor += 0.03
-            }
-            signalsUsed.add("${gpsTrips.size} viajes GPS")
-        }
-
-        adjustmentFactor = adjustmentFactor.coerceIn(0.80, 1.15)
-        val learnedAvg = when {
-            confirmedAvg != null -> confirmedAvg * adjustmentFactor
-            totalGpsDist(trips) > 10.0 && sortedAsc.isNotEmpty() -> {
-                val sumLiters = sortedAsc.sumOf { it.liters }.coerceAtLeast(0.5)
-                (totalGpsDist(trips) / sumLiters).coerceIn(12.0, 60.0)
-            }
-            else -> null
-        }
-
-        val overallStatus = when {
-            confirmedAvg != null -> FuelStatus.CONFIRMED
-            learnedAvg != null || sortedAsc.isNotEmpty() -> FuelStatus.ESTIMATED
-            else -> FuelStatus.INSUFFICIENT
-        }
-
-        val learningSummary = when {
-            confirmedAvg != null && signalsUsed.isNotEmpty() ->
-                "Estimado con lleno a lleno + ${signalsUsed.joinToString(" y ")}"
-            confirmedAvg != null ->
-                "Estimado con método lleno a lleno (${confirmedSegments.size} tramo${if (confirmedSegments.size > 1) "s" else ""})"
-            learnedAvg != null ->
-                "Estimado preliminar usando distancia GPS/cargas"
-            else ->
-                "Registra cargas lleno a lleno o viajes GPS para aprender tu consumo"
+        val learnedAvg = confirmedAvg
+        val overallStatus = if (confirmedAvg != null) FuelStatus.CONFIRMED else FuelStatus.INSUFFICIENT
+        val learningSummary = if (confirmedAvg != null) {
+            "Confirmado lleno a lleno · últimos ${recentSegments.size} tramo${if (recentSegments.size > 1) "s" else ""}"
+        } else {
+            "Datos insuficientes: registra dos cargas a tanque lleno con odómetro"
         }
 
         val activeAvg = learnedAvg ?: confirmedAvg
@@ -251,10 +202,6 @@ object BikerlyCalculator {
             val kmSinceFull = (currentOdo - lastFullLog.odometerKm).coerceAtLeast(0.0)
             val consumedSinceFull = kmSinceFull / activeAvg
             (tankCapacity + accumulatedLitersSinceFull - consumedSinceFull).coerceIn(0.0, tankCapacity)
-        } else if (lastFullLog != null && currentOdo != null && lastFullLog.odometerKm != null) {
-            val kmSinceFull = (currentOdo - lastFullLog.odometerKm).coerceAtLeast(0.0)
-            val approxUsed = kmSinceFull / 30.0
-            (tankCapacity + accumulatedLitersSinceFull - approxUsed).coerceIn(0.0, tankCapacity)
         } else {
             null
         }
