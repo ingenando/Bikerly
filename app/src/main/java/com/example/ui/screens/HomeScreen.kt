@@ -1,5 +1,14 @@
 package com.example.ui.screens
 
+import android.provider.Settings
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -37,14 +46,20 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -58,6 +73,8 @@ import com.example.gps.PlaceNames
 import coil.compose.AsyncImage
 import java.io.File
 import java.util.Calendar
+import kotlin.math.PI
+import kotlin.math.sin
 import com.example.ui.components.ExampleBanner
 import com.example.ui.state.BikerlyUiState
 import com.example.ui.theme.GroupDivider
@@ -234,14 +251,25 @@ fun HomeScreen(
                             Text("Toca para actualizar", color = NxBlue, style = MaterialTheme.typography.labelMedium)
                         }
                     }
-                    Surface(shape = RoundedCornerShape(20.dp), color = NxCard, onClick = onQuickFuel, modifier = Modifier.weight(1f)) {
-                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(modifier = Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(NxMintSoft), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.LocalGasStation, contentDescription = null, tint = NxMint, modifier = Modifier.size(19.dp)) }
-                                Spacer(Modifier.width(8.dp)); Text("Autonomía", color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
+                    Surface(
+                        shape = RoundedCornerShape(20.dp), color = NxCard, onClick = onQuickFuel,
+                        modifier = Modifier.weight(1f).semantics {
+                            contentDescription = fuelPercent?.let { "Autonomía estimada, tanque al ${(it * 100).toInt()} por ciento estimado" }
+                                ?: "Autonomía sin estimación todavía, registra una carga a tanque lleno"
+                        }
+                    ) {
+                        Box(modifier = Modifier.clip(RoundedCornerShape(20.dp))) {
+                            // Animated tank fill: waves rise to the estimated level.
+                            // No percent yet = no fill invented, just the empty card.
+                            if (fuelPercent != null) TankWaveFill(percent = fuelPercent)
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Box(modifier = Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(NxMintSoft), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.LocalGasStation, contentDescription = null, tint = NxMint, modifier = Modifier.size(19.dp)) }
+                                    Spacer(Modifier.width(8.dp)); Text("Autonomía", color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
+                                }
+                                Text(summary.estimatedRangeKm?.let { Formatters.km(it) } ?: "— km", color = TextPrimary, style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold).tabular(), maxLines = 1)
+                                Text(fuelPercent?.let { "Tanque ${(it*100).toInt()}% · estimado" } ?: "Sin estimación · tanque lleno", color = TextSecondary, style = MaterialTheme.typography.labelMedium, maxLines = 2)
                             }
-                            Text(summary.estimatedRangeKm?.let { Formatters.km(it) } ?: "— km", color = TextPrimary, style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold).tabular(), maxLines = 1)
-                            Text(fuelPercent?.let { "Tanque ${(it*100).toInt()}% · estimado" } ?: "Registra una carga", color = TextTertiary, style = MaterialTheme.typography.labelMedium, maxLines = 1)
                         }
                     }
                 }
@@ -552,5 +580,49 @@ private fun QuickAction(
                 maxLines = 1
             )
         }
+    }
+}
+
+/**
+ * Gentle wave fill for the autonomy card. Level height follows the estimated
+ * tank percentage and lowers as it drops. Respects the system animator
+ * duration scale: with animations off (reduced motion) the fill is static.
+ */
+@Composable
+private fun TankWaveFill(percent: Float) {
+    val context = LocalContext.current
+    val animationsEnabled = remember {
+        Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f
+    }
+    val level by animateFloatAsState(
+        targetValue = percent.coerceIn(0f, 1f),
+        animationSpec = tween(durationMillis = if (animationsEnabled) 900 else 0),
+        label = "tankLevel"
+    )
+    val phase = if (animationsEnabled) {
+        val transition = rememberInfiniteTransition(label = "tankWave")
+        val animated by transition.animateFloat(
+            initialValue = 0f, targetValue = (2 * PI).toFloat(),
+            animationSpec = infiniteRepeatable(tween(6000, easing = LinearEasing), RepeatMode.Restart),
+            label = "tankWavePhase"
+        )
+        animated
+    } else 0f
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        if (level <= 0f) return@Canvas
+        val baseY = size.height * (1f - level)
+        val amplitude = 5.dp.toPx()
+        fun wavePath(phaseOffset: Float, ampScale: Float): Path = Path().apply {
+            moveTo(0f, baseY)
+            val steps = 48
+            for (i in 0..steps) {
+                val x = size.width * i / steps
+                val y = baseY + sin((x / size.width) * 2f * PI.toFloat() + phase + phaseOffset) * amplitude * ampScale
+                lineTo(x, y)
+            }
+            lineTo(size.width, size.height); lineTo(0f, size.height); close()
+        }
+        drawPath(wavePath(PI.toFloat(), 0.7f), color = NxCyan.copy(alpha = 0.16f))
+        drawPath(wavePath(0f, 1f), color = NxBlue.copy(alpha = 0.28f))
     }
 }
