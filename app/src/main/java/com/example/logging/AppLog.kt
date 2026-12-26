@@ -42,7 +42,7 @@ object AppLog {
         }
     }
 
-    private fun header(context: Context): String {
+    private fun header(context: Context, detailed: Boolean = false): String {
         val now = SimpleDateFormat("yyyy-MM-dd HH:mm:ss Z", Locale.US).format(Date())
         return buildString {
             appendLine("===== Copiloto NX · registro de diagnóstico =====")
@@ -50,7 +50,10 @@ object AppLog {
             appendLine("app=${BuildConfig.APPLICATION_ID} version=${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
             appendLine("android=${Build.VERSION.RELEASE} sdk=${Build.VERSION.SDK_INT}")
             appendLine("dispositivo=${Build.MANUFACTURER} ${Build.MODEL}")
-            appendLine("privacidad=sin coordenadas, placas, correos, tokens ni contraseñas")
+            appendLine(
+                if (detailed) "privacidad=detallado activado por el usuario (puede incluir coordenadas); sin placas, correos, tokens ni contraseñas"
+                else "privacidad=sin coordenadas, placas, correos, tokens ni contraseñas"
+            )
             appendLine("================================================")
         }
     }
@@ -122,16 +125,19 @@ object AppLog {
         }
     }
 
-    fun exportText(context: Context): String {
-        init(context); logEnvironment(context)
-        val detailed = context.getSharedPreferences("copiloto_nx", Context.MODE_PRIVATE)
+    fun isDetailedEnabled(context: Context): Boolean =
+        context.getSharedPreferences("copiloto_nx", Context.MODE_PRIVATE)
             .getBoolean("diagnostic_detailed", false)
+
+    fun exportText(context: Context, detailedOverride: Boolean? = null): String {
+        init(context); logEnvironment(context)
+        val detailed = detailedOverride ?: isDetailedEnabled(context)
         val raw = logFile?.takeIf { it.exists() }?.readText().orEmpty()
         // Un solo encabezado: se quitan encabezados viejos por proceso.
         val body = raw.replace(Regex("(?m)^===== Copiloto NX.*?(^=+$\n)?", RegexOption.DOT_MATCHES_ALL), "")
             .replace(Regex("(?m)^(fecha|app|android|dispositivo|privacidad)=.*\n"), "")
             .trim().ifBlank { "Sin registros todavía." }
-        val text = header(context) + body + "\n"
+        val text = header(context, detailed) + body + "\n"
         return if (detailed) sanitizeSecretsOnly(text) else sanitize(text, Int.MAX_VALUE)
     }
 
