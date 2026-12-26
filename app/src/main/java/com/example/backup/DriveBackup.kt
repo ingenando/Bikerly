@@ -29,8 +29,6 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
-import org.json.JSONObject
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -135,12 +133,10 @@ object DriveBackup {
         val email = state(context).email
         if (!email.isNullOrBlank()) {
             runCatching {
-                Identity.getAuthorizationClient(context).revokeAccess(
-                    RevokeAccessRequest.builder()
-                        .setAccount(Account(email, "com.google"))
-                        .setScopes(listOf(Scope(SCOPE)))
-                        .build()
-                ).awaitTask()
+                val revokeBuilder = RevokeAccessRequest.builder()
+                revokeBuilder.setAccount(Account(email, "com.google"))
+                revokeBuilder.setScopes(listOf(Scope(SCOPE)))
+                Identity.getAuthorizationClient(context).revokeAccess(revokeBuilder.build()).awaitTask()
             }.onFailure {
                 AppLog.warn("drive", "revocación remota no confirmada tipo=${it.javaClass.simpleName}")
             }
@@ -218,7 +214,7 @@ object DriveBackup {
                 url = "https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)",
                 token = token
             )
-            JSONObject(body).optJSONObject("user")?.optString("emailAddress")?.takeIf { it.isNotBlank() }
+            Regex("\"emailAddress\"\\s*:\\s*\"([^\"]+)\"").find(body)?.groupValues?.getOrNull(1)
         }.getOrNull()
     }
 
@@ -233,8 +229,8 @@ object DriveBackup {
                 "&fields=files(id,name,modifiedTime,size)&orderBy=modifiedTime%20desc&pageSize=1",
             token = token
         )
-        val files = JSONObject(body).optJSONArray("files") ?: JSONArray()
-        if (files.length() == 0) null else DriveFile(files.getJSONObject(0).getString("id"))
+        val id = Regex("\"id\"\\s*:\\s*\"([^\"]+)\"").find(body)?.groupValues?.getOrNull(1)
+        id?.let { DriveFile(it) }
     }
 
     private suspend fun upload(token: String, json: String) {
@@ -250,11 +246,7 @@ object DriveBackup {
                 )
             } else {
                 val boundary = "copiloto-nx-${System.currentTimeMillis()}"
-                val metadata = JSONObject()
-                    .put("name", FILE_NAME)
-                    .put("parents", JSONArray().put("appDataFolder"))
-                    .put("mimeType", "application/json")
-                    .toString()
+                val metadata = "{\"name\":\"$FILE_NAME\",\"parents\":[\"appDataFolder\"],\"mimeType\":\"application/json\"}"
                 val payload = buildString {
                     append("--$boundary\r\n")
                     append("Content-Type: application/json; charset=UTF-8\r\n\r\n")
