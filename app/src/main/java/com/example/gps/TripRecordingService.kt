@@ -107,6 +107,7 @@ class TripRecordingService : Service() {
         }
 
         fun togglePause(context: Context, currentlyPaused: Boolean) {
+            if (!TripRecordingStateHolder.state.value.isRecording) return
             val intent = Intent(context, TripRecordingService::class.java).apply {
                 action = if (currentlyPaused) ACTION_RESUME else ACTION_PAUSE
             }
@@ -114,6 +115,10 @@ class TripRecordingService : Service() {
         }
 
         fun stopAndSave(context: Context) {
+            // Idempotent: after the first Finalizar tap the UI state is no
+            // longer recording, so repeated taps must not recreate a dead
+            // service just to receive ACTION_STOP again.
+            if (!TripRecordingStateHolder.state.value.isRecording) return
             val intent = Intent(context, TripRecordingService::class.java).apply {
                 action = ACTION_STOP
             }
@@ -121,6 +126,7 @@ class TripRecordingService : Service() {
         }
 
         fun discard(context: Context) {
+            if (!TripRecordingStateHolder.state.value.isRecording) return
             val intent = Intent(context, TripRecordingService::class.java).apply {
                 action = ACTION_DISCARD
             }
@@ -492,8 +498,18 @@ class TripRecordingService : Service() {
         stopLocationUpdates()
 
         val finalPoints = synchronized(collectedPoints) { collectedPoints.toList() }
+        // Publish the end of recording synchronously. The old flow only
+        // cleared isRecording inside the async save, but stopSelf() below
+        // triggered onDestroy(), which cancelled serviceScope before that
+        // save could publish. The UI therefore stayed in recording mode and
+        // every extra Finalizar tap recreated the service.
+        TripRecordingStateHolder.update {
+            LiveRecordingState(statusText = if (finalPoints.size >= 2) "Guardando viaje…" else "Listo para grabar")
+        }
         if (finalPoints.size >= 2) {
-            serviceScope.launch {
+            // Independent scope: saving must survive service destruction.
+            CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+              try {
                 val db = BikerlyDatabase.getInstance(applicationContext)
                 val dao = db.bikerlyDao()
                 val bike = dao.getBikeProfileOnce()
@@ -529,12 +545,12 @@ class TripRecordingService : Service() {
                         statusText = "Viaje guardado"
                     )
                 }
+              } catch (e: Exception) {
+                AppLog.warn("servicio_gps", "error guardando viaje (${e.javaClass.simpleName})")
+                TripRecordingStateHolder.reset()
+              }
             }
         }
-
-        // If there were not enough points, reset immediately. Otherwise the
-        // async save above publishes the odometer-confirmation state.
-        if (finalPoints.size < 2) TripRecordingStateHolder.reset()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
