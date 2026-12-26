@@ -5,7 +5,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,7 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -53,11 +51,12 @@ import com.example.domain.Formatters
 import com.example.gps.PlaceNames
 import com.example.gps.TripMetricsAnalyzer
 import com.example.ui.components.AltitudeProfileChart
-import com.example.ui.components.rememberLoggedLazyListState
 import com.example.ui.components.ExampleBadge
 import com.example.ui.components.RoadBandBreakdownBar
 import com.example.ui.components.RouteMapCanvas
 import com.example.ui.components.rememberRouteMapView
+import androidx.compose.foundation.verticalScroll
+import com.example.ui.components.rememberLoggedScrollState
 import com.example.ui.components.SpeedProfileChart
 import com.example.ui.theme.NxOutline
 import com.example.ui.theme.GroupDivider
@@ -89,16 +88,17 @@ fun TripDetailScreen(
     val endMs = trip.endTimeMillis.takeIf { it > 0 } ?: (startMs + trip.totalTimeSeconds * 1000L)
 
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        LazyColumn(
-            state = rememberLoggedLazyListState("detalle_viaje"),
+        // Column (no LazyColumn): el mapa nunca se desmonta al hacer scroll.
+        Column(
             modifier = Modifier
                 .widthIn(max = 600.dp)
                 .fillMaxSize()
-                .statusBarsPadding(),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 44.dp),
+                .statusBarsPadding()
+                .verticalScroll(rememberLoggedScrollState("detalle_viaje"))
+                .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 44.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            item {
+            Column {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -119,7 +119,7 @@ fun TripDetailScreen(
             }
 
             // Title & Privacy status
-            item {
+            Column {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -150,7 +150,7 @@ fun TripDetailScreen(
                 }
             }
 
-            item {
+            Column {
                 Surface(shape = RoundedCornerShape(20.dp), color = Color(0xFF14181F), border = BorderStroke(0.5.dp, NxOutline), modifier = Modifier.fillMaxWidth()) {
                     Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.PlayArrow, contentDescription = "Inicio", tint = NxBlue, modifier = Modifier.size(22.dp))
@@ -170,13 +170,13 @@ fun TripDetailScreen(
 
             // Offline Vector Route Map
             if (points.size >= 2) {
-                item {
+                Column {
                     RouteMapCanvas(points = points, externalMapView = routeMapView)
                 }
             }
 
             // Primary Stats Grid
-            item {
+            Column {
                 Surface(
                     shape = RoundedCornerShape(20.dp),
                     color = Color(0xFF141416),
@@ -221,7 +221,7 @@ fun TripDetailScreen(
             val highwayKm = metrics?.highwayDistanceKm ?: trip.highwayDistanceKm
             val expressKm = metrics?.expresswayDistanceKm ?: trip.expresswayDistanceKm
             if (urbanKm + highwayKm + expressKm > 0.01) {
-                item {
+                Column {
                     Surface(
                         shape = RoundedCornerShape(20.dp),
                         color = Color(0xFF141416),
@@ -243,7 +243,7 @@ fun TripDetailScreen(
 
             // Speed & Altitude Profile Charts
             if (points.size >= 2) {
-                item {
+                Column {
                     Surface(
                         shape = RoundedCornerShape(20.dp),
                         color = Color(0xFF141416),
@@ -265,7 +265,7 @@ fun TripDetailScreen(
             }
 
             // Context variables for consumption learning
-            item {
+            Column {
                 Surface(
                     shape = RoundedCornerShape(20.dp),
                     color = Color(0xFF141416),
@@ -289,7 +289,7 @@ fun TripDetailScreen(
             }
 
             if (trip.notes.isNotBlank()) {
-                item {
+                Column {
                     Surface(
                         shape = RoundedCornerShape(16.dp),
                         color = Color(0xFF141416),

@@ -106,6 +106,9 @@ private fun createRouteMapView(context: android.content.Context): MapView {
         override fun dispatchTouchEvent(event: android.view.MotionEvent?): Boolean = false
         override fun onTouchEvent(event: android.view.MotionEvent?): Boolean = false
     }.apply {
+        // Evita que osmdroid destruya el mapa si la vista se desmonta;
+        // se libera a mano al salir de la pantalla.
+        setDestroyMode(false)
         setTileSource(TileSourceFactory.MAPNIK)
         setUseDataConnection(true)
         setMultiTouchControls(false)
@@ -146,6 +149,7 @@ fun RouteMapCanvas(
         val routeLine = remember(mapView) {
             // Item may recompose after scrolling away; avoid duplicate overlays.
             mapView.overlays.clear()
+            mapView.tag = null // obliga a volver a dibujar la ruta
             Polyline(mapView).apply {
                 outlinePaint.color = android.graphics.Color.rgb(37, 99, 235)
                 outlinePaint.strokeWidth = 11f
@@ -157,7 +161,10 @@ fun RouteMapCanvas(
         val startMarker = remember(mapView) { Marker(mapView).also { mapView.overlays.add(it) } }
         val endMarker = remember(mapView) { Marker(mapView).also { mapView.overlays.add(it) } }
         AndroidView(
-            factory = { mapView },
+            factory = {
+                (mapView.parent as? android.view.ViewGroup)?.removeView(mapView)
+                mapView
+            },
             update = { view ->
                 val geoPoints = points.map { GeoPoint(it.latitude, it.longitude) }
                 val first = geoPoints.first()
