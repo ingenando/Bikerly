@@ -1,6 +1,5 @@
 package com.example.backup
 
-import android.accounts.Account
 import android.content.Context
 import android.content.Intent
 import androidx.work.Constraints
@@ -18,7 +17,6 @@ import com.example.logging.AppLog
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.AuthorizationResult
 import com.google.android.gms.auth.api.identity.Identity
-import com.google.android.gms.auth.api.identity.RevokeAccessRequest
 import com.google.android.gms.common.api.Scope
 import com.google.android.gms.tasks.Task
 import java.io.IOException
@@ -130,24 +128,17 @@ object DriveBackup {
     }
 
     suspend fun disconnect(context: Context): DriveState {
-        val email = state(context).email
-        if (!email.isNullOrBlank()) {
-            runCatching {
-                val revokeBuilder = RevokeAccessRequest.builder()
-                revokeBuilder.setAccount(Account(email, "com.google"))
-                revokeBuilder.setScopes(listOf(Scope(SCOPE)))
-                Identity.getAuthorizationClient(context).revokeAccess(revokeBuilder.build()).awaitTask()
-            }.onFailure {
-                AppLog.warn("drive", "revocación remota no confirmada tipo=${it.javaClass.simpleName}")
-            }
-        }
+        // La versión de Play Services usada no expone una API de revocación
+        // compatible en AuthorizationClient. Desconectar limpia el estado
+        // local y cancela el respaldo diario; el permiso puede revocarse
+        // manualmente desde la cuenta de Google si el usuario lo desea.
         setAutoEnabled(context, false)
         prefs(context).edit()
             .putBoolean(KEY_CONNECTED, false)
             .remove(KEY_EMAIL)
             .putString(KEY_LAST_STATUS, "Desconectado")
             .apply()
-        AppLog.log("drive", "cuenta desconectada")
+        AppLog.log("drive", "cuenta desconectada localmente; revocación manual disponible en cuenta Google")
         return state(context)
     }
 

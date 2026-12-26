@@ -675,7 +675,7 @@ fun SettingsScreen(
     if (confirmDriveDisconnect) {
         IosConfirmDialog(
             title = "¿Desconectar Google Drive?",
-            message = "Se revocará el permiso de Copiloto NX y se apagará el respaldo diario. El respaldo ya guardado en Drive no se borra.",
+            message = "Se desconectará esta app y se apagará el respaldo diario. El respaldo ya guardado en Drive no se borra; si quieres revocar el permiso por completo, hazlo desde tu cuenta de Google.",
             confirmLabel = "Desconectar",
             isDestructive = true,
             onConfirm = {
