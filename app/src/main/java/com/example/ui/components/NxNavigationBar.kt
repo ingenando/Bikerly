@@ -27,11 +27,13 @@ import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.LocalGasStation
 import androidx.compose.material.icons.outlined.Route
+import androidx.compose.material.icons.outlined.RadioButtonChecked
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LocalGasStation
 import androidx.compose.material.icons.rounded.Route
+import androidx.compose.material.icons.rounded.RadioButtonChecked
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -62,13 +64,15 @@ enum class BikerlyTab(
     val label: String,
     val selectedIcon: ImageVector,
     val unselectedIcon: ImageVector,
-    val tag: String
+    val tag: String,
+    val inBar: Boolean = true
 ) {
     HOME("Inicio", Icons.Rounded.Home, Icons.Outlined.Home, "tab_home"),
     FUEL("Gasolina", Icons.Rounded.LocalGasStation, Icons.Outlined.LocalGasStation, "tab_fuel"),
     TRIPS("Viajes", Icons.Rounded.Route, Icons.Outlined.Route, "tab_trips"),
     SERVICES("Servicios", Icons.Rounded.Build, Icons.Outlined.Build, "tab_services"),
-    SETTINGS("Ajustes", Icons.Rounded.Settings, Icons.Outlined.Settings, "tab_settings")
+    SETTINGS("Ajustes", Icons.Rounded.Settings, Icons.Outlined.Settings, "tab_settings"),
+    RECORDING("Grabando", Icons.Rounded.RadioButtonChecked, Icons.Outlined.RadioButtonChecked, "tab_recording", inBar = false)
 }
 
 @Composable
@@ -101,15 +105,15 @@ fun NxNavigationBar(
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            BikerlyTab.entries.forEach { tab ->
+            BikerlyTab.entries.filter { it.inBar }.forEach { tab ->
                 val selected = tab == selectedTab
                 val iconTint by animateColorAsState(
-                    targetValue = if (selected) NxBlue else TextSecondary,
+                    targetValue = if (selected) Color(0xFF0B1B2B) else TextSecondary,
                     animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
                     label = "tabTint"
                 )
                 val pillBg by animateColorAsState(
-                    targetValue = if (selected) NxBlueSoft else Color.Transparent,
+                    targetValue = if (selected) Color(0xFFA8C7FA) else Color.Transparent,
                     animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
                     label = "tabBg"
                 )

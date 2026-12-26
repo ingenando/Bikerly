@@ -1,28 +1,52 @@
 package com.example.ui.sheets
 
-import androidx.compose.foundation.clickable
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.AttachMoney
+import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.Handyman
+import androidx.compose.material.icons.rounded.LocalGasStation
+import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.MyLocation
+import androidx.compose.material.icons.rounded.Receipt
+import androidx.compose.material.icons.rounded.Route
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material.icons.rounded.WaterDrop
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -30,25 +54,51 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import com.example.data.ExpenseCategory
 import com.example.data.ExpenseEntity
 import com.example.data.FuelLogEntity
 import com.example.data.TripEntity
 import com.example.domain.Formatters
-import com.example.ui.components.NxDateField
-import com.example.ui.components.NxTextField
+import com.example.logging.AppLog
 import com.example.ui.components.NxBottomSheet
+import com.example.ui.components.NxChoiceChips
+import com.example.ui.components.NxDateField
+import com.example.ui.components.NxHeroNumberField
+import com.example.ui.components.NxSectionLabel
+import com.example.ui.components.NxSegment
+import com.example.ui.components.NxSegmentedControl
+import com.example.ui.components.NxSheetFooter
+import com.example.ui.components.NxTextField
+import com.example.ui.components.NxToggleCard
 import com.example.ui.components.SheetHeader
-import com.example.ui.theme.NxSurfaceElevated
+import com.example.ui.components.nxOnColor
 import com.example.ui.theme.NxBlue
-import com.example.ui.theme.NxBlueSoft
+import com.example.ui.theme.NxCard
+import com.example.ui.theme.NxMint
+import com.example.ui.theme.NxOutline
+import com.example.ui.theme.NxRed
+import com.example.ui.theme.NxSurfaceSubtle
 import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TextTertiary
+import com.google.android.gms.location.LocationServices
+import com.google.android.gms.tasks.Tasks
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import java.util.concurrent.TimeUnit
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.math.sqrt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -62,41 +112,120 @@ fun OdometerSheet(
     val isValid = parsed != null && parsed >= 0.0
 
     NxBottomSheet(onDismiss = onDismiss) {
+        SheetHeader(
+            title = "Odómetro actual",
+            subtitle = "Mantenerlo actualizado mejora las estimaciones de combustible y recordatorios.",
+            onCancel = onDismiss,
+            icon = Icons.Rounded.Speed
+        )
         Column(
             modifier = Modifier
+                .weight(1f)
                 .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            SheetHeader(
-                title = "Odómetro actual",
-                subtitle = "Mantenerlo actualizado mejora las estimaciones de combustible y recordatorios.",
-                onCancel = onDismiss,
-                confirmEnabled = isValid,
-                missingHint = "Escribe un odómetro válido en kilómetros.",
-                onConfirm = {
-                    if (parsed != null) {
-                        onSave(parsed)
-                        onDismiss()
-                    }
-                }
-            )
-            NxTextField(
+            NxHeroNumberField(
                 value = value,
                 onValueChange = { value = it },
                 label = "Kilometraje en tablero",
                 suffix = "km",
-                keyboardType = KeyboardType.Decimal,
+                placeholder = "0",
+                icon = Icons.Rounded.Speed,
                 testTag = "odometer_sheet_input"
             )
-            Spacer(Modifier.height(6.dp))
         }
+        NxSheetFooter(
+            confirmEnabled = isValid,
+            missingHint = "Escribe un odómetro válido en kilómetros.",
+            onConfirm = {
+                if (parsed != null) {
+                    onSave(parsed)
+                    onDismiss()
+                }
+            }
+        )
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+private data class StationSuggestion(val name: String, val distanceMeters: Int)
+
+/**
+ * Best-effort nearby fuel station from OpenStreetMap (Overpass), reusing the
+ * location permission and INTERNET access the app already has — no API key,
+ * no new permission prompt. Returns null on any failure (no permission, stale
+ * fix, offline, nothing mapped nearby) and never blocks saving: the manual
+ * field and favorites below always remain available.
+ */
+private fun fetchNearbyStation(context: Context): StationSuggestion? = runCatching {
+    val fine = ContextCompat.checkSelfPermission(
+        context, Manifest.permission.ACCESS_FINE_LOCATION
+    ) == PackageManager.PERMISSION_GRANTED
+    val coarse = ContextCompat.checkSelfPermission(
+        context, Manifest.permission.ACCESS_COARSE_LOCATION
+    ) == PackageManager.PERMISSION_GRANTED
+    if (!fine && !coarse) return null
+
+    val location = Tasks.await(
+        LocationServices.getFusedLocationProviderClient(context).lastLocation,
+        4, TimeUnit.SECONDS
+    ) ?: return null
+    // A stale fix would suggest the station near home, not this one.
+    if (System.currentTimeMillis() - location.time > 15 * 60_000L) return null
+    if (location.hasAccuracy() && location.accuracy > 250f) return null
+
+    val query = "[out:json][timeout:8];" +
+        "(node[\"amenity\"=\"fuel\"](around:900,${location.latitude},${location.longitude});" +
+        "way[\"amenity\"=\"fuel\"](around:900,${location.latitude},${location.longitude}););" +
+        "out center tags 12;"
+    val connection = (URL("https://overpass-api.de/api/interpreter").openConnection() as HttpURLConnection).apply {
+        requestMethod = "POST"
+        doOutput = true
+        connectTimeout = 5_000
+        readTimeout = 9_000
+        setRequestProperty("User-Agent", "CopilotoNX/1.6.1 (Android)")
+        setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
+    }
+    try {
+        connection.outputStream.use { out ->
+            out.write(("data=" + URLEncoder.encode(query, "UTF-8")).toByteArray(Charsets.UTF_8))
+        }
+        if (connection.responseCode != HttpURLConnection.HTTP_OK) return null
+        val body = connection.inputStream.bufferedReader().use { it.readText() }
+        val elements = JSONObject(body).optJSONArray("elements") ?: return null
+        var best: StationSuggestion? = null
+        for (i in 0 until elements.length()) {
+            val element = elements.optJSONObject(i) ?: continue
+            val center = element.optJSONObject("center")
+            val lat = if (element.has("lat")) element.optDouble("lat") else center?.optDouble("lat") ?: continue
+            val lon = if (element.has("lon")) element.optDouble("lon") else center?.optDouble("lon") ?: continue
+            if (lat.isNaN() || lon.isNaN()) continue
+            val tags = element.optJSONObject("tags") ?: continue
+            val name = listOf("name", "brand", "operator")
+                .firstNotNullOfOrNull { key -> tags.optString(key).trim().takeIf { it.isNotEmpty() } }
+                ?: continue
+            val distance = haversineMeters(location.latitude, location.longitude, lat, lon)
+            if (distance <= 1_000.0 && (best == null || distance < best.distanceMeters)) {
+                best = StationSuggestion(name, distance.toInt())
+            }
+        }
+        best
+    } finally {
+        connection.disconnect()
+    }
+}.getOrNull()
+
+private fun haversineMeters(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
+    val earthRadius = 6_371_000.0
+    val dLat = Math.toRadians(lat2 - lat1)
+    val dLon = Math.toRadians(lon2 - lon1)
+    val a = sin(dLat / 2) * sin(dLat / 2) +
+        cos(Math.toRadians(lat1)) * cos(Math.toRadians(lat2)) * sin(dLon / 2) * sin(dLon / 2)
+    return earthRadius * 2 * atan2(sqrt(a), sqrt(1 - a))
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun FuelLogSheet(
     existing: FuelLogEntity?,
@@ -122,116 +251,76 @@ fun FuelLogSheet(
         )
     }
 
+    // Nearby-station suggestion: only for a new load, only if the GPS
+    // permission was already granted elsewhere; silent otherwise.
+    val context = LocalContext.current
+    var stationSuggestion by remember { mutableStateOf<StationSuggestion?>(null) }
+    var searchingStation by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (existing == null && stationName.isBlank()) {
+            val granted = ContextCompat.checkSelfPermission(
+                context, Manifest.permission.ACCESS_FINE_LOCATION
+            ) == PackageManager.PERMISSION_GRANTED || ContextCompat.checkSelfPermission(
+                context, Manifest.permission.ACCESS_COARSE_LOCATION
+            ) == PackageManager.PERMISSION_GRANTED
+            if (granted) {
+                searchingStation = true
+                stationSuggestion = withContext(Dispatchers.IO) { fetchNearbyStation(context) }
+                searchingStation = false
+                AppLog.init(context)
+                AppLog.log(
+                    "gasolinera",
+                    if (stationSuggestion != null) "sugerencia cercana encontrada" else "sin sugerencia cercana"
+                )
+            }
+        }
+    }
+
     val litersNum = Formatters.parseNumber(liters) ?: 0.0
     val totalNum = Formatters.parseNumber(total) ?: 0.0
     val priceNum = Formatters.parseNumber(price) ?: 0.0
     val isValid = litersNum > 0.0 && (totalNum > 0.0 || priceNum > 0.0)
 
     NxBottomSheet(onDismiss = onDismiss) {
+        SheetHeader(
+            title = if (existing == null) "Registrar gasolina" else "Editar carga",
+            subtitle = "El rendimiento exacto se calcula con cargas marcadas como tanque lleno.",
+            onCancel = onDismiss,
+            icon = Icons.Rounded.LocalGasStation
+        )
         Column(
             modifier = Modifier
+                .weight(1f)
                 .fillMaxWidth()
-                .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            SheetHeader(
-                title = if (existing == null) "Registrar gasolina" else "Editar carga",
-                subtitle = "El rendimiento exacto se calcula con cargas marcadas como tanque lleno.",
-                onCancel = onDismiss,
-                confirmEnabled = isValid,
-                missingHint = when { litersNum <= 0.0 -> "Faltan los litros cargados."; totalNum <= 0.0 && priceNum <= 0.0 -> "Falta el total pagado o el precio por litro."; else -> null },
-                onConfirm = {
-                    val finalPrice = if (priceNum > 0) priceNum else (totalNum / litersNum)
-                    val finalTotal = if (totalNum > 0) totalNum else (litersNum * finalPrice)
-                    onSave(
-                        FuelLogEntity(
-                            id = existing?.id ?: 0L,
-                            dateMillis = run {
-                                val parts = timeText.split(":")
-                                val cal = java.util.Calendar.getInstance().apply { timeInMillis = dateMillis }
-                                val hh = parts.getOrNull(0)?.toIntOrNull()
-                                val mm = parts.getOrNull(1)?.toIntOrNull()
-                                if (hh != null && mm != null && hh in 0..23 && mm in 0..59) {
-                                    cal.set(java.util.Calendar.HOUR_OF_DAY, hh)
-                                    cal.set(java.util.Calendar.MINUTE, mm)
-                                }
-                                cal.timeInMillis
-                            },
-                            liters = litersNum,
-                            pricePerLiter = finalPrice,
-                            totalPaid = finalTotal,
-                            odometerKm = Formatters.parseNumber(odometer),
-                            isFullTank = isFullTank,
-                            notes = notes.trim(),
-                            fuelType = fuelType,
-                            stationName = stationName.trim(),
-                            isExample = existing?.isExample ?: false
-                        )
-                    )
-                    onDismiss()
-                }
+            NxSegmentedControl(
+                options = listOf(
+                    NxSegment("Magna", accent = NxMint),
+                    NxSegment("Premium", accent = NxRed)
+                ),
+                selectedIndex = if (fuelType == "Premium") 1 else 0,
+                onSelect = { fuelType = if (it == 1) "Premium" else "Magna" }
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                NxDateField("Fecha", dateMillis, onDateSelected = { dateMillis = it }, modifier = Modifier.weight(1.4f))
-                NxTextField(
-                    value = timeText,
-                    onValueChange = { timeText = it },
-                    label = "Hora",
-                    placeholder = "13:00",
-                    modifier = Modifier.weight(1f),
-                    testTag = "fuel_time_input"
-                )
-            }
-            Text("Tipo de gasolina", style = MaterialTheme.typography.labelLarge, color = TextSecondary)
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                listOf("Magna", "Premium").forEach { option ->
-                    val selected = fuelType == option
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = if (selected) NxBlue else NxSurfaceElevated,
-                        modifier = Modifier.weight(1f).clickable { fuelType = option }
-                    ) {
-                        Text(
-                            text = if (option == "Magna") "Magna (verde)" else "Premium (roja)",
-                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
-                            color = if (selected) Color.White else TextPrimary,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
-                        )
+            NxHeroNumberField(
+                value = total,
+                onValueChange = { raw ->
+                    total = raw
+                    val l = Formatters.parseNumber(liters)
+                    val t = Formatters.parseNumber(raw)
+                    if (l != null && t != null && l > 0) {
+                        price = Formatters.plainNumber(t / l)
                     }
-                }
-            }
-            NxTextField(
-                value = stationName,
-                onValueChange = { stationName = it },
-                label = "Gasolinera (opcional)",
-                placeholder = "Ej. Pemex Tenango",
-                testTag = "fuel_station_input"
+                },
+                label = "Total pagado",
+                prefix = "$",
+                icon = Icons.Rounded.AttachMoney,
+                testTag = "fuel_total_input"
             )
-            if (favoriteStations.isNotEmpty()) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    favoriteStations.take(6).forEach { station ->
-                        Surface(
-                            shape = CircleShape,
-                            color = if (stationName == station) NxBlueSoft else NxSurfaceElevated,
-                            modifier = Modifier.clickable { stationName = station }
-                        ) {
-                            Text(station, style = MaterialTheme.typography.labelLarge, color = TextPrimary,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
-                        }
-                    }
-                }
-            }
-            if (defaultOdometer != null && existing == null) {
-                Text(
-                    text = "Último odómetro conocido: ${Formatters.kmInt(defaultOdometer)}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = TextTertiary
-                )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 NxTextField(
                     value = liters,
                     onValueChange = { raw ->
@@ -246,7 +335,9 @@ fun FuelLogSheet(
                     suffix = "L",
                     keyboardType = KeyboardType.Decimal,
                     modifier = Modifier.weight(1f),
-                    testTag = "fuel_liters_input"
+                    testTag = "fuel_liters_input",
+                    icon = Icons.Rounded.WaterDrop,
+                    emphasized = true
                 )
                 NxTextField(
                     value = price,
@@ -262,72 +353,226 @@ fun FuelLogSheet(
                     prefix = "$",
                     keyboardType = KeyboardType.Decimal,
                     modifier = Modifier.weight(1f),
-                    testTag = "fuel_price_input"
+                    testTag = "fuel_price_input",
+                    icon = Icons.Rounded.AttachMoney,
+                    emphasized = true
                 )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            NxTextField(
+                value = odometer,
+                onValueChange = { odometer = it },
+                label = "Odómetro",
+                placeholder = "Opcional",
+                suffix = "km",
+                keyboardType = KeyboardType.Decimal,
+                testTag = "fuel_odometer_input",
+                icon = Icons.Rounded.Speed,
+                emphasized = true
+            )
+            if (defaultOdometer != null && existing == null) {
+                Text(
+                    text = "Último odómetro conocido: ${Formatters.kmInt(defaultOdometer)}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = TextTertiary,
+                    modifier = Modifier.padding(start = 4.dp)
+                )
+            }
+            NxToggleCard(
+                title = if (isFullTank) "Tanque lleno" else "Carga parcial",
+                subtitle = if (isFullTank) {
+                    "Se usará como punto confirmado lleno a lleno"
+                } else {
+                    "Se acumulará hasta tu próximo tanque lleno"
+                },
+                icon = Icons.Rounded.LocalGasStation,
+                checked = isFullTank,
+                onCheckedChange = { isFullTank = it }
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                NxDateField("Fecha", dateMillis, onDateSelected = { dateMillis = it }, modifier = Modifier.weight(1.4f))
                 NxTextField(
-                    value = total,
-                    onValueChange = { raw ->
-                        total = raw
-                        val l = Formatters.parseNumber(liters)
-                        val t = Formatters.parseNumber(raw)
-                        if (l != null && t != null && l > 0) {
-                            price = Formatters.plainNumber(t / l)
+                    value = timeText,
+                    onValueChange = { timeText = it },
+                    label = "Hora",
+                    placeholder = "13:00",
+                    modifier = Modifier.weight(1f),
+                    testTag = "fuel_time_input",
+                    icon = Icons.Rounded.Schedule
+                )
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                NxTextField(
+                    value = stationName,
+                    onValueChange = { stationName = it },
+                    label = "Gasolinera (opcional)",
+                    placeholder = "Ej. Pemex Tenango",
+                    testTag = "fuel_station_input",
+                    icon = Icons.Rounded.LocationOn
+                )
+                val suggestion = stationSuggestion
+                when {
+                    searchingStation -> Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(start = 4.dp)
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(15.dp),
+                            color = NxBlue,
+                            strokeWidth = 2.dp
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "Buscando gasolinera cercana…",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = TextTertiary
+                        )
+                    }
+                    suggestion != null && stationName != suggestion.name -> Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = NxCard,
+                        border = BorderStroke(1.dp, NxBlue.copy(alpha = 0.45f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(CircleShape)
+                                    .background(NxBlue.copy(alpha = 0.16f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    Icons.Rounded.MyLocation,
+                                    contentDescription = null,
+                                    tint = NxBlue,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+                            Spacer(Modifier.width(11.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Cerca de ti · a ${suggestion.distanceMeters} m",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = NxBlue
+                                )
+                                Text(
+                                    text = suggestion.name,
+                                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                                    color = TextPrimary
+                                )
+                                Text(
+                                    text = "Sugerencia de OpenStreetMap con tu ubicación reciente.",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = TextTertiary
+                                )
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = NxBlue,
+                                onClick = { stationName = suggestion.name },
+                                modifier = Modifier.heightIn(min = 42.dp)
+                            ) {
+                                Text(
+                                    text = "Usar",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = nxOnColor(NxBlue),
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                                )
+                            }
                         }
-                    },
-                    label = "Total pagado",
-                    prefix = "$",
-                    keyboardType = KeyboardType.Decimal,
-                    modifier = Modifier.weight(1f),
-                    testTag = "fuel_total_input"
-                )
-                NxTextField(
-                    value = odometer,
-                    onValueChange = { odometer = it },
-                    label = "Odómetro",
-                    placeholder = "Opcional",
-                    suffix = "km",
-                    keyboardType = KeyboardType.Decimal,
-                    modifier = Modifier.weight(1f),
-                    testTag = "fuel_odometer_input"
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = if (isFullTank) "Tanque lleno" else "Carga parcial",
-                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
-                        color = TextPrimary
-                    )
-                    Text(
-                        text = if (isFullTank) "Se usará como punto confirmado lleno a lleno" else "Se acumulará hasta tu próximo tanque lleno",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = TextTertiary
-                    )
+                    }
                 }
-                Switch(
-                    checked = isFullTank,
-                    onCheckedChange = { isFullTank = it },
-                    colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = NxBlue)
-                )
+                if (favoriteStations.isNotEmpty()) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        favoriteStations.take(6).forEach { station ->
+                            val selected = stationName == station
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = if (selected) NxBlue else NxSurfaceSubtle,
+                                border = if (selected) null else BorderStroke(1.dp, NxOutline),
+                                onClick = { stationName = station },
+                                modifier = Modifier.heightIn(min = 42.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Star,
+                                        contentDescription = null,
+                                        tint = if (selected) nxOnColor(NxBlue) else TextTertiary,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        station,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = if (selected) nxOnColor(NxBlue) else TextPrimary
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
             NxTextField(
                 value = notes,
                 onValueChange = { notes = it },
                 label = "Notas (opcional)",
                 placeholder = "Observación opcional",
-                singleLine = false
+                singleLine = false,
+                icon = Icons.Rounded.Edit
             )
         }
+        NxSheetFooter(
+            confirmEnabled = isValid,
+            missingHint = when {
+                litersNum <= 0.0 -> "Faltan los litros cargados."
+                totalNum <= 0.0 && priceNum <= 0.0 -> "Falta el total pagado o el precio por litro."
+                else -> null
+            },
+            onConfirm = {
+                val finalPrice = if (priceNum > 0) priceNum else (totalNum / litersNum)
+                val finalTotal = if (totalNum > 0) totalNum else (litersNum * finalPrice)
+                onSave(
+                    FuelLogEntity(
+                        id = existing?.id ?: 0L,
+                        dateMillis = run {
+                            val parts = timeText.split(":")
+                            val cal = java.util.Calendar.getInstance().apply { timeInMillis = dateMillis }
+                            val hh = parts.getOrNull(0)?.toIntOrNull()
+                            val mm = parts.getOrNull(1)?.toIntOrNull()
+                            if (hh != null && mm != null && hh in 0..23 && mm in 0..59) {
+                                cal.set(java.util.Calendar.HOUR_OF_DAY, hh)
+                                cal.set(java.util.Calendar.MINUTE, mm)
+                            }
+                            cal.timeInMillis
+                        },
+                        liters = litersNum,
+                        pricePerLiter = finalPrice,
+                        totalPaid = finalTotal,
+                        odometerKm = Formatters.parseNumber(odometer),
+                        isFullTank = isFullTank,
+                        notes = notes.trim(),
+                        fuelType = fuelType,
+                        stationName = stationName.trim(),
+                        isExample = existing?.isExample ?: false
+                    )
+                )
+                onDismiss()
+            }
+        )
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TripSheet(
     existing: TripEntity?,
@@ -348,45 +593,36 @@ fun TripSheet(
     val isValid = origin.isNotBlank() && destination.isNotBlank() && distNum > 0.0
 
     NxBottomSheet(onDismiss = onDismiss) {
+        SheetHeader(
+            title = if (existing == null) "Nuevo viaje manual" else "Editar viaje",
+            subtitle = "Sin rastreo GPS ni rutas automáticas.",
+            onCancel = onDismiss,
+            icon = Icons.Rounded.Route
+        )
         Column(
             modifier = Modifier
+                .weight(1f)
                 .fillMaxWidth()
-                .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            SheetHeader(
-                title = if (existing == null) "Nuevo viaje manual" else "Editar viaje",
-                subtitle = "Sin rastreo GPS ni rutas automáticas.",
-                onCancel = onDismiss,
-                confirmEnabled = isValid,
-                missingHint = when { origin.isBlank() -> "Falta el origen."; destination.isBlank() -> "Falta el destino."; distNum <= 0.0 -> "Falta la distancia en kilómetros."; else -> null },
-                onConfirm = {
-                    val cost = Formatters.parseNumber(estCost) ?: (distNum * defaultCostPerKm)
-                    onSave(
-                        TripEntity(
-                            id = existing?.id ?: 0L,
-                            dateMillis = dateMillis,
-                            origin = origin.trim(),
-                            destination = destination.trim(),
-                            distanceKm = distNum,
-                            purpose = purpose,
-                            estimatedCost = cost,
-                            notes = notes.trim(),
-                            isExample = existing?.isExample ?: false
-                        )
-                    )
-                    onDismiss()
-                }
+            NxTextField(
+                origin, { origin = it }, "Origen",
+                placeholder = "Ej. Casa",
+                testTag = "trip_origin_input",
+                icon = Icons.Rounded.MyLocation,
+                emphasized = true
             )
-            NxDateField("Fecha", dateMillis, onDateSelected = { dateMillis = it })
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                NxTextField(origin, { origin = it }, "Origen", placeholder = "Ej. Casa", modifier = Modifier.weight(1f), testTag = "trip_origin_input")
-                NxTextField(destination, { destination = it }, "Destino", placeholder = "Ej. Centro", modifier = Modifier.weight(1f), testTag = "trip_dest_input")
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            NxTextField(
+                destination, { destination = it }, "Destino",
+                placeholder = "Ej. Centro",
+                testTag = "trip_dest_input",
+                icon = Icons.Rounded.Flag,
+                emphasized = true
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 NxTextField(
                     value = distance,
                     onValueChange = { raw ->
@@ -400,7 +636,9 @@ fun TripSheet(
                     suffix = "km",
                     keyboardType = KeyboardType.Decimal,
                     modifier = Modifier.weight(1f),
-                    testTag = "trip_distance_input"
+                    testTag = "trip_distance_input",
+                    icon = Icons.Rounded.Route,
+                    emphasized = true
                 )
                 NxTextField(
                     value = estCost,
@@ -408,34 +646,57 @@ fun TripSheet(
                     label = "Costo estimado",
                     prefix = "$",
                     keyboardType = KeyboardType.Decimal,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
+                    icon = Icons.Rounded.AttachMoney,
+                    emphasized = true
                 )
             }
-            Text("Motivo", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                purposes.forEach { p ->
-                    val selected = p == purpose
-                    Surface(
-                        shape = CircleShape,
-                        color = if (selected) NxBlueSoft else TextPrimary.copy(alpha = 0.06f),
-                        onClick = { purpose = p },
-                        modifier = Modifier.heightIn(min = 48.dp)
-                    ) {
-                        Text(
-                            text = p,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (selected) NxBlue else TextSecondary,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
-                        )
-                    }
-                }
+            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                NxSectionLabel("Motivo")
+                NxChoiceChips(
+                    options = purposes,
+                    selected = purpose,
+                    label = { it },
+                    onSelect = { purpose = it }
+                )
             }
-            NxTextField(notes, { notes = it }, "Notas (opcional)", singleLine = false)
+            NxDateField("Fecha", dateMillis, onDateSelected = { dateMillis = it })
+            NxTextField(
+                notes, { notes = it }, "Notas (opcional)",
+                singleLine = false,
+                icon = Icons.Rounded.Edit
+            )
         }
+        NxSheetFooter(
+            confirmEnabled = isValid,
+            missingHint = when {
+                origin.isBlank() -> "Falta el origen."
+                destination.isBlank() -> "Falta el destino."
+                distNum <= 0.0 -> "Falta la distancia en kilómetros."
+                else -> null
+            },
+            onConfirm = {
+                val cost = Formatters.parseNumber(estCost) ?: (distNum * defaultCostPerKm)
+                onSave(
+                    TripEntity(
+                        id = existing?.id ?: 0L,
+                        dateMillis = dateMillis,
+                        origin = origin.trim(),
+                        destination = destination.trim(),
+                        distanceKm = distNum,
+                        purpose = purpose,
+                        estimatedCost = cost,
+                        notes = notes.trim(),
+                        isExample = existing?.isExample ?: false
+                    )
+                )
+                onDismiss()
+            }
+        )
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExpenseSheet(
     existing: ExpenseEntity?,
@@ -459,59 +720,84 @@ fun ExpenseSheet(
     val isValid = title.isNotBlank() && amtNum > 0.0
 
     NxBottomSheet(onDismiss = onDismiss) {
+        SheetHeader(
+            title = if (existing == null) "Registrar gasto" else "Editar gasto",
+            subtitle = "Gasolina y servicios se suman solos desde sus secciones.",
+            onCancel = onDismiss,
+            icon = Icons.Rounded.AccountBalanceWallet
+        )
         Column(
             modifier = Modifier
+                .weight(1f)
                 .fillMaxWidth()
-                .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            SheetHeader(
-                title = if (existing == null) "Registrar gasto" else "Editar gasto",
-                subtitle = "Gasolina y servicios se suman solos desde sus secciones.",
-                onCancel = onDismiss,
-                confirmEnabled = isValid,
-                missingHint = when { title.isBlank() -> "Falta el concepto del gasto."; amtNum <= 0.0 -> "Falta el monto."; else -> null },
-                onConfirm = {
-                    onSave(
-                        ExpenseEntity(
-                            id = existing?.id ?: 0L,
-                            dateMillis = dateMillis,
-                            category = selectedCategory.name,
-                            title = title.trim(),
-                            amount = amtNum,
-                            notes = notes.trim(),
-                            isExample = existing?.isExample ?: false
-                        )
-                    )
-                    onDismiss()
-                }
+            NxHeroNumberField(
+                value = amount,
+                onValueChange = { amount = it },
+                label = "Monto",
+                prefix = "$",
+                icon = Icons.Rounded.AttachMoney,
+                testTag = "expense_amount_input"
             )
-            NxDateField("Fecha", dateMillis, onDateSelected = { dateMillis = it })
-            Text("Categoría", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                categories.forEach { cat ->
-                    val selected = cat == selectedCategory
-                    Surface(
-                        shape = CircleShape,
-                        color = if (selected) NxBlueSoft else TextPrimary.copy(alpha = 0.06f),
-                        onClick = { selectedCategory = cat },
-                        modifier = Modifier.heightIn(min = 48.dp)
-                    ) {
-                        Text(
-                            text = cat.label,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (selected) NxBlue else TextSecondary,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp)
-                        )
+            NxTextField(
+                title, { title = it }, "Concepto",
+                placeholder = "Ej. Casco, bujía, mensualidad seguro",
+                testTag = "expense_title_input",
+                icon = Icons.Rounded.Receipt,
+                emphasized = true
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                NxSectionLabel("Categoría")
+                NxChoiceChips(
+                    options = categories,
+                    selected = selectedCategory,
+                    label = { it.label },
+                    onSelect = { selectedCategory = it },
+                    icon = { category ->
+                        when (category) {
+                            ExpenseCategory.GASOLINA -> Icons.Rounded.LocalGasStation
+                            ExpenseCategory.SERVICIOS -> Icons.Rounded.Build
+                            ExpenseCategory.REFACCIONES -> Icons.Rounded.Handyman
+                            ExpenseCategory.ACCESORIOS -> Icons.Rounded.Star
+                            ExpenseCategory.MULTAS -> Icons.Rounded.WarningAmber
+                            ExpenseCategory.SEGURO -> Icons.Rounded.Shield
+                            ExpenseCategory.OTROS -> Icons.Rounded.Receipt
+                        }
                     }
-                }
+                )
             }
-            NxTextField(title, { title = it }, "Concepto", placeholder = "Ej. Casco, bujía, mensualidad seguro", testTag = "expense_title_input")
-            NxTextField(amount, { amount = it }, "Monto", prefix = "$", keyboardType = KeyboardType.Decimal, testTag = "expense_amount_input")
-            NxTextField(notes, { notes = it }, "Notas (opcional)", singleLine = false)
+            NxDateField("Fecha", dateMillis, onDateSelected = { dateMillis = it })
+            NxTextField(
+                notes, { notes = it }, "Notas (opcional)",
+                singleLine = false,
+                icon = Icons.Rounded.Edit
+            )
         }
+        NxSheetFooter(
+            confirmEnabled = isValid,
+            missingHint = when {
+                title.isBlank() -> "Falta el concepto del gasto."
+                amtNum <= 0.0 -> "Falta el monto."
+                else -> null
+            },
+            onConfirm = {
+                onSave(
+                    ExpenseEntity(
+                        id = existing?.id ?: 0L,
+                        dateMillis = dateMillis,
+                        category = selectedCategory.name,
+                        title = title.trim(),
+                        amount = amtNum,
+                        notes = notes.trim(),
+                        isExample = existing?.isExample ?: false
+                    )
+                )
+                onDismiss()
+            }
+        )
     }
 }

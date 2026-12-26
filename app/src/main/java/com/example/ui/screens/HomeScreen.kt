@@ -116,7 +116,7 @@ fun HomeScreen(
                 .widthIn(max = 560.dp)
                 .fillMaxSize()
                 .statusBarsPadding(),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 128.dp),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 150.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // Encabezado: Inicio + estado breve, apodo como protagonista en el hero
@@ -129,7 +129,7 @@ fun HomeScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "Copiloto NX",
-                            style = MaterialTheme.typography.displayLarge,
+                            style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
                             color = TextPrimary
                         )
                         if (bike != null) {
@@ -178,12 +178,18 @@ fun HomeScreen(
                 }
             }
 
-            // Hero v1: imagen de la moto, apodo, odómetro grande y Actualizar
+            item {
+                Column {
+                    Text("Listo para rodar", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                    Text(bike?.nickname ?: "Mi moto", style = MaterialTheme.typography.displayMedium.copy(fontWeight = FontWeight.Bold), color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            // Hero mockup
             item {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(232.dp)
+                        .height(196.dp)
                         .clip(RoundedCornerShape(24.dp))
                         .background(NxCard)
                         .testTag("home_hero")
@@ -257,9 +263,10 @@ fun HomeScreen(
                                     color = TextSecondary
                                 )
                                 Text(
+                                    maxLines = 1,
                                     text = Formatters.km(bike?.odometerKm ?: 0.0),
                                     style = MaterialTheme.typography.displayLarge.copy(
-                                        fontSize = 34.sp,
+                                        fontSize = 28.sp,
                                         letterSpacing = (-1.0).sp
                                     ).tabular(),
                                     color = TextPrimary
@@ -283,6 +290,7 @@ fun HomeScreen(
                                     )
                                     Spacer(Modifier.width(6.dp))
                                     Text(
+                                        maxLines = 1,
                                         text = "Actualizar",
                                         style = MaterialTheme.typography.labelLarge,
                                         color = NxBlue
@@ -440,64 +448,13 @@ fun HomeScreen(
                             modifier = Modifier.weight(1f)
                         )
                         QuickAction(
-                            label = "Servicio",
-                            icon = Icons.Rounded.Build,
-                            tint = NxMint,
-                            onClick = onQuickService,
-                            testTag = "quick_service_button",
-                            modifier = Modifier.weight(1f)
-                        )
-                        QuickAction(
-                            label = "Gasto",
-                            icon = Icons.Rounded.ReceiptLong,
-                            tint = NxPurple,
-                            onClick = onQuickExpense,
-                            testTag = "quick_expense_button",
-                            modifier = Modifier.weight(1f)
-                        )
-                        QuickAction(
-                            label = "Viaje",
+                            label = if (recordingState.isRecording) "Grabando" else "Viaje GPS",
                             icon = Icons.Rounded.Route,
                             tint = NxCyan,
                             onClick = onStartOrOpenTrip,
                             testTag = "quick_trip_button",
                             modifier = Modifier.weight(1f)
                         )
-                    }
-                    // GPS compacto, sin dominar la pantalla
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = if (recordingState.isRecording) NxMintSoft else NxCard,
-                        onClick = onStartOrOpenTrip,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .testTag("home_gps_button")
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = if (recordingState.isRecording) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
-                                contentDescription = null,
-                                tint = if (recordingState.isRecording) NxMint else NxBlue,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                text = if (recordingState.isRecording) {
-                                    "Viaje en curso · ${Formatters.durationShort(recordingState.elapsedSeconds)}"
-                                } else {
-                                    "Iniciar viaje GPS"
-                                },
-                                style = MaterialTheme.typography.labelLarge,
-                                color = TextPrimary
-                            )
-                        }
                     }
                 }
             }

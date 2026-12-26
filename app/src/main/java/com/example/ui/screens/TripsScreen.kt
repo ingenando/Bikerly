@@ -107,7 +107,8 @@ fun TripsScreen(
     onImportGpx: (Uri) -> Unit,
     onClearExamples: () -> Unit,
     onConfirmOdometer: (Long, Double, Double) -> Unit = { _, _, _ -> },
-    onDismissOdometerConfirmation: () -> Unit = {}
+    onDismissOdometerConfirmation: () -> Unit = {},
+    recordingFocus: Boolean = false
 ) {
     val context = LocalContext.current
     var permissionDeniedNote by remember { mutableStateOf(false) }
@@ -148,6 +149,15 @@ fun TripsScreen(
     }
 
     val overview = state.tripsOverview
+    var tripFilter by remember { mutableStateOf("Recientes") }
+    val nowCal = java.util.Calendar.getInstance()
+    val filteredTrips = state.trips.filter { trip ->
+        val ms = trip.startTimeMillis.takeIf { it > 0 } ?: trip.dateMillis
+        when (tripFilter) {
+            "Este mes" -> { val c = java.util.Calendar.getInstance().apply { timeInMillis = ms }; c.get(java.util.Calendar.YEAR) == nowCal.get(java.util.Calendar.YEAR) && c.get(java.util.Calendar.MONTH) == nowCal.get(java.util.Calendar.MONTH) }
+            else -> true
+        }
+    }.let { if (tripFilter == "Recientes") it.take(10) else it }
 
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
@@ -162,12 +172,12 @@ fun TripsScreen(
             item {
                 Column {
                     Text(
-                        text = "Viajes",
+                        text = if (recordingFocus) "Grabando GPS" else "Viajes",
                         style = MaterialTheme.typography.displayLarge,
                         color = TextPrimary
                     )
                     Text(
-                        text = "Grabación GPS local y privada",
+                        text = if (recordingFocus) "Velocímetro y ruta en vivo" else "Tus recorridos guardados",
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextSecondary
                     )
@@ -409,8 +419,21 @@ fun TripsScreen(
                 }
             }
 
-            // Overview Stats (Distancia total, Número de viajes, Tiempo total, Vel. promedio)
-            item {
+            if (!recordingFocus) {
+                item {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("Recientes", "Este mes", "Todos").forEach { label ->
+                            val selected = tripFilter == label
+                            Surface(shape = CircleShape, color = if (selected) Color(0xFFA8C7FA) else com.example.ui.theme.NxSurface, onClick = { tripFilter = label }) {
+                                Text(label, modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp), color = if (selected) Color(0xFF0B1B2B) else TextSecondary, style = MaterialTheme.typography.labelLarge)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Overview Stats
+            if (!recordingFocus) item {
                 Surface(
                     shape = RoundedCornerShape(20.dp),
                     color = com.example.ui.theme.NxSurface,
@@ -431,8 +454,8 @@ fun TripsScreen(
                 }
             }
 
-            // Trips grouped by month
-            if (overview.groupedByMonth.isEmpty()) {
+            // Trips as cards (mockup)
+            if (!recordingFocus && filteredTrips.isEmpty()) {
                 item {
                     EmptyNxState(
                         icon = Icons.Rounded.Route,
@@ -440,34 +463,10 @@ fun TripsScreen(
                         message = "Graba tu primer recorrido con GPS, importa un archivo GPX o anota un viaje manual."
                     )
                 }
-            } else {
-                overview.groupedByMonth.forEach { (monthLabel, monthTrips) ->
-                    item(key = "hdr_$monthLabel") {
-                        GroupCaption(monthLabel)
-                    }
-                    item(key = "grp_$monthLabel") {
-                        Surface(
-                            shape = RoundedCornerShape(20.dp),
-                            color = com.example.ui.theme.NxSurface,
-                            border = BorderStroke(0.5.dp, NxOutline),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column {
-                                monthTrips.forEachIndexed { idx, trip ->
-                                    TripListRow(
-                                        trip = trip,
-                                        onClick = { onOpenTripDetail(trip) }
-                                    )
-                                    if (idx < monthTrips.lastIndex) {
-                                        HorizontalDivider(
-                                            modifier = Modifier.padding(start = 18.dp),
-                                            thickness = 0.5.dp,
-                                            color = GroupDivider
-                                        )
-                                    }
-                                }
-                            }
-                        }
+            } else if (!recordingFocus) {
+                items(filteredTrips, key = { it.id }) { trip ->
+                    Surface(shape = RoundedCornerShape(22.dp), color = com.example.ui.theme.NxSurface, border = BorderStroke(0.5.dp, NxOutline), modifier = Modifier.fillMaxWidth()) {
+                        TripListRow(trip = trip, onClick = { onOpenTripDetail(trip) })
                     }
                 }
             }

@@ -2,14 +2,9 @@ package com.example.ui.sheets
 
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.activity.result.IntentSenderRequest
-import androidx.compose.ui.platform.LocalContext
-import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
-import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
-import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
-import com.example.logging.AppLog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -18,29 +13,42 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
+import androidx.compose.material.icons.rounded.AttachMoney
+import androidx.compose.material.icons.rounded.Badge
+import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.DirectionsCar
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.EventRepeat
+import androidx.compose.material.icons.rounded.Handyman
+import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.Route
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -51,8 +59,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -64,20 +73,58 @@ import com.example.data.MaintenanceReminderEntity
 import com.example.data.ReminderType
 import com.example.data.ServiceLogEntity
 import com.example.domain.Formatters
-import com.example.ui.components.NxDateField
-import com.example.ui.components.NxTextField
-import com.example.ui.components.SecondaryNxButton
+import com.example.logging.AppLog
 import com.example.ui.components.NxBottomSheet
+import com.example.ui.components.NxChoiceChips
+import com.example.ui.components.NxDateField
+import com.example.ui.components.NxHeroNumberField
+import com.example.ui.components.NxSectionLabel
+import com.example.ui.components.NxSegment
+import com.example.ui.components.NxSegmentedControl
+import com.example.ui.components.NxSheetFooter
+import com.example.ui.components.NxTextField
+import com.example.ui.components.NxToggleCard
+import com.example.ui.components.SecondaryNxButton
 import com.example.ui.components.SheetHeader
-import com.example.ui.theme.NxSurfaceElevated
+import com.example.ui.components.nxOnColor
 import com.example.ui.theme.NxBlue
-import com.example.ui.theme.NxBlueSoft
+import com.example.ui.theme.NxCyan
+import com.example.ui.theme.NxMint
+import com.example.ui.theme.NxOutline
 import com.example.ui.theme.NxRed
+import com.example.ui.theme.NxSurfaceSubtle
 import com.example.ui.theme.OledBlack
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TextTertiary
+import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
 import java.io.File
+
+@Composable
+private fun ReceiptPreview(model: Any, description: String, onRemove: () -> Unit) {
+    Box(modifier = Modifier.fillMaxWidth()) {
+        AsyncImage(
+            model = model,
+            contentDescription = description,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(150.dp)
+                .clip(RoundedCornerShape(24.dp))
+        )
+        IconButton(
+            onClick = onRemove,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(8.dp)
+                .background(OledBlack.copy(alpha = 0.65f), CircleShape)
+        ) {
+            Icon(Icons.Rounded.Close, contentDescription = "Quitar foto", tint = NxRed)
+        }
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -105,46 +152,55 @@ fun ServiceLogSheet(
     val isValid = parts.isNotBlank() && costNum >= 0.0
 
     NxBottomSheet(onDismiss = onDismiss) {
+        SheetHeader(
+            title = if (existing == null) "Registrar servicio" else "Editar servicio",
+            onCancel = onDismiss,
+            icon = Icons.Rounded.Build
+        )
         Column(
             modifier = Modifier
+                .weight(1f)
                 .fillMaxWidth()
-                .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            SheetHeader(
-                title = if (existing == null) "Registrar servicio" else "Editar servicio",
-                onCancel = onDismiss,
-                confirmEnabled = isValid,
-                missingHint = if (parts.isBlank()) "Falta describir el servicio o las piezas." else null,
-                onConfirm = {
-                    onSave(
-                        ServiceLogEntity(
-                            id = existing?.id ?: 0L,
-                            dateMillis = dateMillis,
-                            odometerKm = odoNum,
-                            cost = costNum,
-                            shopName = shop.trim(),
-                            parts = parts.trim(),
-                            notes = notes.trim(),
-                            receiptImagePath = existingImagePath,
-                            isExample = existing?.isExample ?: false
-                        ),
-                        pickedUri
-                    )
-                    onDismiss()
-                }
+            NxHeroNumberField(
+                value = cost,
+                onValueChange = { cost = it },
+                label = "Costo total",
+                prefix = "$",
+                icon = Icons.Rounded.AttachMoney,
+                testTag = "service_cost_input"
             )
-            NxDateField("Fecha", dateMillis, onDateSelected = { dateMillis = it })
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                NxTextField(odometer, { odometer = it }, "Odómetro", suffix = "km", keyboardType = KeyboardType.Decimal, modifier = Modifier.weight(1f))
-                NxTextField(cost, { cost = it }, "Costo total", prefix = "$", keyboardType = KeyboardType.Decimal, modifier = Modifier.weight(1f), testTag = "service_cost_input")
+            NxTextField(
+                parts, { parts = it }, "Trabajo o piezas",
+                placeholder = "Ej. Cambio de aceite, balatas, cadena",
+                testTag = "service_parts_input",
+                icon = Icons.Rounded.Handyman,
+                emphasized = true
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                NxDateField("Fecha", dateMillis, onDateSelected = { dateMillis = it }, modifier = Modifier.weight(1.3f))
+                NxTextField(
+                    odometer, { odometer = it }, "Odómetro",
+                    suffix = "km",
+                    keyboardType = KeyboardType.Decimal,
+                    modifier = Modifier.weight(1f),
+                    icon = Icons.Rounded.Speed,
+                    emphasized = true
+                )
             }
-            NxTextField(parts, { parts = it }, "Trabajo o piezas", placeholder = "Ej. Cambio de aceite, balatas, cadena", testTag = "service_parts_input")
-            NxTextField(shop, { shop = it }, "Taller o lugar (opcional)")
-            NxTextField(notes, { notes = it }, "Notas (opcional)", singleLine = false)
+            NxTextField(
+                shop, { shop = it }, "Taller o lugar (opcional)",
+                icon = Icons.Rounded.LocationOn
+            )
+            NxTextField(
+                notes, { notes = it }, "Notas (opcional)",
+                singleLine = false,
+                icon = Icons.Rounded.Edit
+            )
 
             // Zero-permission Photo Picker for receipt
             SecondaryNxButton(
@@ -157,31 +213,33 @@ fun ServiceLogSheet(
             )
             val previewModel: Any? = pickedUri ?: existingImagePath?.let { File(it) }
             if (previewModel != null) {
-                Box(modifier = Modifier.fillMaxWidth()) {
-                    AsyncImage(
-                        model = previewModel,
-                        contentDescription = "Vista previa de comprobante",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(140.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                    )
-                    IconButton(
-                        onClick = {
-                            pickedUri = null
-                            existingImagePath = null
-                        },
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(6.dp)
-                            .background(OledBlack.copy(alpha = 0.65f), CircleShape)
-                    ) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Quitar foto", tint = NxRed)
-                    }
+                ReceiptPreview(previewModel, "Vista previa de comprobante") {
+                    pickedUri = null
+                    existingImagePath = null
                 }
             }
         }
+        NxSheetFooter(
+            confirmEnabled = isValid,
+            missingHint = if (parts.isBlank()) "Falta describir el servicio o las piezas." else null,
+            onConfirm = {
+                onSave(
+                    ServiceLogEntity(
+                        id = existing?.id ?: 0L,
+                        dateMillis = dateMillis,
+                        odometerKm = odoNum,
+                        cost = costNum,
+                        shopName = shop.trim(),
+                        parts = parts.trim(),
+                        notes = notes.trim(),
+                        receiptImagePath = existingImagePath,
+                        isExample = existing?.isExample ?: false
+                    ),
+                    pickedUri
+                )
+                onDismiss()
+            }
+        )
     }
 }
 
@@ -219,122 +277,108 @@ fun ReminderSheet(
     var intervalDays by remember { mutableStateOf(existing?.intervalDays?.toString() ?: "90") }
 
     NxBottomSheet(onDismiss = onDismiss) {
+        SheetHeader(
+            title = if (existing == null) "Nuevo recordatorio" else "Editar recordatorio",
+            onCancel = onDismiss,
+            icon = Icons.Rounded.EventRepeat
+        )
         Column(
             modifier = Modifier
+                .weight(1f)
                 .fillMaxWidth()
-                .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            SheetHeader(
-                title = if (existing == null) "Nuevo recordatorio" else "Editar recordatorio",
-                onCancel = onDismiss,
-                confirmEnabled = title.isNotBlank(),
-                missingHint = "Falta el título del recordatorio.",
-                onConfirm = {
-                    onSave(
-                        MaintenanceReminderEntity(
-                            id = existing?.id ?: 0L,
-                            title = title.trim(),
-                            type = type.name,
-                            intervalKm = if (type == ReminderType.KM) Formatters.parseNumber(intervalKm) else null,
-                            intervalDays = if (type == ReminderType.TIME) intervalDays.toIntOrNull() else existing?.intervalDays,
-                            lastDoneKm = Formatters.parseNumber(lastDoneKm),
-                            lastDoneDateMillis = if (useLastDate) lastDoneDate else null,
-                            nextDueKm = if (type == ReminderType.KM) {
-                                Formatters.parseNumber(nextDueKm) ?: run {
-                                    val lastKm = Formatters.parseNumber(lastDoneKm)
-                                    val interval = Formatters.parseNumber(intervalKm)
-                                    if (lastKm != null && interval != null) lastKm + interval else null
-                                }
-                            } else null,
-                            nextDueDateMillis = if (type == ReminderType.TIME || (type == ReminderType.INSPECTION && useDate)) {
-                                if (useLastDate && intervalDays.toIntOrNull() != null) {
-                                    lastDoneDate + intervalDays.toLong() * 86_400_000L
-                                } else nextDateMillis
-                            } else null,
-                            notes = notes.trim(),
-                            isActive = true,
-                            isExample = existing?.isExample ?: false
-                        )
-                    )
-                    onDismiss()
-                }
-            )
             if (existing == null) {
-                Text("Mantenimientos sugeridos · puedes editar el intervalo", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    data class Preset(val label: String, val km: Double?, val days: Int?, val presetType: ReminderType)
-                    listOf(
-                        Preset("Cambio de aceite", 3000.0, 90, ReminderType.KM),
-                        Preset("Tensión y lubricación de cadena", 500.0, 14, ReminderType.KM),
-                        Preset("Balatas / frenos", 5000.0, 180, ReminderType.KM),
-                        Preset("Llantas y presión", 1000.0, 30, ReminderType.INSPECTION),
-                        Preset("Bujía", 8000.0, 365, ReminderType.KM),
-                        Preset("Filtro de aire", 6000.0, 180, ReminderType.KM),
-                        Preset("Líquido de frenos", 10000.0, 365, ReminderType.TIME)
-                    ).forEach { preset ->
-                        val selected = title == preset.label
-                        Surface(
-                            shape = CircleShape,
-                            color = if (selected) NxBlueSoft else TextPrimary.copy(alpha = 0.06f),
-                            onClick = {
-                                title = preset.label
-                                type = preset.presetType
-                                // Preset fills only the interval; next due
-                                // comes from last done, never assumed today.
-                                if (preset.km != null) {
-                                    intervalKm = Formatters.plainNumber(preset.km)
-                                    Formatters.parseNumber(lastDoneKm)?.let { lastKm ->
-                                        nextDueKm = Formatters.plainNumber(lastKm + preset.km)
+                Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    NxSectionLabel("Mantenimientos sugeridos · puedes editar el intervalo")
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        data class Preset(val label: String, val km: Double?, val days: Int?, val presetType: ReminderType)
+                        listOf(
+                            Preset("Cambio de aceite", 3000.0, 90, ReminderType.KM),
+                            Preset("Tensión y lubricación de cadena", 500.0, 14, ReminderType.KM),
+                            Preset("Balatas / frenos", 5000.0, 180, ReminderType.KM),
+                            Preset("Llantas y presión", 1000.0, 30, ReminderType.INSPECTION),
+                            Preset("Bujía", 8000.0, 365, ReminderType.KM),
+                            Preset("Filtro de aire", 6000.0, 180, ReminderType.KM),
+                            Preset("Líquido de frenos", 10000.0, 365, ReminderType.TIME)
+                        ).forEach { preset ->
+                            val selected = title == preset.label
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = if (selected) NxBlue else NxSurfaceSubtle,
+                                border = if (selected) null else androidx.compose.foundation.BorderStroke(1.dp, NxOutline),
+                                onClick = {
+                                    title = preset.label
+                                    type = preset.presetType
+                                    // Preset fills only the interval; next due
+                                    // comes from last done, never assumed today.
+                                    if (preset.km != null) {
+                                        intervalKm = Formatters.plainNumber(preset.km)
+                                        Formatters.parseNumber(lastDoneKm)?.let { lastKm ->
+                                            nextDueKm = Formatters.plainNumber(lastKm + preset.km)
+                                        }
                                     }
-                                }
-                                if (preset.days != null) {
-                                    intervalDays = preset.days.toString()
-                                    if (useLastDate) {
-                                        nextDateMillis = lastDoneDate + preset.days.toLong() * 86_400_000L
+                                    if (preset.days != null) {
+                                        intervalDays = preset.days.toString()
+                                        if (useLastDate) {
+                                            nextDateMillis = lastDoneDate + preset.days.toLong() * 86_400_000L
+                                        }
+                                        useDate = true
                                     }
-                                    useDate = true
-                                }
-                            },
-                            modifier = Modifier.heightIn(min = 44.dp)
-                        ) {
-                            Text(preset.label, style = MaterialTheme.typography.labelLarge,
-                                color = if (selected) NxBlue else TextSecondary,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp))
+                                },
+                                modifier = Modifier.heightIn(min = 46.dp)
+                            ) {
+                                Text(
+                                    preset.label,
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                    ),
+                                    color = if (selected) nxOnColor(NxBlue) else TextSecondary,
+                                    modifier = Modifier.padding(horizontal = 15.dp, vertical = 12.dp)
+                                )
+                            }
                         }
                     }
                 }
             }
-            Text("Tipo", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ReminderType.entries.forEach { rt ->
-                    val selected = rt == type
-                    Surface(
-                        shape = CircleShape,
-                        color = if (selected) NxBlueSoft else TextPrimary.copy(alpha = 0.06f),
-                        onClick = {
-                            type = rt
-                            if (rt == ReminderType.TIME) useDate = true
-                        },
-                        modifier = Modifier.heightIn(min = 48.dp)
-                    ) {
-                        Text(
-                            text = rt.label,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (selected) NxBlue else TextSecondary,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp)
+            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                NxSectionLabel("Tipo")
+                NxSegmentedControl(
+                    options = ReminderType.entries.map { rt ->
+                        NxSegment(
+                            label = rt.label,
+                            icon = when (rt) {
+                                ReminderType.KM -> Icons.Rounded.Speed
+                                ReminderType.TIME -> Icons.Rounded.Schedule
+                                ReminderType.INSPECTION -> Icons.Rounded.Checklist
+                            }
                         )
+                    },
+                    selectedIndex = ReminderType.entries.indexOf(type),
+                    onSelect = { index ->
+                        type = ReminderType.entries[index]
+                        if (type == ReminderType.TIME) useDate = true
                     }
-                }
+                )
             }
-            NxTextField(title, { title = it }, "Título", placeholder = "Ej. Cambio de aceite, cadena, presión de llantas")
+            NxTextField(
+                title, { title = it }, "Título",
+                placeholder = "Ej. Cambio de aceite, cadena, presión de llantas",
+                icon = Icons.Rounded.EventRepeat,
+                emphasized = true
+            )
+            NxSectionLabel("¿Cuándo fue la última vez?")
             Text(
-                "¿Cuándo fue la última vez? Con eso calculo el próximo; no asumo que fue hoy.",
+                "Con eso calculo el próximo; no asumo que fue hoy.",
                 style = MaterialTheme.typography.bodyMedium,
-                color = TextSecondary
+                color = TextSecondary,
+                modifier = Modifier.padding(start = 4.dp)
             )
             NxTextField(
                 value = lastDoneKm,
@@ -348,17 +392,16 @@ fun ReminderSheet(
                 },
                 label = "Última vez a los (km, opcional)",
                 placeholder = "Déjalo vacío si no lo recuerdas",
-                keyboardType = KeyboardType.Decimal
+                keyboardType = KeyboardType.Decimal,
+                icon = Icons.Rounded.Speed,
+                emphasized = true
             )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "Recuerdo la fecha de la última vez",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = TextSecondary,
-                    modifier = Modifier.weight(1f)
-                )
-                Switch(checked = useLastDate, onCheckedChange = { useLastDate = it })
-            }
+            NxToggleCard(
+                title = "Recuerdo la fecha de la última vez",
+                icon = Icons.Rounded.Schedule,
+                checked = useLastDate,
+                onCheckedChange = { useLastDate = it }
+            )
             if (useLastDate) {
                 NxDateField(
                     label = "Fecha de la última vez",
@@ -372,28 +415,91 @@ fun ReminderSheet(
                 )
             }
             if (type == ReminderType.KM) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    NxTextField(intervalKm, { intervalKm = it }, "Intervalo", suffix = "km", keyboardType = KeyboardType.Decimal, modifier = Modifier.weight(1f))
-                    NxTextField(nextDueKm, { nextDueKm = it }, "Próximo a los", suffix = "km", keyboardType = KeyboardType.Decimal, modifier = Modifier.weight(1f))
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    NxTextField(
+                        intervalKm, { intervalKm = it }, "Intervalo",
+                        suffix = "km",
+                        keyboardType = KeyboardType.Decimal,
+                        modifier = Modifier.weight(1f),
+                        icon = Icons.Rounded.Route,
+                        emphasized = true
+                    )
+                    NxTextField(
+                        nextDueKm, { nextDueKm = it }, "Próximo a los",
+                        suffix = "km",
+                        keyboardType = KeyboardType.Decimal,
+                        modifier = Modifier.weight(1f),
+                        icon = Icons.Rounded.Speed,
+                        emphasized = true
+                    )
                 }
             } else if (type == ReminderType.TIME) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    NxTextField(intervalDays, { intervalDays = it.filter { c -> c.isDigit() } }, "Cada", suffix = "días", keyboardType = KeyboardType.Number, modifier = Modifier.weight(1f))
-                    NxDateField("Próxima fecha", nextDateMillis, onDateSelected = { nextDateMillis = it }, modifier = Modifier.weight(1.4f))
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    NxTextField(
+                        intervalDays, { intervalDays = it.filter { c -> c.isDigit() } }, "Cada",
+                        suffix = "días",
+                        keyboardType = KeyboardType.Number,
+                        modifier = Modifier.weight(1f),
+                        icon = Icons.Rounded.EventRepeat,
+                        emphasized = true
+                    )
+                    NxDateField(
+                        "Próxima fecha", nextDateMillis,
+                        onDateSelected = { nextDateMillis = it },
+                        modifier = Modifier.weight(1.4f)
+                    )
                 }
             } else {
                 Text(
                     text = "Útil para revisiones visuales rápidas (frenos, luces, llantas, tornillería).",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = TextTertiary
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextTertiary,
+                    modifier = Modifier.padding(start = 4.dp)
                 )
             }
-            NxTextField(notes, { notes = it }, "Notas (opcional)", singleLine = false)
+            NxTextField(
+                notes, { notes = it }, "Notas (opcional)",
+                singleLine = false,
+                icon = Icons.Rounded.Edit
+            )
         }
+        NxSheetFooter(
+            confirmEnabled = title.isNotBlank(),
+            missingHint = "Falta el título del recordatorio.",
+            onConfirm = {
+                onSave(
+                    MaintenanceReminderEntity(
+                        id = existing?.id ?: 0L,
+                        title = title.trim(),
+                        type = type.name,
+                        intervalKm = if (type == ReminderType.KM) Formatters.parseNumber(intervalKm) else null,
+                        intervalDays = if (type == ReminderType.TIME) intervalDays.toIntOrNull() else existing?.intervalDays,
+                        lastDoneKm = Formatters.parseNumber(lastDoneKm),
+                        lastDoneDateMillis = if (useLastDate) lastDoneDate else null,
+                        nextDueKm = if (type == ReminderType.KM) {
+                            Formatters.parseNumber(nextDueKm) ?: run {
+                                val lastKm = Formatters.parseNumber(lastDoneKm)
+                                val interval = Formatters.parseNumber(intervalKm)
+                                if (lastKm != null && interval != null) lastKm + interval else null
+                            }
+                        } else null,
+                        nextDueDateMillis = if (type == ReminderType.TIME || (type == ReminderType.INSPECTION && useDate)) {
+                            if (useLastDate && intervalDays.toIntOrNull() != null) {
+                                lastDoneDate + intervalDays.toLong() * 86_400_000L
+                            } else nextDateMillis
+                        } else null,
+                        notes = notes.trim(),
+                        isActive = true,
+                        isExample = existing?.isExample ?: false
+                    )
+                )
+                onDismiss()
+            }
+        )
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun IssueSheet(
     existing: IssueEntity?,
@@ -412,68 +518,88 @@ fun IssueSheet(
     var notes by remember { mutableStateOf(existing?.notes ?: "") }
 
     NxBottomSheet(onDismiss = onDismiss) {
+        SheetHeader(
+            title = if (existing == null) "Reportar incidencia" else "Editar incidencia",
+            subtitle = "Permanecerá abierta hasta que la marques como resuelta.",
+            onCancel = onDismiss,
+            icon = Icons.Rounded.WarningAmber,
+            accent = NxRed
+        )
         Column(
             modifier = Modifier
+                .weight(1f)
                 .fillMaxWidth()
-                .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            SheetHeader(
-                title = if (existing == null) "Reportar incidencia" else "Editar incidencia",
-                subtitle = "Permanecerá abierta hasta que la marques como resuelta.",
-                onCancel = onDismiss,
-                confirmEnabled = title.isNotBlank(),
-                missingHint = "Falta describir la incidencia.",
-                onConfirm = {
-                    onSave(
-                        IssueEntity(
-                            id = existing?.id ?: 0L,
-                            title = title.trim(),
-                            severity = severity.name,
-                            dateMillis = dateMillis,
-                            odometerKm = Formatters.parseNumber(odometer) ?: currentOdometer,
-                            notes = notes.trim(),
-                            isResolved = existing?.isResolved ?: false,
-                            resolvedDateMillis = existing?.resolvedDateMillis,
-                            isExample = existing?.isExample ?: false
-                        )
-                    )
-                    onDismiss()
-                }
+            NxTextField(
+                title, { title = it }, "Descripción corta",
+                placeholder = "Ej. Vibración en espejo, freno esponjoso",
+                icon = Icons.Rounded.WarningAmber,
+                accent = NxRed,
+                emphasized = true
             )
-            NxTextField(title, { title = it }, "Descripción corta", placeholder = "Ej. Vibración en espejo, freno esponjoso")
-            Text("Prioridad", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                IssueSeverity.entries.forEach { sev ->
-                    val selected = sev == severity
-                    Surface(
-                        shape = CircleShape,
-                        color = if (selected) NxBlueSoft else TextPrimary.copy(alpha = 0.06f),
-                        onClick = { severity = sev },
-                        modifier = Modifier.heightIn(min = 48.dp)
-                    ) {
-                        Text(
-                            text = sev.label,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (selected) NxBlue else TextSecondary,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
+            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                NxSectionLabel("Prioridad")
+                NxSegmentedControl(
+                    options = IssueSeverity.entries.map { sev ->
+                        NxSegment(
+                            label = sev.label,
+                            accent = when (sev) {
+                                IssueSeverity.LOW -> NxMint
+                                IssueSeverity.MEDIUM -> NxCyan
+                                IssueSeverity.HIGH -> NxRed
+                            }
                         )
-                    }
-                }
+                    },
+                    selectedIndex = IssueSeverity.entries.indexOf(severity),
+                    onSelect = { severity = IssueSeverity.entries[it] }
+                )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                NxDateField("Fecha", dateMillis, onDateSelected = { dateMillis = it }, modifier = Modifier.weight(1f))
-                NxTextField(odometer, { odometer = it }, "Odómetro", suffix = "km", keyboardType = KeyboardType.Decimal, modifier = Modifier.weight(1f))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                NxDateField("Fecha", dateMillis, onDateSelected = { dateMillis = it }, modifier = Modifier.weight(1.3f))
+                NxTextField(
+                    odometer, { odometer = it }, "Odómetro",
+                    suffix = "km",
+                    keyboardType = KeyboardType.Decimal,
+                    modifier = Modifier.weight(1f),
+                    icon = Icons.Rounded.Speed,
+                    emphasized = true
+                )
             }
-            NxTextField(notes, { notes = it }, "Notas (opcional)", singleLine = false)
+            NxTextField(
+                notes, { notes = it }, "Notas (opcional)",
+                singleLine = false,
+                icon = Icons.Rounded.Edit
+            )
         }
+        NxSheetFooter(
+            confirmEnabled = title.isNotBlank(),
+            missingHint = "Falta describir la incidencia.",
+            accent = NxRed,
+            onConfirm = {
+                onSave(
+                    IssueEntity(
+                        id = existing?.id ?: 0L,
+                        title = title.trim(),
+                        severity = severity.name,
+                        dateMillis = dateMillis,
+                        odometerKm = Formatters.parseNumber(odometer) ?: currentOdometer,
+                        notes = notes.trim(),
+                        isResolved = existing?.isResolved ?: false,
+                        resolvedDateMillis = existing?.resolvedDateMillis,
+                        isExample = existing?.isExample ?: false
+                    )
+                )
+                onDismiss()
+            }
+        )
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DocumentSheet(
     existing: DocumentEntity?,
@@ -508,59 +634,48 @@ fun DocumentSheet(
     }
 
     NxBottomSheet(onDismiss = onDismiss) {
+        SheetHeader(
+            title = if (existing == null) "Nuevo documento" else "Editar documento",
+            subtitle = "Guardado de forma privada solo en este dispositivo.",
+            onCancel = onDismiss,
+            icon = Icons.Rounded.Description
+        )
         Column(
             modifier = Modifier
+                .weight(1f)
                 .fillMaxWidth()
-                .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            SheetHeader(
-                title = if (existing == null) "Nuevo documento" else "Editar documento",
-                subtitle = "Guardado de forma privada solo en este dispositivo.",
-                onCancel = onDismiss,
-                confirmEnabled = title.isNotBlank(),
-                missingHint = "Falta el nombre del documento.",
-                onConfirm = {
-                    onSave(
-                        DocumentEntity(
-                            id = existing?.id ?: 0L,
-                            type = type.name,
-                            title = title.trim(),
-                            referenceNumber = reference.trim(),
-                            expiresAtMillis = if (hasExpiration) expiresAt else null,
-                            notes = notes.trim(),
-                            imagePath = existingImagePath,
-                            isExample = existing?.isExample ?: false
-                        ),
-                        pickedUri
-                    )
-                    onDismiss()
-                }
-            )
-            Text("Tipo de documento", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                DocumentType.entries.forEach { dt ->
-                    val selected = dt == type
-                    Surface(
-                        shape = CircleShape,
-                        color = if (selected) NxBlueSoft else TextPrimary.copy(alpha = 0.06f),
-                        onClick = { type = dt },
-                        modifier = Modifier.heightIn(min = 48.dp)
-                    ) {
-                        Text(
-                            text = dt.label,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (selected) NxBlue else TextSecondary,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp)
-                        )
+            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                NxSectionLabel("Tipo de documento")
+                NxChoiceChips(
+                    options = DocumentType.entries,
+                    selected = type,
+                    label = { it.label },
+                    onSelect = { type = it },
+                    icon = { documentType ->
+                        when (documentType) {
+                            DocumentType.SEGURO -> Icons.Rounded.Shield
+                            DocumentType.LICENCIA -> Icons.Rounded.Badge
+                            DocumentType.TARJETA -> Icons.Rounded.DirectionsCar
+                            DocumentType.OTROS -> Icons.Rounded.Description
+                        }
                     }
-                }
+                )
             }
-            NxTextField(title, { title = it }, "Nombre", placeholder = "Ej. Póliza anual, Licencia tipo A")
-            NxTextField(reference, { reference = it }, "Folio o referencia (opcional)")
+            NxTextField(
+                title, { title = it }, "Nombre",
+                placeholder = "Ej. Póliza anual, Licencia tipo A",
+                icon = Icons.Rounded.Description,
+                emphasized = true
+            )
+            NxTextField(
+                reference, { reference = it }, "Folio o referencia (opcional)",
+                icon = Icons.Rounded.ReceiptLong
+            )
             if (hasExpiration) {
                 NxDateField(
                     label = "Fecha de vigencia",
@@ -576,7 +691,11 @@ fun DocumentSheet(
                     onClick = { hasExpiration = true }
                 )
             }
-            NxTextField(notes, { notes = it }, "Notas privadas (opcional)", singleLine = false)
+            NxTextField(
+                notes, { notes = it }, "Notas privadas (opcional)",
+                singleLine = false,
+                icon = Icons.Rounded.Lock
+            )
 
             SecondaryNxButton(
                 text = "Escanear documento",
@@ -607,31 +726,32 @@ fun DocumentSheet(
             )
             val previewModel: Any? = pickedUri ?: existingImagePath?.let { File(it) }
             if (previewModel != null) {
-                Box(modifier = Modifier.fillMaxWidth()) {
-                    AsyncImage(
-                        model = previewModel,
-                        contentDescription = "Vista previa de documento",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(140.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                    )
-                    IconButton(
-                        onClick = {
-                            pickedUri = null
-                            existingImagePath = null
-                        },
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(6.dp)
-                            .background(OledBlack.copy(alpha = 0.65f), CircleShape)
-                    ) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Quitar imagen", tint = NxRed)
-                    }
+                ReceiptPreview(previewModel, "Vista previa de documento") {
+                    pickedUri = null
+                    existingImagePath = null
                 }
             }
         }
+        NxSheetFooter(
+            confirmEnabled = title.isNotBlank(),
+            missingHint = "Falta el nombre del documento.",
+            onConfirm = {
+                onSave(
+                    DocumentEntity(
+                        id = existing?.id ?: 0L,
+                        type = type.name,
+                        title = title.trim(),
+                        referenceNumber = reference.trim(),
+                        expiresAtMillis = if (hasExpiration) expiresAt else null,
+                        notes = notes.trim(),
+                        imagePath = existingImagePath,
+                        isExample = existing?.isExample ?: false
+                    ),
+                    pickedUri
+                )
+                onDismiss()
+            }
+        )
     }
 }
 

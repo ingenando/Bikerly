@@ -241,7 +241,7 @@ fun BikerlyApp(vm: BikerlyViewModel = viewModel(), shortcutAction: String? = nul
                                     onQuickFuel = { activeSheet = ActiveSheet.Fuel(null) },
                                     onQuickService = { activeSheet = ActiveSheet.Service(null) },
                                     onQuickExpense = { activeSheet = ActiveSheet.Expense(null) },
-                                    onStartOrOpenTrip = { selectedTab = BikerlyTab.TRIPS },
+                                    onStartOrOpenTrip = { selectedTab = BikerlyTab.RECORDING },
                                     onOpenDailyCheckIn = { activeSheet = ActiveSheet.DailyCheckIn },
                                     onOpenServices = { selectedTab = BikerlyTab.SERVICES },
                                     onOpenExpenses = { subScreen = SubScreen.Expenses },
@@ -261,7 +261,7 @@ fun BikerlyApp(vm: BikerlyViewModel = viewModel(), shortcutAction: String? = nul
                                         deleteConfirm = "Borrar solo los datos marcados como Ejemplo" to vm::clearExampleData
                                     }
                                 )
-                                BikerlyTab.TRIPS -> TripsScreen(
+                                BikerlyTab.TRIPS, BikerlyTab.RECORDING -> TripsScreen(
                                     state = state,
                                     recordingState = recordingState,
                                     onOpenTripDetail = { trip -> subScreen = SubScreen.TripDetail(trip.id) },
@@ -271,7 +271,8 @@ fun BikerlyApp(vm: BikerlyViewModel = viewModel(), shortcutAction: String? = nul
                                         deleteConfirm = "Borrar solo los datos marcados como Ejemplo" to vm::clearExampleData
                                     },
                                     onConfirmOdometer = vm::confirmTripOdometer,
-                                    onDismissOdometerConfirmation = vm::dismissTripOdometerConfirmation
+                                    onDismissOdometerConfirmation = vm::dismissTripOdometerConfirmation,
+                                    recordingFocus = tab == BikerlyTab.RECORDING
                                 )
                                 BikerlyTab.SERVICES -> ServicesScreen(
                                     state = state,

@@ -56,6 +56,16 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.activity.compose.BackHandler
 import com.example.logging.AppLog
+import com.example.logging.DiagnosticCodeStore
+import com.example.logging.DiagnosticUpload
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import com.example.BuildConfig
@@ -96,6 +106,8 @@ import com.example.ui.theme.NxMint
 import com.example.ui.theme.NxMintSoft
 import com.example.ui.theme.NxRed
 import com.example.ui.theme.NxRedSoft
+import com.example.ui.theme.NxSurfaceElevated
+import com.example.ui.theme.NxSurfaceSubtle
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TextTertiary
@@ -120,6 +132,7 @@ fun SettingsScreen(
     onOpenUpdatesConsumed: () -> Unit = {}
 ) {
     var confirmResetAll by remember { mutableStateOf(false) }
+    var settingsPage by remember { mutableStateOf<String?>(null) }
     var pendingImportUri by remember { mutableStateOf<Uri?>(null) }
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
@@ -202,6 +215,44 @@ fun SettingsScreen(
     var showUpdates by remember { mutableStateOf(false) }
     var showAppearance by remember { mutableStateOf(false) }
     var detailedDiagnostics by remember { mutableStateOf(context.getSharedPreferences("copiloto_nx", android.content.Context.MODE_PRIVATE).getBoolean("diagnostic_detailed", false)) }
+    var showDiagnosticUpload by remember { mutableStateOf(false) }
+    var diagnosticCode by remember { mutableStateOf("") }
+    var diagnosticRememberCode by remember { mutableStateOf(false) }
+    var diagnosticDetailedSend by remember { mutableStateOf(false) }
+    var diagnosticBusy by remember { mutableStateOf(false) }
+    var diagnosticError by remember { mutableStateOf<String?>(null) }
+    var diagnosticReceipt by remember { mutableStateOf<DiagnosticUpload.Receipt?>(null) }
+
+    fun openDiagnosticUpload() {
+        diagnosticCode = DiagnosticCodeStore.load(context).orEmpty()
+        diagnosticRememberCode = DiagnosticCodeStore.hasStoredCode(context)
+        diagnosticDetailedSend = detailedDiagnostics
+        diagnosticError = null
+        diagnosticReceipt = null
+        showDiagnosticUpload = true
+    }
+
+    fun sendDiagnostic() {
+        if (diagnosticBusy || diagnosticCode.isBlank()) return
+        diagnosticBusy = true
+        diagnosticError = null
+        scope.launch {
+            runCatching {
+                DiagnosticUpload.upload(context, diagnosticCode, diagnosticDetailedSend)
+            }.onSuccess { receipt ->
+                if (diagnosticRememberCode) {
+                    DiagnosticCodeStore.save(context, diagnosticCode)
+                } else {
+                    DiagnosticCodeStore.clear(context)
+                }
+                diagnosticReceipt = receipt
+                onShowStatus("Diagnóstico enviado · folio ${receipt.receipt}")
+            }.onFailure { e ->
+                diagnosticError = e.message ?: "No se pudo enviar el diagnóstico."
+            }
+            diagnosticBusy = false
+        }
+    }
     var updateError by remember { mutableStateOf(false) }
     var downloadingUpdate by remember { mutableStateOf(false) }
     var downloadProgress by remember { mutableStateOf<DownloadProgress?>(null) }
@@ -269,25 +320,44 @@ fun SettingsScreen(
                 .widthIn(max = 620.dp)
                 .fillMaxSize()
                 .statusBarsPadding(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 128.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 150.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
             item {
                 Column(modifier = Modifier.padding(horizontal = 4.dp)) {
                     Text(
-                        text = "Ajustes",
+                        text = settingsPage ?: "Ajustes",
                         style = MaterialTheme.typography.displayLarge,
                         color = TextPrimary
                     )
                     Text(
-                        text = "Tu moto y tus datos",
+                        text = if (settingsPage == null) "Tu moto y tus datos" else "Toca para volver a Ajustes",
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextSecondary
                     )
                 }
             }
 
-            item {
+            if (settingsPage == null) {
+                item {
+                    NxSettingsSection {
+                        GroupedRow(title = bike?.nickname ?: "Perfil y motos", subtitle = if (bike != null) "${bike.brand} ${bike.model}" else "Tu moto", leadingIcon = Icons.Rounded.TwoWheeler, leadingTint = NxMint, leadingBg = NxMintSoft, showChevron = true, onClick = { settingsPage = "Perfil y motos" })
+                        GroupedRow(title = "Apariencia", subtitle = when (appearanceMode) { "dinamico" -> "Dinámico del fondo"; "blanco" -> "Blanco"; "sistema" -> "Sistema"; else -> "Negro OLED · Pixel azul" }, leadingIcon = Icons.Rounded.AutoAwesome, leadingTint = NxBlue, leadingBg = NxBlueSoft, showChevron = true, onClick = { settingsPage = "Apariencia" })
+                        GroupedRow(title = "Respaldo", subtitle = if (driveState.connected) "Drive conectado" else "Archivo y Drive", leadingIcon = Icons.Rounded.CloudDone, leadingTint = NxMint, leadingBg = NxMintSoft, showChevron = true, onClick = { settingsPage = "Respaldo" })
+                        GroupedRow(title = "Actualizaciones", subtitle = "Versión ${BuildConfig.VERSION_NAME}", leadingIcon = Icons.Rounded.SystemUpdate, leadingTint = NxCyan, leadingBg = NxCyanSoft, showChevron = true, onClick = { settingsPage = "Actualizaciones" })
+                        GroupedRow(title = "Diagnóstico", subtitle = "Todo funciona bien", leadingIcon = Icons.Rounded.Info, leadingTint = NxMint, leadingBg = NxMintSoft, showChevron = true, onClick = { settingsPage = "Diagnóstico" })
+                        GroupedRow(title = "Acerca de", subtitle = "Copiloto NX ${BuildConfig.VERSION_NAME}", leadingIcon = Icons.Rounded.Info, leadingTint = NxIndigo, leadingBg = NxIndigoSoft, showChevron = true, showDivider = false, onClick = { settingsPage = "Acerca de" })
+                    }
+                }
+            } else {
+                item {
+                    Surface(shape = CircleShape, color = NxBlueSoft, onClick = { settingsPage = null }) {
+                        Text("‹  Ajustes", modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp), color = NxBlue, style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+            }
+
+            if (settingsPage == "Apariencia") item {
                 NxSettingsSection {
                     GroupedRow(
                         title = "Apariencia",
@@ -309,7 +379,7 @@ fun SettingsScreen(
             }
 
             // Main Sections
-            item {
+            if (settingsPage == "Perfil y motos") item {
                 NxSettingsSection {
                     GroupedRow(
                         title = "Perfil y motos",
@@ -347,7 +417,7 @@ fun SettingsScreen(
                 }
             }
 
-            item {
+            if (settingsPage == "Respaldo") item {
                 NxSettingsSection(
                     header = "Respaldo"
                 ) {
@@ -375,7 +445,7 @@ fun SettingsScreen(
                 }
             }
 
-            item {
+            if (settingsPage == "Respaldo") item {
                 NxSettingsSection(
                     ) {
                     GroupedRow(
@@ -480,7 +550,7 @@ fun SettingsScreen(
                 }
             }
 
-            item {
+            if (settingsPage == "Actualizaciones") item {
                 NxSettingsSection(
                     ) {
                     GroupedRow(
@@ -499,7 +569,7 @@ fun SettingsScreen(
                 }
             }
 
-            item {
+            if (settingsPage == "Diagnóstico") item {
                 NxSettingsSection {
                     GroupedRow(
                         title = "Exportar registro",
@@ -549,6 +619,16 @@ fun SettingsScreen(
                         testTag = "settings_share_logs_row"
                     )
                     GroupedRow(
+                        title = "Enviar diagnóstico",
+                        subtitle = "Sube el registro a Cloud NX con tu código",
+                        leadingIcon = Icons.Rounded.CloudUpload,
+                        leadingTint = NxBlue,
+                        leadingBg = NxBlueSoft,
+                        showChevron = true,
+                        onClick = { openDiagnosticUpload() },
+                        testTag = "settings_send_diagnostic_row"
+                    )
+                    GroupedRow(
                         title = "Batería sin restricción",
                         subtitle = "Ayuda a que Android no mate el GPS",
                         leadingIcon = Icons.Rounded.Info,
@@ -566,7 +646,7 @@ fun SettingsScreen(
                 }
             }
 
-            item {
+            if (settingsPage == "Acerca de") item {
                 NxSettingsSection {
                     GroupedRow(
                         title = "Copiloto NX",
@@ -581,7 +661,7 @@ fun SettingsScreen(
                 }
             }
 
-            item {
+            if (settingsPage == "Acerca de") item {
                 NxSettingsSection(
                     ) {
                     GroupedRow(
@@ -975,6 +1055,148 @@ fun SettingsScreen(
         )
     }
 
+    if (showDiagnosticUpload) {
+        AlertDialog(
+            onDismissRequest = { if (!diagnosticBusy) showDiagnosticUpload = false },
+            containerColor = NxSurfaceElevated,
+            shape = RoundedCornerShape(24.dp),
+            title = {
+                Text(
+                    text = "Enviar diagnóstico",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = TextPrimary
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    val receipt = diagnosticReceipt
+                    if (receipt != null) {
+                        Text(
+                            text = "Listo, tu registro llegó a Cloud NX. Folio ${receipt.receipt}" +
+                                (formatDiagnosticReceiptDate(receipt.receivedAt)?.let { " · $it" } ?: "") +
+                                ". Se borra solo a los 14 días.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = TextSecondary
+                        )
+                    } else {
+                        Text(
+                            text = "Se subirá el registro de la app (versión, Android, dispositivo y eventos) " +
+                                "a un espacio privado de Cloud NX. Por defecto va sin coordenadas, placas, " +
+                                "correos ni contraseñas, y se borra solo a los 14 días. Nada se envía hasta " +
+                                "que toques Enviar.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = TextSecondary
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(
+                                checked = diagnosticDetailedSend,
+                                onCheckedChange = { diagnosticDetailedSend = it },
+                                enabled = !diagnosticBusy
+                            )
+                            Text(
+                                text = "Incluir diagnóstico detallado (puede llevar coordenadas)",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = TextPrimary
+                            )
+                        }
+                        OutlinedTextField(
+                            value = diagnosticCode,
+                            onValueChange = { diagnosticCode = it },
+                            label = { Text("Tu código de envío") },
+                            singleLine = true,
+                            enabled = !diagnosticBusy,
+                            visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = NxSurfaceSubtle,
+                                unfocusedContainerColor = NxSurfaceSubtle,
+                                focusedBorderColor = NxBlue,
+                                unfocusedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
+                                cursorColor = NxBlue,
+                                focusedTextColor = TextPrimary,
+                                unfocusedTextColor = TextPrimary,
+                                focusedLabelColor = NxBlue,
+                                unfocusedLabelColor = TextSecondary
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(
+                                checked = diagnosticRememberCode,
+                                onCheckedChange = { diagnosticRememberCode = it },
+                                enabled = !diagnosticBusy
+                            )
+                            Text(
+                                text = "Recordar el código en este teléfono",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = TextPrimary
+                            )
+                        }
+                        if (diagnosticBusy) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                CircularProgressIndicator(
+                                    color = NxBlue,
+                                    modifier = Modifier.size(22.dp),
+                                    strokeWidth = 3.dp
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                Text(
+                                    text = "Enviando…",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = TextSecondary
+                                )
+                            }
+                        }
+                        diagnosticError?.let { error ->
+                            Text(
+                                text = error,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = NxRed
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                if (diagnosticReceipt != null) {
+                    TextButton(onClick = { showDiagnosticUpload = false }) {
+                        Text(
+                            text = "Cerrar",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = NxBlue
+                        )
+                    }
+                } else {
+                    TextButton(
+                        onClick = { sendDiagnostic() },
+                        enabled = !diagnosticBusy && diagnosticCode.isNotBlank()
+                    ) {
+                        Text(
+                            text = "Enviar",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (!diagnosticBusy && diagnosticCode.isNotBlank()) NxBlue else TextTertiary
+                        )
+                    }
+                }
+            },
+            dismissButton = {
+                if (diagnosticReceipt == null) {
+                    TextButton(
+                        onClick = { showDiagnosticUpload = false },
+                        enabled = !diagnosticBusy
+                    ) {
+                        Text(
+                            text = "Cancelar",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = TextSecondary
+                        )
+                    }
+                }
+            }
+        )
+    }
+
     if (confirmResetAll) {
         NxConfirmDialog(
             title = "¿Reiniciar todo?",
@@ -989,3 +1211,12 @@ fun SettingsScreen(
         )
     }
 }
+
+/** Fecha local corta del folio de diagnóstico (el servidor responde en UTC). */
+private fun formatDiagnosticReceiptDate(receivedAt: String): String? = runCatching {
+    val parser = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US).apply {
+        timeZone = java.util.TimeZone.getTimeZone("UTC")
+    }
+    val date = parser.parse(receivedAt.take(19)) ?: return null
+    SimpleDateFormat("d MMM, HH:mm", Locale("es", "MX")).format(date)
+}.getOrNull()
