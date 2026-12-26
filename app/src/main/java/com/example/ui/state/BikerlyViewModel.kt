@@ -112,7 +112,6 @@ class BikerlyViewModel(application: Application) : AndroidViewModel(application)
     ) { core, extra, selMonth, message, bikePhoto ->
         val fuelSummary = BikerlyCalculator.computeFuelSummary(
             bike = core.bike,
-            bikes = core.bikes,
             logsDesc = core.fuelLogs,
             services = core.serviceLogs,
             expenses = extra.expenses,
@@ -151,7 +150,6 @@ class BikerlyViewModel(application: Application) : AndroidViewModel(application)
             isLoading = false,
             onboardingComplete = core.onboardingComplete && core.bike != null,
             bike = core.bike,
-            bikes = core.bikes,
             bikePhotoPath = bikePhoto,
             fuelLogs = core.fuelLogs,
             serviceLogs = core.serviceLogs,
