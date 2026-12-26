@@ -24,7 +24,6 @@ var GroupDivider by mutableStateOf(Color(0xFF2A3342))
 var NxBlue by mutableStateOf(Color(0xFFA8C7FA))
 val NxBlueSoft = Color(0x332563EB)
 val NxBlueBright = Color(0xFFD3E3FD)
-val NxBlueSoft = Color(0xFFA8C7FA) // Cloud NX / Pixel blue
 
 val NxMint = Color(0xFF30D158)              // Confirmed / Resolved / Optimal
 val NxMintSoft = Color(0x2630D158)
