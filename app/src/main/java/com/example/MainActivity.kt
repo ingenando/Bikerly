@@ -13,9 +13,12 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import com.example.logging.AppLog
 import com.example.ui.BikerlyApp
 import com.example.ui.theme.BikerlyTheme
+import com.example.update.UpdateCheckScheduler
+import com.example.update.UpdateCheckWorker
 
 class MainActivity : ComponentActivity() {
     private var shortcutAction by mutableStateOf<String?>(null)
+    private var openUpdates by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -26,6 +29,8 @@ class MainActivity : ComponentActivity() {
             previousHandler?.uncaughtException(thread, error)
         }
         shortcutAction = intent?.getStringExtra("shortcut_action")
+        openUpdates = intent?.getBooleanExtra(UpdateCheckWorker.EXTRA_OPEN_UPDATES, false) == true
+        UpdateCheckScheduler.schedule(this)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
@@ -44,6 +49,8 @@ class MainActivity : ComponentActivity() {
                 BikerlyApp(
                     shortcutAction = shortcutAction,
                     onShortcutConsumed = { shortcutAction = null },
+                    openUpdates = openUpdates,
+                    onOpenUpdatesConsumed = { openUpdates = false },
                     appearanceMode = appearanceMode,
                     onAppearanceChange = { mode ->
                         appearanceMode = mode
@@ -59,5 +66,6 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         shortcutAction = intent.getStringExtra("shortcut_action")
+        openUpdates = intent.getBooleanExtra(UpdateCheckWorker.EXTRA_OPEN_UPDATES, false)
     }
 }

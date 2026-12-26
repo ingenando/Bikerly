@@ -498,18 +498,19 @@ class TripRecordingService : Service() {
         stopLocationUpdates()
 
         val finalPoints = synchronized(collectedPoints) { collectedPoints.toList() }
-        // Publish the end of recording synchronously. The old flow only
-        // cleared isRecording inside the async save, but stopSelf() below
-        // triggered onDestroy(), which cancelled serviceScope before that
-        // save could publish. The UI therefore stayed in recording mode and
-        // every extra Finalizar tap recreated the service.
+        val finishedAt = System.currentTimeMillis()
+        val startedAt = if (startMillis > 0L) startMillis else finishedAt
+        val liveDistanceAtFinish = liveDistanceKm
+        // Publish the end of recording synchronously so the UI leaves the
+        // recording panel on the first Finalizar tap.
         TripRecordingStateHolder.update {
-            LiveRecordingState(statusText = if (finalPoints.size >= 2) "Guardando viaje…" else "Listo para grabar")
+            LiveRecordingState(statusText = "Guardando viaje…")
         }
-        if (finalPoints.size >= 2) {
-            // Independent scope: saving must survive service destruction.
-            CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-              try {
+        // Always persist a user-finished trip, even a short/stationary test
+        // with fewer than two GPS points. The old >=2-points gate silently
+        // discarded those trips, so they never appeared in history.
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            try {
                 val db = BikerlyDatabase.getInstance(applicationContext)
                 val dao = db.bikerlyDao()
                 val bike = dao.getBikeProfileOnce()
@@ -517,26 +518,51 @@ class TripRecordingService : Service() {
                 val summary = BikerlyCalculator.computeFuelSummary(bike, fuelLogs, emptyList(), emptyList())
                 val costPerKm = summary.costPerKmTotal ?: ((summary.lastPricePerLiter ?: 24.0) / 30.0)
 
-                val trip = TripMetricsAnalyzer.toTripEntity(
+                // Insert first with plain labels; geocoding must never be able
+                // to lose the trip. Labels are best-effort before insert only
+                // when points exist, and failures fall back to generic text.
+                val origin = runCatching {
+                    PlaceNames.label(applicationContext, finalPoints.firstOrNull(), "Inicio del viaje")
+                }.getOrDefault("Inicio del viaje")
+                val destination = runCatching {
+                    PlaceNames.label(applicationContext, finalPoints.lastOrNull(), "Meta del viaje")
+                }.getOrDefault("Meta del viaje")
+                val analyzed = TripMetricsAnalyzer.toTripEntity(
                     points = finalPoints,
-                    originOverride = PlaceNames.label(applicationContext, finalPoints.firstOrNull(), "Inicio del viaje"),
-                    destinationOverride = PlaceNames.label(applicationContext, finalPoints.lastOrNull(), "Meta del viaje"),
+                    originOverride = origin,
+                    destinationOverride = destination,
                     estimatedCostPerKm = costPerKm,
                     purpose = "Trabajo",
-                    notes = "Grabado con GPS en el dispositivo",
+                    notes = if (finalPoints.size >= 2) {
+                        "Grabado con GPS en el dispositivo"
+                    } else {
+                        "Viaje corto guardado sin suficientes puntos GPS"
+                    },
                     isImportedGpx = false
                 )
+                val elapsedSeconds = ((finishedAt - startedAt) / 1000L).coerceAtLeast(0L)
+                val trip = analyzed.copy(
+                    dateMillis = startedAt,
+                    startTimeMillis = if (analyzed.startTimeMillis > 0L) analyzed.startTimeMillis else startedAt,
+                    endTimeMillis = if (analyzed.endTimeMillis > 0L) analyzed.endTimeMillis else finishedAt,
+                    totalTimeSeconds = if (analyzed.totalTimeSeconds > 0L) analyzed.totalTimeSeconds else elapsedSeconds,
+                    distanceKm = if (analyzed.distanceKm > 0.0) analyzed.distanceKm else liveDistanceAtFinish,
+                    estimatedCost = (if (analyzed.distanceKm > 0.0) analyzed.distanceKm else liveDistanceAtFinish) * costPerKm,
+                    hasGpsData = finalPoints.isNotEmpty()
+                )
                 val tripId = dao.insertTrip(trip)
+                check(tripId > 0L) { "insertTrip devolvió id inválido" }
                 val suggestedOdometer = bike?.let { it.odometerKm + trip.distanceKm }
                 if (bike != null && suggestedOdometer != null && trip.distanceKm > 0.05) {
                     dao.upsertBikeProfile(bike.copy(odometerKm = suggestedOdometer))
                 }
                 AppLog.log(
                     "servicio_gps",
-                    "viaje guardado distanciaKm=${"%.2f".format(trip.distanceKm)} puntos=${finalPoints.size}"
+                    "viaje guardado id=$tripId distanciaKm=${"%.2f".format(trip.distanceKm)} puntos=${finalPoints.size}"
                 )
-                // Trip is already saved; UI asks the rider to confirm/correct
-                // the odometer against the dashboard without risking the trip.
+                // Room Flow refreshes history automatically. Publish the
+                // odometer confirmation even for zero-distance trips so the
+                // rider sees that the trip was saved.
                 TripRecordingStateHolder.update {
                     LiveRecordingState(
                         pendingOdometerTripId = if (suggestedOdometer != null) tripId else null,
@@ -545,10 +571,14 @@ class TripRecordingService : Service() {
                         statusText = "Viaje guardado"
                     )
                 }
-              } catch (e: Exception) {
-                AppLog.warn("servicio_gps", "error guardando viaje (${e.javaClass.simpleName})")
-                TripRecordingStateHolder.reset()
-              }
+            } catch (e: Exception) {
+                AppLog.warn(
+                    "servicio_gps",
+                    "error guardando viaje tipo=${e.javaClass.simpleName} puntos=${finalPoints.size}"
+                )
+                TripRecordingStateHolder.update {
+                    LiveRecordingState(statusText = "No se pudo guardar el viaje. Revisa el registro.")
+                }
             }
         }
         stopForeground(STOP_FOREGROUND_REMOVE)

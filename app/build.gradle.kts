@@ -16,8 +16,8 @@ android {
     applicationId = "com.cloudnx.copiloto"
     minSdk = 24
     targetSdk = 37
-    versionCode = 8
-    versionName = "1.5.2"
+    versionCode = 9
+    versionName = "1.5.3"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

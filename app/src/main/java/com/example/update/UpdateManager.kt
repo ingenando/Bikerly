@@ -12,7 +12,9 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 
-data class UpdateInfo(val version: String, val apkUrl: String, val notes: String)
+data class UpdateInfo(val version: String, val apkUrl: String, val notes: String, val sizeBytes: Long = 0L)
+
+data class DownloadProgress(val percent: Int?, val downloadedBytes: Long, val totalBytes: Long)
 
 /**
  * Actualizaciones internas desde GitHub Releases.
@@ -42,15 +44,19 @@ object UpdateManager {
             val tag = json.optString("tag_name").removePrefix("v")
             val assets = json.optJSONArray("assets")
             var apkUrl: String? = null
+            var apkSize = 0L
             if (assets != null) {
                 for (i in 0 until assets.length()) {
                     val a = assets.getJSONObject(i)
                     val name = a.optString("name")
                     if (name.equals("Copiloto-NX.apk", ignoreCase = true)) {
-                        apkUrl = a.optString("browser_download_url"); break
+                        apkUrl = a.optString("browser_download_url")
+                        apkSize = a.optLong("size", 0L)
+                        break
                     }
                     if (apkUrl.isNullOrBlank() && name.endsWith(".apk", ignoreCase = true)) {
                         apkUrl = a.optString("browser_download_url")
+                        apkSize = a.optLong("size", 0L)
                     }
                 }
             }
@@ -63,11 +69,15 @@ object UpdateManager {
                 return@runCatching null
             }
             AppLog.log("actualizaciones", "nueva versión disponible=$tag")
-            UpdateInfo(tag, apkUrl, json.optString("body"))
+            UpdateInfo(tag, apkUrl, json.optString("body"), apkSize)
         }
     }
 
-    suspend fun downloadAndInstall(context: Context, info: UpdateInfo): Result<Unit> =
+    suspend fun downloadAndInstall(
+        context: Context,
+        info: UpdateInfo,
+        onProgress: (DownloadProgress) -> Unit = {}
+    ): Result<Unit> =
         withContext(Dispatchers.IO) {
             runCatching {
                 val dir = File(context.cacheDir, "updates").apply { mkdirs() }
@@ -77,7 +87,30 @@ object UpdateManager {
                     setRequestProperty("User-Agent", "CopilotoNX/${BuildConfig.VERSION_NAME}")
                 }
                 if (conn.responseCode !in 200..299) throw IllegalStateException("Descarga falló: ${conn.responseCode}")
-                conn.inputStream.use { input -> apk.outputStream().use { input.copyTo(it) } }
+                val total = conn.contentLengthLong.takeIf { it > 0 } ?: info.sizeBytes
+                var downloaded = 0L
+                var lastPercent = -1
+                AppLog.log("actualizaciones", "descarga iniciada versión=${info.version}")
+                onProgress(DownloadProgress(if (total > 0) 0 else null, 0L, total))
+                conn.inputStream.use { input ->
+                    apk.outputStream().use { output ->
+                        val buffer = ByteArray(64 * 1024)
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read <= 0) break
+                            output.write(buffer, 0, read)
+                            downloaded += read
+                            val percent = if (total > 0) {
+                                ((downloaded * 100) / total).toInt().coerceIn(0, 100)
+                            } else null
+                            if (percent == null || percent != lastPercent) {
+                                lastPercent = percent ?: -1
+                                onProgress(DownloadProgress(percent, downloaded, total))
+                            }
+                        }
+                    }
+                }
+                onProgress(DownloadProgress(100, downloaded, if (total > 0) total else downloaded))
                 val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apk)
                 val intent = Intent(Intent.ACTION_VIEW).apply {
                     setDataAndType(uri, "application/vnd.android.package-archive")

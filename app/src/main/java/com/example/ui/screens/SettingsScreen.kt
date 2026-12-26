@@ -35,6 +35,19 @@ import androidx.compose.material.icons.rounded.TwoWheeler
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.material3.Switch
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Surface
@@ -49,6 +62,7 @@ import com.example.BuildConfig
 import com.example.backup.DriveBackup
 import com.example.update.UpdateInfo
 import com.example.update.UpdateManager
+import com.example.update.DownloadProgress
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -102,7 +116,9 @@ fun SettingsScreen(
     onImportBackupJson: suspend (String) -> Unit = {},
     onShowStatus: (String) -> Unit = {},
     appearanceMode: String = "oled",
-    onAppearanceChange: (String) -> Unit = {}
+    onAppearanceChange: (String) -> Unit = {},
+    openUpdatesRequest: Boolean = false,
+    onOpenUpdatesConsumed: () -> Unit = {}
 ) {
     var confirmClearExamples by remember { mutableStateOf(false) }
     var confirmResetAll by remember { mutableStateOf(false) }
@@ -191,6 +207,65 @@ fun SettingsScreen(
     var checkingUpdate by remember { mutableStateOf(false) }
     var showUpdates by remember { mutableStateOf(false) }
     var showAppearance by remember { mutableStateOf(false) }
+    var updateError by remember { mutableStateOf(false) }
+    var downloadingUpdate by remember { mutableStateOf(false) }
+    var downloadProgress by remember { mutableStateOf<DownloadProgress?>(null) }
+
+    fun checkForUpdates() {
+        if (checkingUpdate || downloadingUpdate) return
+        checkingUpdate = true
+        updateError = false
+        updateStatus = "Buscando actualizaciones…"
+        AppLog.init(context)
+        AppLog.log("actualizaciones", "búsqueda iniciada desde Ajustes")
+        scope.launch {
+            val result = UpdateManager.check()
+            checkingUpdate = false
+            result.onSuccess { info ->
+                availableUpdate = info
+                updateStatus = if (info == null) {
+                    "Tu Copiloto NX está actualizado"
+                } else {
+                    "Hay una versión nueva lista para ti"
+                }
+                AppLog.log("actualizaciones", updateStatus.orEmpty())
+            }.onFailure { e ->
+                availableUpdate = null
+                updateError = true
+                updateStatus = e.message ?: "No se pudo buscar actualización"
+                AppLog.warn("actualizaciones", "búsqueda falló tipo=${e.javaClass.simpleName}")
+            }
+        }
+    }
+
+    fun downloadAvailableUpdate() {
+        val info = availableUpdate ?: return
+        if (downloadingUpdate) return
+        downloadingUpdate = true
+        updateError = false
+        downloadProgress = DownloadProgress(0, 0L, info.sizeBytes)
+        updateStatus = "Descargando Copiloto NX ${info.version}…"
+        scope.launch {
+            UpdateManager.downloadAndInstall(context, info) { progress ->
+                downloadProgress = progress
+            }.onSuccess {
+                updateStatus = "Descarga lista. Android te pedirá confirmar la instalación."
+            }.onFailure { e ->
+                updateError = true
+                updateStatus = e.message ?: "No se pudo descargar la actualización"
+                AppLog.warn("actualizaciones", "descarga falló tipo=${e.javaClass.simpleName}")
+            }
+            downloadingUpdate = false
+        }
+    }
+
+    LaunchedEffect(openUpdatesRequest) {
+        if (openUpdatesRequest) {
+            showUpdates = true
+            onOpenUpdatesConsumed()
+            checkForUpdates()
+        }
+    }
     val logExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri -> if (uri != null) AppLog.exportTo(context, uri) }
 
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -443,43 +518,10 @@ fun SettingsScreen(
                         showChevron = true,
                         onClick = {
                             showUpdates = true
-                            if (!checkingUpdate) {
-                                checkingUpdate = true
-                                updateStatus = "Buscando…"
-                                scope.launch {
-                                    val result = UpdateManager.check()
-                                    checkingUpdate = false
-                                    result.onSuccess { info ->
-                                        availableUpdate = info
-                                        updateStatus = if (info == null) "Ya tienes la última versión" else "Nueva versión ${info.version} disponible"
-                                    }.onFailure { e ->
-                                        updateStatus = e.message ?: "No se pudo buscar actualización"
-                                    }
-                                }
-                            }
+                            checkForUpdates()
                         },
                         testTag = "settings_check_update_row"
                     )
-                    if (availableUpdate != null) {
-                        GroupedRow(
-                            title = "Descargar e instalar ${availableUpdate!!.version}",
-                            subtitle = "Android pedirá confirmación",
-                            leadingIcon = Icons.Rounded.FileDownload,
-                            leadingTint = IosMint,
-                            leadingBg = IosMintSoft,
-                            showChevron = true,
-                            showDivider = false,
-                            onClick = {
-                                val info = availableUpdate ?: return@GroupedRow
-                                updateStatus = "Descargando…"
-                                scope.launch {
-                                    UpdateManager.downloadAndInstall(context, info)
-                                        .onFailure { e -> updateStatus = e.message ?: "No se pudo descargar" }
-                                }
-                            },
-                            testTag = "settings_install_update_row"
-                        )
-                    }
                 }
             }
 
@@ -567,63 +609,216 @@ fun SettingsScreen(
     }
 
     if (showUpdates) {
-        BackHandler { showUpdates = false }
-        Dialog(onDismissRequest = { showUpdates = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        BackHandler(enabled = !downloadingUpdate) { showUpdates = false }
+        Dialog(
+            onDismissRequest = { if (!downloadingUpdate) showUpdates = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
             Surface(modifier = Modifier.fillMaxSize(), color = com.example.ui.theme.OledBlack) {
                 Column(
-                    modifier = Modifier.fillMaxSize().statusBarsPadding().padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                        .padding(horizontal = 24.dp, vertical = 16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Box(modifier = Modifier.size(92.dp).clip(CircleShape).background(IosBlueSoft), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.SystemUpdate, contentDescription = null, tint = IosBlue, modifier = Modifier.size(46.dp))
-                    }
-                    Spacer(Modifier.height(20.dp))
-                    Text("Actualizaciones", style = MaterialTheme.typography.headlineMedium, color = TextPrimary)
-                    Spacer(Modifier.height(8.dp))
-                    Text("Versión actual ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
-                    Spacer(Modifier.height(24.dp))
-                    if (checkingUpdate) {
-                        CircularProgressIndicator(color = IosBlue)
-                        Spacer(Modifier.height(14.dp))
-                        Text("Buscando actualizaciones…", color = TextSecondary)
-                    } else {
-                        Text(updateStatus ?: "Toca buscar para comprobar si hay una versión nueva.", color = TextSecondary)
-                        Spacer(Modifier.height(20.dp))
-                        Surface(shape = RoundedCornerShape(18.dp), color = IosBlue, onClick = {
-                            checkingUpdate = true; updateStatus = null; availableUpdate = null
-                            AppLog.init(context); AppLog.log("actualizaciones", "búsqueda iniciada")
-                            scope.launch {
-                                val result = UpdateManager.check(); checkingUpdate = false
-                                result.onSuccess { info ->
-                                    availableUpdate = info
-                                    updateStatus = if (info == null) "Ya estás en la última versión" else "Nueva versión ${info.version} disponible"
-                                    AppLog.log("actualizaciones", updateStatus.orEmpty())
-                                }.onFailure { e ->
-                                    updateStatus = e.message ?: "No se pudo buscar actualización"
-                                    AppLog.log("actualizaciones", "error: ${e.javaClass.simpleName}")
-                                }
-                            }
-                        }) {
-                            Text("Buscar actualizaciones", color = androidx.compose.ui.graphics.Color(0xFF0B1B33), modifier = Modifier.padding(horizontal = 22.dp, vertical = 14.dp), style = MaterialTheme.typography.labelLarge)
-                        }
-                        if (availableUpdate != null) {
-                            Spacer(Modifier.height(12.dp))
-                            Surface(shape = RoundedCornerShape(18.dp), color = IosMintSoft, onClick = {
-                                val info = availableUpdate ?: return@Surface
-                                updateStatus = "Descargando…"
-                                scope.launch { UpdateManager.downloadAndInstall(context, info).onFailure { e -> updateStatus = e.message ?: "No se pudo descargar" } }
-                            }) {
-                                Text("Descargar e instalar ${availableUpdate!!.version}", color = IosMint, modifier = Modifier.padding(horizontal = 22.dp, vertical = 14.dp), style = MaterialTheme.typography.labelLarge)
-                            }
+                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Surface(
+                            shape = CircleShape,
+                            color = IosBlueSoft,
+                            onClick = { if (!downloadingUpdate) showUpdates = false }
+                        ) {
+                            Text(
+                                "‹  Ajustes",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = IosBlue,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                            )
                         }
                     }
+
+                    Spacer(Modifier.weight(1f))
+
+                    val pulseTransition = rememberInfiniteTransition(label = "updatePulse")
+                    val pulseScale by pulseTransition.animateFloat(
+                        initialValue = 1f,
+                        targetValue = if (checkingUpdate || downloadingUpdate) 1.08f else 1f,
+                        animationSpec = infiniteRepeatable(
+                            animation = tween(durationMillis = 900),
+                            repeatMode = RepeatMode.Reverse
+                        ),
+                        label = "updatePulseScale"
+                    )
+                    val heroIcon = when {
+                        updateError -> Icons.Rounded.ErrorOutline
+                        downloadingUpdate -> Icons.Rounded.Download
+                        availableUpdate != null -> Icons.Rounded.SystemUpdate
+                        checkingUpdate -> Icons.Rounded.Refresh
+                        else -> Icons.Rounded.CheckCircle
+                    }
+                    val heroTint = when {
+                        updateError -> IosRed
+                        availableUpdate != null || downloadingUpdate -> IosBlue
+                        else -> IosMint
+                    }
+                    val heroBg = when {
+                        updateError -> IosRedSoft
+                        availableUpdate != null || downloadingUpdate -> IosBlueSoft
+                        else -> IosMintSoft
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(132.dp)
+                            .scale(pulseScale)
+                            .clip(CircleShape)
+                            .background(heroBg),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            heroIcon,
+                            contentDescription = null,
+                            tint = heroTint,
+                            modifier = Modifier.size(68.dp)
+                        )
+                    }
+
                     Spacer(Modifier.height(28.dp))
-                    Text("Volver", color = IosBlue, modifier = Modifier.padding(12.dp).clip(RoundedCornerShape(12.dp)), style = MaterialTheme.typography.labelLarge)
-                    // Botón volver accesible
-                    Surface(shape = RoundedCornerShape(14.dp), color = IosBlueSoft, onClick = { showUpdates = false }) {
-                        Text("Cerrar", color = IosBlue, modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
+                    Text(
+                        when {
+                            checkingUpdate -> "Buscando actualizaciones"
+                            downloadingUpdate -> "Descargando actualización"
+                            updateError -> "No se pudo comprobar"
+                            availableUpdate != null -> "Actualización disponible"
+                            else -> "Actualizaciones"
+                        },
+                        style = MaterialTheme.typography.displaySmall,
+                        color = TextPrimary,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        when {
+                            checkingUpdate -> "Estamos revisando si hay una versión nueva de Copiloto NX."
+                            downloadingUpdate -> "No cierres la app mientras termina la descarga."
+                            availableUpdate != null -> "Copiloto NX ${availableUpdate!!.version} está lista. Tú decides cuándo instalarla."
+                            else -> updateStatus ?: "Revisa si hay una versión nueva de Copiloto NX."
+                        },
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = TextSecondary,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    Surface(shape = CircleShape, color = IosBlueSoft) {
+                        Text(
+                            "Versión actual ${BuildConfig.VERSION_NAME}",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = IosBlue,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                        )
                     }
+
+                    Spacer(Modifier.height(32.dp))
+                    when {
+                        checkingUpdate -> {
+                            CircularProgressIndicator(
+                                color = IosBlue,
+                                modifier = Modifier.size(56.dp),
+                                strokeWidth = 5.dp
+                            )
+                            Spacer(Modifier.height(16.dp))
+                            Text("Buscando…", color = TextSecondary, style = MaterialTheme.typography.titleMedium)
+                        }
+                        downloadingUpdate -> {
+                            val progress = downloadProgress
+                            val percent = progress?.percent
+                            if (percent != null) {
+                                LinearProgressIndicator(
+                                    progress = { percent / 100f },
+                                    modifier = Modifier.fillMaxWidth().height(10.dp).clip(CircleShape),
+                                    color = IosBlue,
+                                    trackColor = IosBlueSoft
+                                )
+                                Spacer(Modifier.height(14.dp))
+                                Text(
+                                    "$percent % descargado",
+                                    color = TextPrimary,
+                                    style = MaterialTheme.typography.headlineSmall
+                                )
+                            } else {
+                                LinearProgressIndicator(
+                                    modifier = Modifier.fillMaxWidth().height(10.dp).clip(CircleShape),
+                                    color = IosBlue,
+                                    trackColor = IosBlueSoft
+                                )
+                                Spacer(Modifier.height(14.dp))
+                                Text("Descargando…", color = TextPrimary, style = MaterialTheme.typography.headlineSmall)
+                            }
+                            if (progress != null && progress.totalBytes > 0) {
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    "${progress.downloadedBytes / 1024 / 1024} MB de ${progress.totalBytes / 1024 / 1024} MB",
+                                    color = TextTertiary,
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                            }
+                        }
+                        availableUpdate != null -> {
+                            Surface(
+                                shape = RoundedCornerShape(22.dp),
+                                color = IosBlue,
+                                onClick = { downloadAvailableUpdate() },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    "Descargar e instalar ${availableUpdate!!.version}",
+                                    color = androidx.compose.ui.graphics.Color(0xFF0B1B33),
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 17.dp),
+                                    style = MaterialTheme.typography.titleMedium
+                                )
+                            }
+                            Spacer(Modifier.height(12.dp))
+                            Surface(
+                                shape = RoundedCornerShape(22.dp),
+                                color = IosBlueSoft,
+                                onClick = { checkForUpdates() },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    "Buscar de nuevo",
+                                    color = IosBlue,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 15.dp),
+                                    style = MaterialTheme.typography.labelLarge
+                                )
+                            }
+                        }
+                        else -> {
+                            Surface(
+                                shape = RoundedCornerShape(22.dp),
+                                color = IosBlue,
+                                onClick = { checkForUpdates() },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    if (updateError) "Intentar de nuevo" else "Buscar actualizaciones",
+                                    color = androidx.compose.ui.graphics.Color(0xFF0B1B33),
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 17.dp),
+                                    style = MaterialTheme.typography.titleMedium
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        "Copiloto NX también revisa una vez al día y te avisa solo si hay una versión nueva.",
+                        color = TextTertiary,
+                        style = MaterialTheme.typography.bodySmall,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(Modifier.height(12.dp))
                 }
             }
         }

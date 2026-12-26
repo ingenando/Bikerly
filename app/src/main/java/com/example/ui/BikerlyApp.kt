@@ -96,7 +96,7 @@ private sealed interface ActiveSheet {
 }
 
 @Composable
-fun BikerlyApp(vm: BikerlyViewModel = viewModel(), shortcutAction: String? = null, onShortcutConsumed: () -> Unit = {}, appearanceMode: String = "oled", onAppearanceChange: (String) -> Unit = {}) {
+fun BikerlyApp(vm: BikerlyViewModel = viewModel(), shortcutAction: String? = null, onShortcutConsumed: () -> Unit = {}, openUpdates: Boolean = false, onOpenUpdatesConsumed: () -> Unit = {}, appearanceMode: String = "oled", onAppearanceChange: (String) -> Unit = {}) {
     val state by vm.uiState.collectAsStateWithLifecycle()
     val recordingState by TripRecordingStateHolder.state.collectAsStateWithLifecycle()
 
@@ -113,6 +113,13 @@ fun BikerlyApp(vm: BikerlyViewModel = viewModel(), shortcutAction: String? = nul
         if (state.statusMessage != null) {
             delay(2200)
             vm.clearStatusMessage()
+        }
+    }
+
+    LaunchedEffect(openUpdates, state.onboardingComplete, tutorialSeen) {
+        if (openUpdates && state.onboardingComplete && tutorialSeen) {
+            subScreen = SubScreen.None
+            selectedTab = BikerlyTab.SETTINGS
         }
     }
 
@@ -304,7 +311,9 @@ fun BikerlyApp(vm: BikerlyViewModel = viewModel(), shortcutAction: String? = nul
                                     onImportBackupJson = vm::importBackupJsonText,
                                     onShowStatus = vm::showStatus,
                                     appearanceMode = appearanceMode,
-                                    onAppearanceChange = onAppearanceChange
+                                    onAppearanceChange = onAppearanceChange,
+                                    openUpdatesRequest = openUpdates,
+                                    onOpenUpdatesConsumed = onOpenUpdatesConsumed
                                 )
                             }
                         }
