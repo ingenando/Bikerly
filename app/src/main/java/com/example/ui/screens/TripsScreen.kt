@@ -170,7 +170,7 @@ fun TripsScreen(
                 .widthIn(max = 600.dp)
                 .fillMaxSize()
                 .statusBarsPadding(),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 128.dp),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 140.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // Header
@@ -368,32 +368,13 @@ fun TripsScreen(
                                 color = TextSecondary
                             )
 
-                            Row(modifier = Modifier.fillMaxWidth()) {
-                                LiveMetric("Distancia", Formatters.km(recordingState.distanceKm), Modifier.weight(1f), Icons.Rounded.Route)
-                                LiveMetric("Tiempo", Formatters.durationShort(recordingState.elapsedSeconds), Modifier.weight(1f), Icons.Rounded.Timer)
-                                LiveMetric("Paradas", "${recordingState.stopCount}", Modifier.weight(0.7f), Icons.Rounded.Pause)
-                            }
-
-                            Row(modifier = Modifier.fillMaxWidth()) {
-                                LiveMetric(
-                                    "Odómetro en vivo",
-                                    recordingState.liveOdometerKm?.let { Formatters.km(it) } ?: "—",
-                                    Modifier.weight(1f),
-                                    Icons.Rounded.Speed
-                                )
-                                LiveMetric(
-                                    "Precisión GPS",
-                                    recordingState.lastAccuracyM?.let { "±${it.toInt()} m" } ?: "—",
-                                    Modifier.weight(1f),
-                                    Icons.Rounded.MyLocation
-                                )
-                            }
-
-                            if (recordingState.points.size >= 2) {
-                                RouteMapCanvas(
-                                    points = recordingState.points,
-                                    modifier = Modifier.height(120.dp)
-                                )
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Surface(shape = RoundedCornerShape(18.dp), color = Color(0xFF14181F), modifier = Modifier.weight(1f)) {
+                                    Column(modifier = Modifier.padding(16.dp)) { LiveMetric("Distancia", Formatters.km(recordingState.distanceKm), Modifier, Icons.Rounded.Route) }
+                                }
+                                Surface(shape = RoundedCornerShape(18.dp), color = Color(0xFF14181F), modifier = Modifier.weight(1f)) {
+                                    Column(modifier = Modifier.padding(16.dp)) { LiveMetric("Tiempo", Formatters.durationShort(recordingState.elapsedSeconds), Modifier, Icons.Rounded.Timer) }
+                                }
                             }
 
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -463,7 +444,7 @@ fun TripsScreen(
                 }
             }
 
-            if (!recordingFocus) {
+            if (!recordingFocus && !recordingState.isRecording) {
                 item {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf("Recientes", "Este mes", "Todos").forEach { label ->
@@ -477,7 +458,7 @@ fun TripsScreen(
             }
 
             // Overview Stats
-            if (!recordingFocus) item {
+            if (!recordingFocus && !recordingState.isRecording) item {
                 Surface(
                     shape = RoundedCornerShape(20.dp),
                     color = com.example.ui.theme.NxSurface,
@@ -499,7 +480,7 @@ fun TripsScreen(
             }
 
             // Trips as cards (mockup)
-            if (!recordingFocus && filteredTrips.isEmpty()) {
+            if (!recordingFocus && !recordingState.isRecording && filteredTrips.isEmpty()) {
                 item {
                     EmptyNxState(
                         icon = Icons.Rounded.Route,
@@ -509,7 +490,7 @@ fun TripsScreen(
                         onAction = onAddManualTrip
                     )
                 }
-            } else if (!recordingFocus) {
+            } else if (!recordingFocus && !recordingState.isRecording) {
                 items(filteredTrips, key = { it.id }) { trip ->
                     Surface(shape = RoundedCornerShape(22.dp), color = com.example.ui.theme.NxSurface, border = BorderStroke(0.5.dp, NxOutline), modifier = Modifier.fillMaxWidth()) {
                         TripListRow(trip = trip, onClick = { onOpenTripDetail(trip) })
@@ -533,7 +514,7 @@ private fun Speedometer(speedKmh: Double, isPaused: Boolean) {
             val stroke = 18.dp.toPx()
             val inset = stroke / 2f
             drawArc(
-                color = TextTertiary.copy(alpha = 0.22f),
+                brush = androidx.compose.ui.graphics.Brush.sweepGradient(listOf(NxBlue.copy(alpha=0.35f), NxMint.copy(alpha=0.35f), NxBlue.copy(alpha=0.35f))),
                 startAngle = 135f,
                 sweepAngle = 270f,
                 useCenter = false,
@@ -542,9 +523,9 @@ private fun Speedometer(speedKmh: Double, isPaused: Boolean) {
                 style = Stroke(width = stroke, cap = StrokeCap.Round)
             )
             drawArc(
-                color = arcColor,
+                brush = androidx.compose.ui.graphics.Brush.sweepGradient(listOf(NxBlue, NxMint, NxBlue)),
                 startAngle = 135f,
-                sweepAngle = 270f * fraction,
+                sweepAngle = maxOf(14f, 270f * fraction),
                 useCenter = false,
                 topLeft = androidx.compose.ui.geometry.Offset(inset, inset),
                 size = androidx.compose.ui.geometry.Size(size.width - stroke, size.height - stroke),

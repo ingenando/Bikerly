@@ -116,8 +116,8 @@ fun HomeScreen(
                 .widthIn(max = 560.dp)
                 .fillMaxSize()
                 .statusBarsPadding(),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 150.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 132.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // Encabezado: Inicio + estado breve, apodo como protagonista en el hero
             item {
@@ -129,7 +129,7 @@ fun HomeScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "Copiloto NX",
-                            style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
+                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                             color = TextPrimary
                         )
                         if (bike != null) {
@@ -138,8 +138,7 @@ fun HomeScreen(
                                 text = "Listo para rodar · ${bike.brand} ${bike.model} · ${bike.displacementCc} cc$suffix",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = TextSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                maxLines = 2
                             )
                         }
                     }
@@ -179,9 +178,18 @@ fun HomeScreen(
             }
 
             item {
-                Column {
-                    Text("Listo para rodar", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
-                    Text(bike?.nickname ?: "Mi moto", style = MaterialTheme.typography.displayMedium.copy(fontWeight = FontWeight.Bold), color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) { in 6..11 -> "Buenos días"; in 12..19 -> "Buenas tardes"; else -> "Buenas noches" }, style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                        Text(bike?.nickname ?: "Mi moto", style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold), color = TextPrimary, maxLines = 2)
+                    }
+                    Surface(shape = CircleShape, color = NxCard) {
+                        Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(if (openIssuesCount > 0) NxRed else NxMint))
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (openIssuesCount > 0) "$openIssuesCount incidencia(s)" else "Todo en orden", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+                        }
+                    }
                 }
             }
             // Hero mockup
@@ -189,7 +197,7 @@ fun HomeScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(196.dp)
+                        .height(154.dp)
                         .clip(RoundedCornerShape(24.dp))
                         .background(NxCard)
                         .testTag("home_hero")
@@ -209,219 +217,31 @@ fun HomeScreen(
                             modifier = Modifier.fillMaxSize()
                         )
                     }
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(
-                                        Color.Black.copy(alpha = 0.10f),
-                                        Color.Black.copy(alpha = 0.55f),
-                                        Color.Black.copy(alpha = 0.92f)
-                                    )
-                                )
-                            )
-                    )
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(18.dp),
-                        verticalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.Top
-                        ) {
-                            Text(
-                                text = bike?.nickname ?: "Mi Moto",
-                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
-                                color = TextPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Text(
-                                text = if (openIssuesCount > 0) {
-                                    "$openIssuesCount incidencia(s)"
-                                } else {
-                                    "Todo en orden"
-                                },
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (openIssuesCount > 0) NxRed else NxMint
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.Bottom
-                        ) {
-                            Column {
-                                Text(
-                                    text = "ODÓMETRO ACTUAL",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = TextSecondary
-                                )
-                                Text(
-                                    maxLines = 1,
-                                    text = Formatters.km(bike?.odometerKm ?: 0.0),
-                                    style = MaterialTheme.typography.displayLarge.copy(
-                                        fontSize = 28.sp,
-                                        letterSpacing = (-1.0).sp
-                                    ).tabular(),
-                                    color = TextPrimary
-                                )
-                            }
-                            Surface(
-                                shape = CircleShape,
-                                color = NxBlueSoft,
-                                onClick = onEditOdometer,
-                                modifier = Modifier.testTag("home_edit_odometer_button")
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Edit,
-                                        contentDescription = null,
-                                        tint = NxBlue,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(
-                                        maxLines = 1,
-                                        text = "Actualizar",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = NxBlue
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    Box(modifier = Modifier.fillMaxSize().background(Brush.horizontalGradient(colors = listOf(NxBlue.copy(alpha = 0.55f), NxCyan.copy(alpha = 0.18f), Color.Transparent))))
                 }
             }
 
-            // Consumo y autonomía v1
+            // Odómetro y autonomía (mockup: dos tarjetas)
             item {
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = NxCard,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Surface(shape = RoundedCornerShape(20.dp), color = NxCard, onClick = onEditOdometer, modifier = Modifier.weight(1f).testTag("home_edit_odometer_button")) {
+                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = Icons.Rounded.LocalGasStation,
-                                    contentDescription = null,
-                                    tint = NxBlue,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Text(
-                                    text = "Consumo y autonomía",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = TextPrimary
-                                )
+                                Box(modifier = Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(NxBlueSoft), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Route, contentDescription = null, tint = NxBlue, modifier = Modifier.size(19.dp)) }
+                                Spacer(Modifier.width(8.dp)); Text("Odómetro", color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
                             }
-                            if (state.fuelLogs.isEmpty()) {
-                                Text(
-                                    text = "Sin cargas aún",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = TextTertiary
-                                )
-                            }
+                            Text(Formatters.km(bike?.odometerKm ?: 0.0), color = TextPrimary, style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold).tabular(), maxLines = 1)
+                            Text("Toca para actualizar", color = NxBlue, style = MaterialTheme.typography.labelMedium)
                         }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
+                    }
+                    Surface(shape = RoundedCornerShape(20.dp), color = NxCard, onClick = onQuickFuel, modifier = Modifier.weight(1f)) {
+                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    text = "Combustible",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = TextSecondary
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Surface(shape = RoundedCornerShape(6.dp), color = NxField) {
-                                    Text(
-                                        text = "ESTIMADO",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = NxCyan,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
-                                    )
-                                }
+                                Box(modifier = Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(NxMintSoft), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.LocalGasStation, contentDescription = null, tint = NxMint, modifier = Modifier.size(19.dp)) }
+                                Spacer(Modifier.width(8.dp)); Text("Autonomía", color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
                             }
-                            Text(
-                                text = summary.estimatedFuelLiters?.let { Formatters.liters(it) }
-                                    ?: "Registra una carga",
-                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                                color = TextPrimary
-                            )
-                        }
-
-                        // Barra de combustible estimado
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(6.dp)
-                                .clip(CircleShape)
-                                .background(NxField)
-                        ) {
-                            if (fuelPercent != null && fuelPercent > 0f) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth(fuelPercent)
-                                        .height(6.dp)
-                                        .clip(CircleShape)
-                                        .background(NxBlue)
-                                )
-                            }
-                        }
-
-                        Text(
-                            text = if (state.fuelLogs.isEmpty()) {
-                                "Cálculo orientativo, no es medición real. Registra un tanque lleno para estimar."
-                            } else {
-                                summary.estimatedReserveRangeKm?.let {
-                                    "≈ ${it.toInt()} km antes de reserva · cálculo orientativo"
-                                } ?: "Cálculo orientativo, no es medición real."
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextTertiary
-                        )
-
-                        HorizontalDivider(thickness = 0.5.dp, color = GroupDivider)
-
-                        Row(modifier = Modifier.fillMaxWidth()) {
-                            MetricCell(
-                                label = "Rendimiento",
-                                value = displayKmPerL?.let { Formatters.efficiency(it) } ?: "—",
-                                caption = if (displayKmPerL == null) "Faltan cargas" else summary.efficiencyStatus.label,
-                                modifier = Modifier.weight(1f)
-                            )
-                            MetricCell(
-                                label = "Costo / km",
-                                value = summary.costPerKmTotal?.let { Formatters.currency(it) } ?: "—",
-                                caption = "Aproximado",
-                                modifier = Modifier.weight(1f)
-                            )
-                            MetricCell(
-                                label = "Autonomía",
-                                value = summary.estimatedRangeKm?.let { Formatters.km(it) } ?: "—",
-                                caption = "Con reserva",
-                                modifier = Modifier.weight(1f)
-                            )
+                            Text(summary.estimatedRangeKm?.let { Formatters.km(it) } ?: "— km", color = TextPrimary, style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold).tabular(), maxLines = 1)
+                            Text(fuelPercent?.let { "Tanque ${(it*100).toInt()}% · estimado" } ?: "Registra una carga", color = TextTertiary, style = MaterialTheme.typography.labelMedium, maxLines = 1)
                         }
                     }
                 }
@@ -700,7 +520,7 @@ private fun QuickAction(
         color = NxCard,
         onClick = onClick,
         modifier = modifier
-            .heightIn(min = 76.dp)
+            .heightIn(min = 92.dp)
             .testTag(testTag)
     ) {
         Column(
