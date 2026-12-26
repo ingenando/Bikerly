@@ -27,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -38,7 +39,9 @@ import com.example.data.MaintenanceReminderEntity
 import com.example.data.ReminderType
 import com.example.data.ServiceLogEntity
 import com.example.data.TripEntity
+import android.content.Context
 import com.example.gps.TripRecordingStateHolder
+import com.example.logging.AppLog
 import com.example.ui.components.AmbientOledBackdrop
 import com.example.ui.components.BikerlyTab
 import com.example.ui.components.FloatingGlassBottomBar
@@ -53,6 +56,7 @@ import com.example.ui.screens.ServicesScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.TripDetailScreen
 import com.example.ui.screens.TripsScreen
+import com.example.ui.screens.TutorialScreen
 import com.example.ui.sheets.DailyCheckInSheet
 import com.example.ui.sheets.DocumentSheet
 import com.example.ui.sheets.ExpenseSheet
@@ -101,6 +105,9 @@ fun BikerlyApp(vm: BikerlyViewModel = viewModel(), shortcutAction: String? = nul
     var activeSheet by remember { mutableStateOf<ActiveSheet>(ActiveSheet.None) }
     var viewerImagePath by remember { mutableStateOf<String?>(null) }
     var deleteConfirm by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
+    val context = LocalContext.current
+    val tutorialPrefs = remember { context.getSharedPreferences("copiloto_nx", Context.MODE_PRIVATE) }
+    var tutorialSeen by remember { mutableStateOf(tutorialPrefs.getBoolean("tutorial_seen", false)) }
 
     LaunchedEffect(state.statusMessage) {
         if (state.statusMessage != null) {
@@ -109,8 +116,8 @@ fun BikerlyApp(vm: BikerlyViewModel = viewModel(), shortcutAction: String? = nul
         }
     }
 
-    LaunchedEffect(shortcutAction, state.onboardingComplete) {
-        if (shortcutAction != null && state.onboardingComplete) {
+    LaunchedEffect(shortcutAction, state.onboardingComplete, tutorialSeen) {
+        if (shortcutAction != null && state.onboardingComplete && tutorialSeen) {
             subScreen = SubScreen.None
             when (shortcutAction) {
                 "fuel" -> { selectedTab = BikerlyTab.FUEL; activeSheet = ActiveSheet.Fuel(null) }
@@ -138,6 +145,17 @@ fun BikerlyApp(vm: BikerlyViewModel = viewModel(), shortcutAction: String? = nul
         OnboardingScreen(
             onComplete = { bike, firstFuel -> vm.completeOnboarding(bike, firstFuel) },
             onExploreWithDemo = { vm.loadExampleData(createDemoBikeIfMissing = true) }
+        )
+        return
+    }
+
+    if (!tutorialSeen) {
+        TutorialScreen(
+            onDone = { skipped ->
+                tutorialPrefs.edit().putBoolean("tutorial_seen", true).apply()
+                tutorialSeen = true
+                AppLog.log("tutorial", if (skipped) "saltado en primera apertura" else "completado en primera apertura")
+            }
         )
         return
     }

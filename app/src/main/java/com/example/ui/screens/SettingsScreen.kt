@@ -190,7 +190,7 @@ fun SettingsScreen(
     var availableUpdate by remember { mutableStateOf<UpdateInfo?>(null) }
     var checkingUpdate by remember { mutableStateOf(false) }
     var showUpdates by remember { mutableStateOf(false) }
-    var showTutorial by remember { mutableStateOf(false) }
+    var showAppearance by remember { mutableStateOf(false) }
     val logExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri -> if (uri != null) AppLog.exportTo(context, uri) }
 
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -218,37 +218,21 @@ fun SettingsScreen(
             }
 
             item {
-                GlassGroupedSection(header = "Apariencia") {
-                    listOf(
-                        "oled" to ("Negro OLED" to "El de siempre, ideal de noche"),
-                        "blanco" to ("Blanco" to "Claro para el día"),
-                        "sistema" to ("Sistema" to "Sigue el tema del teléfono")
-                    ).forEachIndexed { index, (mode, labels) ->
-                        GroupedRow(
-                            title = labels.first,
-                            subtitle = labels.second,
-                            leadingIcon = Icons.Rounded.AutoAwesome,
-                            leadingTint = IosBlue,
-                            leadingBg = IosBlueSoft,
-                            trailingText = if (appearanceMode == mode) "✓" else "",
-                            showDivider = index < 2,
-                            onClick = { onAppearanceChange(mode) }
-                        )
-                    }
-                }
-            }
-
-            item {
-                GlassGroupedSection(header = "Ayuda") {
+                GlassGroupedSection {
                     GroupedRow(
-                        title = "Tutorial rápido",
-                        subtitle = "Gasolina, viajes GPS, servicios y respaldo",
-                        leadingIcon = Icons.Rounded.Info,
-                        leadingTint = IosCyan,
-                        leadingBg = IosCyanSoft,
+                        title = "Apariencia",
+                        subtitle = when (appearanceMode) {
+                            "blanco" -> "Blanco"
+                            "sistema" -> "Sistema"
+                            else -> "Negro OLED"
+                        },
+                        leadingIcon = Icons.Rounded.AutoAwesome,
+                        leadingTint = IosBlue,
+                        leadingBg = IosBlueSoft,
                         showChevron = true,
                         showDivider = false,
-                        onClick = { showTutorial = true }
+                        onClick = { showAppearance = true },
+                        testTag = "settings_appearance_row"
                     )
                 }
             }
@@ -698,42 +682,59 @@ fun SettingsScreen(
         )
     }
 
-    if (showTutorial) {
-        Dialog(onDismissRequest = { showTutorial = false }) {
-            Surface(
-                shape = RoundedCornerShape(26.dp),
-                color = com.example.ui.theme.GlassSurfaceElevated,
-                modifier = Modifier.fillMaxWidth()
-            ) {
+    if (showAppearance) {
+        BackHandler { showAppearance = false }
+        Dialog(onDismissRequest = { showAppearance = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            Surface(modifier = Modifier.fillMaxSize(), color = com.example.ui.theme.OledBlack) {
                 Column(
-                    modifier = Modifier.padding(22.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(18.dp)
                 ) {
-                    Text("Tutorial rápido", style = MaterialTheme.typography.titleLarge, color = TextPrimary)
-                    listOf(
-                        "1 · Gasolina" to "Registra cada carga con litros, precio y si llenaste el tanque. El rendimiento confiable sale de lleno a lleno.",
-                        "2 · Viaje GPS" to "Inicia el viaje antes de moverte y deja la notificación activa. Puedes apagar la pantalla; al terminar confirma el odómetro de tu tablero.",
-                        "3 · Servicios" to "Al crear un recordatorio dime a qué km o fecha fue la última vez y yo calculo el próximo, sin asumir que fue hoy.",
-                        "4 · Documentos y respaldo" to "Guarda seguro y licencia en la bóveda y exporta un respaldo JSON de vez en cuando. Nada se sube sin que tú lo pidas."
-                    ).forEach { (title, body) ->
-                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(title, style = MaterialTheme.typography.titleMedium, color = IosBlue)
-                            Text(body, style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
-                        }
-                    }
                     Surface(
                         shape = CircleShape,
-                        color = IosBlue,
-                        onClick = { showTutorial = false },
-                        modifier = Modifier.fillMaxWidth()
+                        color = IosBlueSoft,
+                        onClick = { showAppearance = false }
                     ) {
                         Text(
-                            "Entendido",
+                            "‹  Ajustes",
                             style = MaterialTheme.typography.labelLarge,
-                            color = androidx.compose.ui.graphics.Color.White,
-                            modifier = Modifier.padding(vertical = 14.dp),
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                            color = IosBlue,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
                         )
+                    }
+                    Column(modifier = Modifier.padding(horizontal = 4.dp)) {
+                        Text(
+                            text = "Apariencia",
+                            style = MaterialTheme.typography.displayLarge,
+                            color = TextPrimary
+                        )
+                        Text(
+                            text = "Elige cómo se ve Copiloto NX",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = TextSecondary
+                        )
+                    }
+                    GlassGroupedSection {
+                        listOf(
+                            "oled" to ("Negro OLED" to "El de siempre, ideal de noche"),
+                            "blanco" to ("Blanco" to "Claro para el día"),
+                            "sistema" to ("Sistema" to "Sigue el tema del teléfono")
+                        ).forEachIndexed { index, (mode, labels) ->
+                            GroupedRow(
+                                title = labels.first,
+                                subtitle = labels.second,
+                                leadingIcon = Icons.Rounded.AutoAwesome,
+                                leadingTint = IosBlue,
+                                leadingBg = IosBlueSoft,
+                                trailingText = if (appearanceMode == mode) "✓" else "",
+                                showDivider = index < 2,
+                                onClick = { onAppearanceChange(mode) },
+                                testTag = "appearance_option_$mode"
+                            )
+                        }
                     }
                 }
             }
