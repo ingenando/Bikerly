@@ -42,6 +42,7 @@ import com.example.ui.theme.IosMint
 import com.example.ui.theme.IosPurple
 import com.example.ui.theme.IosRed
 import com.example.ui.theme.IosTeal
+import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TextTertiary
 import com.example.ui.theme.tabular
