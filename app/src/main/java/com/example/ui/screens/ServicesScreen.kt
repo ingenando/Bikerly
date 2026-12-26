@@ -361,12 +361,25 @@ private fun ReminderCard(
     onDelete: () -> Unit
 ) {
     val r = status.reminder
-    val statusLabel = if (r.lastDoneKm == null && status.urgency.name == "OK") "Próximo" else status.urgency.label
-    val (uTint, uBg) = statusColorsFor(if (statusLabel == "Próximo") "Pendiente" else statusLabel)
+    val statusLabel = when (status.urgency.name) {
+        "OVERDUE" -> "Vencido"
+        "DUE_SOON" -> "Próximo"
+        "INSPECTION" -> "Próximo"
+        else -> if (r.lastDoneKm != null || r.lastDoneDateMillis != null) "Realizado" else "Próximo"
+    }
+    val (uTint, uBg) = statusColorsFor(
+        when (statusLabel) {
+            "Vencido" -> "Vencido"
+            "Realizado" -> "Al día"
+            else -> "Pendiente"
+        }
+    )
     val lastDoneText = when {
+        r.lastDoneKm != null && r.lastDoneDateMillis != null ->
+            "Última vez: ${Formatters.date(r.lastDoneDateMillis)} · ${Formatters.kmInt(r.lastDoneKm)}"
         r.lastDoneKm != null -> "Última vez a los ${Formatters.kmInt(r.lastDoneKm)}"
         r.lastDoneDateMillis != null -> "Última vez el ${Formatters.date(r.lastDoneDateMillis)}"
-        else -> "Falta registrar la última vez"
+        else -> "Aún no registras la última vez"
     }
     val detailText = when {
         status.remainingKm != null -> {
@@ -441,7 +454,7 @@ private fun ReminderCard(
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        text = "Hecho hoy",
+                        text = "Ya lo realicé",
                         style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
                         color = IosMint
                     )

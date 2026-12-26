@@ -20,11 +20,17 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AttachMoney
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.PauseCircleOutline
 import androidx.compose.material.icons.rounded.Route
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Terrain
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -38,6 +44,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -174,31 +181,31 @@ fun TripDetailScreen(
                 ) {
                     Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         Row(modifier = Modifier.fillMaxWidth()) {
-                            StatCell("Distancia", Formatters.km(displayDistanceKm), Modifier.weight(1f))
-                            StatCell("Costo estimado", Formatters.currency(displayCost), Modifier.weight(1f))
+                            StatCell("Distancia", Formatters.km(displayDistanceKm), Modifier.weight(1f), Icons.Rounded.Route)
+                            StatCell("Costo estimado", Formatters.currency(displayCost), Modifier.weight(1f), Icons.Rounded.AttachMoney)
                         }
                         HorizontalDivider(thickness = 0.5.dp, color = GroupDivider)
                         Row(modifier = Modifier.fillMaxWidth()) {
-                            StatCell("Tiempo total", Formatters.durationHoursMinutes(metrics?.totalTimeSeconds ?: trip.totalTimeSeconds), Modifier.weight(1f))
-                            StatCell("En movimiento", Formatters.durationHoursMinutes(metrics?.movingTimeSeconds ?: trip.movingTimeSeconds), Modifier.weight(1f))
+                            StatCell("Tiempo total", Formatters.durationHoursMinutes(metrics?.totalTimeSeconds ?: trip.totalTimeSeconds), Modifier.weight(1f), Icons.Rounded.Schedule)
+                            StatCell("En movimiento", Formatters.durationHoursMinutes(metrics?.movingTimeSeconds ?: trip.movingTimeSeconds), Modifier.weight(1f), Icons.Rounded.Timer)
                         }
                         HorizontalDivider(thickness = 0.5.dp, color = GroupDivider)
                         Row(modifier = Modifier.fillMaxWidth()) {
-                            StatCell("Vel. promedio", Formatters.speed(metrics?.avgSpeedKmh ?: trip.avgSpeedKmh), Modifier.weight(1f))
-                            StatCell("Vel. máxima", Formatters.speed(metrics?.maxSpeedKmh ?: trip.maxSpeedKmh), Modifier.weight(1f))
+                            StatCell("Vel. promedio", Formatters.speed(metrics?.avgSpeedKmh ?: trip.avgSpeedKmh), Modifier.weight(1f), Icons.Rounded.Speed)
+                            StatCell("Vel. máxima", Formatters.speed(metrics?.maxSpeedKmh ?: trip.maxSpeedKmh), Modifier.weight(1f), Icons.Rounded.Speed)
                         }
                         HorizontalDivider(thickness = 0.5.dp, color = GroupDivider)
                         Row(modifier = Modifier.fillMaxWidth()) {
-                            StatCell("Paradas", "${metrics?.stopCount ?: trip.stopCount}", Modifier.weight(1f))
-                            StatCell("Tiempo detenido", Formatters.durationHoursMinutes(metrics?.stoppedTimeSeconds ?: trip.stoppedTimeSeconds), Modifier.weight(1f))
+                            StatCell("Paradas", "${metrics?.stopCount ?: trip.stopCount}", Modifier.weight(1f), Icons.Rounded.PauseCircleOutline)
+                            StatCell("Tiempo detenido", Formatters.durationHoursMinutes(metrics?.stoppedTimeSeconds ?: trip.stoppedTimeSeconds), Modifier.weight(1f), Icons.Rounded.PauseCircleOutline)
                         }
                         val minAlt = metrics?.minAltitudeM ?: trip.minAltitudeM
                         val maxAlt = metrics?.maxAltitudeM ?: trip.maxAltitudeM
                         if (minAlt != null && maxAlt != null) {
                             HorizontalDivider(thickness = 0.5.dp, color = GroupDivider)
                             Row(modifier = Modifier.fillMaxWidth()) {
-                                StatCell("Altitud mínima", Formatters.altitude(minAlt), Modifier.weight(1f))
-                                StatCell("Altitud máxima", Formatters.altitude(maxAlt), Modifier.weight(1f))
+                                StatCell("Altitud mínima", Formatters.altitude(minAlt), Modifier.weight(1f), Icons.Rounded.Terrain)
+                                StatCell("Altitud máxima", Formatters.altitude(maxAlt), Modifier.weight(1f), Icons.Rounded.Terrain)
                             }
                         }
                     }
@@ -298,9 +305,19 @@ fun TripDetailScreen(
 }
 
 @Composable
-private fun StatCell(label: String, value: String, modifier: Modifier = Modifier) {
+private fun StatCell(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null
+) {
     Column(modifier = modifier) {
-        Text(label, style = MaterialTheme.typography.labelSmall, color = TextTertiary)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (icon != null) {
+                Icon(icon, contentDescription = null, tint = IosBlue, modifier = Modifier.size(14.dp))
+            }
+            Text(label, style = MaterialTheme.typography.labelSmall, color = TextTertiary)
+        }
         Spacer(Modifier.height(2.dp))
         Text(
             text = value,

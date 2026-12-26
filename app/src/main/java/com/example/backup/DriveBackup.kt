@@ -54,6 +54,30 @@ object DriveBackup {
     class AuthRequiredException : Exception("Conecta Google Drive para continuar")
     class DriveException(message: String) : Exception(message)
 
+    const val ACCESS_BLOCKED_MESSAGE =
+        "Google bloqueó el acceso (403). La app sigue en pruebas: agrega esta cuenta como usuario de prueba en Google Cloud o espera la verificación de Google. No es tu contraseña ni un secreto de la app."
+
+    /** Mensaje claro y sin datos sensibles para errores de autorización/Drive. */
+    fun friendlyError(error: Throwable): String {
+        val raw = (error.message ?: "").lowercase()
+        val blocked = error is DriveException && (
+            raw.contains("403") || raw.contains("access_denied") ||
+                raw.contains("access blocked") || raw.contains("acceso bloqueado") ||
+                raw.contains("test user") || raw.contains("usuario de prueba") ||
+                raw.contains("verification") || raw.contains("verificación")
+            )
+        val authBlocked = raw.contains("access_denied") || raw.contains("403") ||
+            raw.contains("developer_error") || raw.contains("not authorized") ||
+            raw.contains("permission denied")
+        return when {
+            blocked || authBlocked -> ACCESS_BLOCKED_MESSAGE
+            error is AuthRequiredException -> "Conecta Google Drive para continuar"
+            error is DriveException -> error.message ?: "Drive no respondió"
+            error is IOException -> "Sin conexión con Drive"
+            else -> "No se pudo completar la acción en Drive"
+        }
+    }
+
     data class DriveState(
         val connected: Boolean,
         val email: String?,
@@ -186,14 +210,13 @@ object DriveBackup {
     }
 
     private fun recordError(context: Context, action: String, error: Throwable) {
-        val message = when (error) {
-            is AuthRequiredException -> "Conecta Google Drive para continuar"
-            is DriveException -> error.message ?: "Drive no respondió"
-            is IOException -> "Sin conexión con Drive"
-            else -> "No se pudo completar $action en Drive"
-        }
+        val message = friendlyError(error)
         prefs(context).edit().putString(KEY_LAST_STATUS, message).apply()
-        AppLog.warn("drive", "$action falló tipo=${error.javaClass.simpleName}")
+        val blocked = message == ACCESS_BLOCKED_MESSAGE
+        AppLog.warn(
+            "drive",
+            "$action falló tipo=${error.javaClass.simpleName} accesoBloqueado=$blocked"
+        )
     }
 
     private data class DriveFile(val id: String)
@@ -294,7 +317,8 @@ object DriveBackup {
                 AppLog.warn("drive", "http=$code")
                 throw DriveException(
                     when (code) {
-                        401, 403 -> "Drive rechazó el permiso; vuelve a conectar"
+                        401 -> "Drive rechazó el permiso; vuelve a conectar"
+                        403 -> ACCESS_BLOCKED_MESSAGE
                         404 -> "No se encontró el respaldo en Drive"
                         429 -> "Drive pidió esperar; inténtalo más tarde"
                         else -> "Drive respondió con error $code"

@@ -10,6 +10,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.runtime.getValue
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -35,10 +36,17 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.FileUpload
+import androidx.compose.material.icons.rounded.AttachMoney
+import androidx.compose.material.icons.rounded.GpsFixed
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Route
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -56,6 +64,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -240,7 +251,8 @@ fun TripsScreen(
                     ) {
                         Column(
                             modifier = Modifier.padding(18.dp),
-                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -250,13 +262,20 @@ fun TripsScreen(
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Box(
                                         modifier = Modifier
-                                            .size(9.dp)
+                                            .size(10.dp)
                                             .clip(CircleShape)
-                                            .background(if (recordingState.isPaused) TextTertiary else IosMint)
+                                            .background(if (recordingState.isPaused) TextTertiary else IosRed)
                                     )
                                     Spacer(Modifier.width(8.dp))
+                                    Icon(
+                                        imageVector = Icons.Rounded.GpsFixed,
+                                        contentDescription = null,
+                                        tint = if (recordingState.isPaused) TextTertiary else IosMint,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(Modifier.width(6.dp))
                                     Text(
-                                        text = recordingState.statusText,
+                                        text = if (recordingState.isPaused) "Grabación en pausa" else "Grabando GPS",
                                         style = MaterialTheme.typography.titleMedium,
                                         color = TextPrimary
                                     )
@@ -268,37 +287,59 @@ fun TripsScreen(
                                 )
                             }
 
-                            if (recordingState.points.size >= 2) {
-                                RouteMapCanvas(
-                                    points = recordingState.points,
-                                    modifier = Modifier.height(160.dp)
+                            val animatedSpeed by animateFloatAsState(
+                                targetValue = recordingState.currentSpeedKmh.toFloat(),
+                                animationSpec = tween(durationMillis = 450),
+                                label = "velocimetroEnVivo"
+                            )
+                            Speedometer(
+                                speedKmh = animatedSpeed.toDouble(),
+                                isPaused = recordingState.isPaused
+                            )
+
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.WarningAmber,
+                                    contentDescription = null,
+                                    tint = TextSecondary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = "Presta atención al camino",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = TextSecondary
                                 )
                             }
 
                             Row(modifier = Modifier.fillMaxWidth()) {
-                                LiveMetric("Distancia", Formatters.km(recordingState.distanceKm), Modifier.weight(1f))
-                                val animatedSpeed by animateFloatAsState(
-                                    targetValue = recordingState.currentSpeedKmh.toFloat(),
-                                    animationSpec = tween(durationMillis = 450),
-                                    label = "velocidadEnVivo"
-                                )
-                                LiveMetric("Velocidad", Formatters.speed(animatedSpeed.toDouble()), Modifier.weight(1f))
-                                LiveMetric("Paradas", "${recordingState.stopCount}", Modifier.weight(0.7f))
+                                LiveMetric("Distancia", Formatters.km(recordingState.distanceKm), Modifier.weight(1f), Icons.Rounded.Route)
+                                LiveMetric("Tiempo", Formatters.durationShort(recordingState.elapsedSeconds), Modifier.weight(1f), Icons.Rounded.Timer)
+                                LiveMetric("Paradas", "${recordingState.stopCount}", Modifier.weight(0.7f), Icons.Rounded.Pause)
                             }
 
-                            if (recordingState.liveOdometerKm != null) {
-                                Row(modifier = Modifier.fillMaxWidth()) {
-                                    LiveMetric(
-                                        "Odómetro en vivo",
-                                        Formatters.km(recordingState.liveOdometerKm!!),
-                                        Modifier.weight(1f)
-                                    )
-                                    LiveMetric(
-                                        "Precisión GPS",
-                                        recordingState.lastAccuracyM?.let { "±${it.toInt()} m" } ?: "—",
-                                        Modifier.weight(1f)
-                                    )
-                                }
+                            Row(modifier = Modifier.fillMaxWidth()) {
+                                LiveMetric(
+                                    "Odómetro en vivo",
+                                    recordingState.liveOdometerKm?.let { Formatters.km(it) } ?: "—",
+                                    Modifier.weight(1f),
+                                    Icons.Rounded.Speed
+                                )
+                                LiveMetric(
+                                    "Precisión GPS",
+                                    recordingState.lastAccuracyM?.let { "±${it.toInt()} m" } ?: "—",
+                                    Modifier.weight(1f),
+                                    Icons.Rounded.MyLocation
+                                )
+                            }
+
+                            if (recordingState.points.size >= 2) {
+                                RouteMapCanvas(
+                                    points = recordingState.points,
+                                    modifier = Modifier.height(120.dp)
+                                )
                             }
 
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -306,14 +347,14 @@ fun TripsScreen(
                                     text = if (recordingState.isPaused) "Reanudar" else "Pausar",
                                     icon = if (recordingState.isPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
                                     onClick = { TripRecordingService.togglePause(context, recordingState.isPaused) },
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier.weight(1f).heightIn(min = 60.dp)
                                 )
                                 PrimaryIosButton(
                                     text = "Finalizar",
                                     icon = Icons.Rounded.Stop,
                                     containerColor = IosRed,
                                     onClick = { TripRecordingService.stopAndSave(context) },
-                                    modifier = Modifier.weight(1f),
+                                    modifier = Modifier.weight(1f).heightIn(min = 60.dp),
                                     testTag = "trip_stop_recording_button"
                                 )
                             }
@@ -378,13 +419,13 @@ fun TripsScreen(
                 ) {
                     Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(modifier = Modifier.fillMaxWidth()) {
-                            LiveMetric("Distancia acumulada", Formatters.km(overview.totalDistanceKm), Modifier.weight(1f))
-                            LiveMetric("Viajes", "${overview.tripCount}", Modifier.weight(1f))
+                            LiveMetric("Distancia acumulada", Formatters.km(overview.totalDistanceKm), Modifier.weight(1f), Icons.Rounded.Route)
+                            LiveMetric("Viajes", "${overview.tripCount}", Modifier.weight(1f), Icons.Rounded.GpsFixed)
                         }
                         HorizontalDivider(thickness = 0.5.dp, color = GroupDivider)
                         Row(modifier = Modifier.fillMaxWidth()) {
-                            LiveMetric("Tiempo total", Formatters.durationHoursMinutes(overview.totalTimeSeconds), Modifier.weight(1f))
-                            LiveMetric("Vel. promedio", Formatters.speed(overview.avgSpeedKmh), Modifier.weight(1f))
+                            LiveMetric("Tiempo total", Formatters.durationHoursMinutes(overview.totalTimeSeconds), Modifier.weight(1f), Icons.Rounded.Schedule)
+                            LiveMetric("Vel. promedio", Formatters.speed(overview.avgSpeedKmh), Modifier.weight(1f), Icons.Rounded.Speed)
                         }
                     }
                 }
@@ -435,9 +476,74 @@ fun TripsScreen(
 }
 
 @Composable
-private fun LiveMetric(label: String, value: String, modifier: Modifier = Modifier) {
+private fun Speedometer(speedKmh: Double, isPaused: Boolean) {
+    val clamped = speedKmh.coerceIn(0.0, 140.0)
+    val fraction = (clamped / 140.0).toFloat()
+    val arcColor = if (isPaused) TextTertiary else IosBlue
+    Box(
+        modifier = Modifier.size(228.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val stroke = 18.dp.toPx()
+            val inset = stroke / 2f
+            drawArc(
+                color = TextTertiary.copy(alpha = 0.22f),
+                startAngle = 135f,
+                sweepAngle = 270f,
+                useCenter = false,
+                topLeft = androidx.compose.ui.geometry.Offset(inset, inset),
+                size = androidx.compose.ui.geometry.Size(size.width - stroke, size.height - stroke),
+                style = Stroke(width = stroke, cap = StrokeCap.Round)
+            )
+            drawArc(
+                color = arcColor,
+                startAngle = 135f,
+                sweepAngle = 270f * fraction,
+                useCenter = false,
+                topLeft = androidx.compose.ui.geometry.Offset(inset, inset),
+                size = androidx.compose.ui.geometry.Size(size.width - stroke, size.height - stroke),
+                style = Stroke(width = stroke, cap = StrokeCap.Round)
+            )
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(
+                imageVector = Icons.Rounded.Speed,
+                contentDescription = null,
+                tint = arcColor,
+                modifier = Modifier.size(26.dp)
+            )
+            Text(
+                text = "${speedKmh.toInt()}",
+                style = MaterialTheme.typography.displayLarge.copy(
+                    fontSize = 72.sp,
+                    fontWeight = FontWeight.Bold
+                ).tabular(),
+                color = TextPrimary
+            )
+            Text(
+                text = "km/h",
+                style = MaterialTheme.typography.titleMedium,
+                color = TextSecondary
+            )
+        }
+    }
+}
+
+@Composable
+private fun LiveMetric(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null
+) {
     Column(modifier = modifier) {
-        Text(label, style = MaterialTheme.typography.labelSmall, color = TextTertiary)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (icon != null) {
+                Icon(icon, contentDescription = null, tint = IosBlue, modifier = Modifier.size(14.dp))
+            }
+            Text(label, style = MaterialTheme.typography.labelSmall, color = TextTertiary)
+        }
         Spacer(Modifier.height(2.dp))
         Text(
             text = value,
@@ -495,6 +601,19 @@ private fun TripListRow(
                     maxLines = 1
                 )
             }
+            Spacer(Modifier.height(5.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                TripMiniMetric(Icons.Rounded.Route, Formatters.km(trip.distanceKm))
+                if (trip.totalTimeSeconds > 0) {
+                    TripMiniMetric(Icons.Rounded.Schedule, Formatters.durationHoursMinutes(trip.totalTimeSeconds))
+                }
+                if (trip.avgSpeedKmh > 0) {
+                    TripMiniMetric(Icons.Rounded.Speed, Formatters.speed(trip.avgSpeedKmh))
+                }
+            }
         }
         Spacer(Modifier.width(10.dp))
         Column(horizontalAlignment = Alignment.End) {
@@ -503,11 +622,14 @@ private fun TripListRow(
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold).tabular(),
                 color = TextPrimary
             )
-            Text(
-                text = Formatters.currency(trip.estimatedCost),
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp).tabular(),
-                color = TextSecondary
-            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                Icon(Icons.Rounded.AttachMoney, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(12.dp))
+                Text(
+                    text = Formatters.currency(trip.estimatedCost),
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp).tabular(),
+                    color = TextSecondary
+                )
+            }
         }
         Spacer(Modifier.width(4.dp))
         Icon(
@@ -515,6 +637,20 @@ private fun TripListRow(
             contentDescription = "Ver detalle",
             tint = TextTertiary,
             modifier = Modifier.size(18.dp)
+        )
+    }
+}
+
+
+@Composable
+private fun TripMiniMetric(icon: ImageVector, value: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        Icon(icon, contentDescription = null, tint = IosBlue, modifier = Modifier.size(13.dp))
+        Text(
+            text = value,
+            style = MaterialTheme.typography.labelSmall.tabular(),
+            color = TextSecondary,
+            maxLines = 1
         )
     }
 }

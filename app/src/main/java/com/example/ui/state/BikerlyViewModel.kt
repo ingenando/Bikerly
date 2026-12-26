@@ -282,13 +282,14 @@ class BikerlyViewModel(application: Application) : AndroidViewModel(application)
             val nextKm = reminder.intervalKm?.let { currentOdo + it }
             val updated = reminder.copy(
                 lastDoneKm = if (reminder.intervalKm != null) currentOdo else reminder.lastDoneKm,
+                lastDoneDateMillis = System.currentTimeMillis(),
                 nextDueKm = nextKm ?: reminder.nextDueKm,
                 nextDueDateMillis = if (reminder.nextDueDateMillis != null) {
                     System.currentTimeMillis() + (reminder.intervalDays ?: 30).toLong() * 86_400_000L
                 } else null
             )
             repository.saveReminder(updated)
-            _statusMessage.value = "Mantenimiento renovado"
+            _statusMessage.value = "Mantenimiento registrado como realizado"
         }
     }
 

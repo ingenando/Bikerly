@@ -142,18 +142,14 @@ fun SettingsScreen(
         driveState = DriveBackup.state(context)
         autoDrive = driveState.autoEnabled
     }
-    fun driveError(e: Throwable): String = when (e) {
-        is DriveBackup.AuthRequiredException -> "Conecta Google Drive para continuar"
-        is DriveBackup.DriveException -> e.message ?: "Drive no respondió"
-        else -> "No se pudo completar la acción en Drive"
-    }
+    fun driveError(e: Throwable): String = DriveBackup.friendlyError(e)
     val driveAuthLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartIntentSenderForResult()
     ) { result ->
         if (result.resultCode != Activity.RESULT_OK) {
             driveBusy = false
-            onShowStatus("Conexión con Drive cancelada")
-            AppLog.log("drive", "autorización cancelada por el usuario")
+            onShowStatus("No se completó la conexión. Si Google mostró Acceso bloqueado (403), agrega esta cuenta como usuario de prueba o espera la verificación.")
+            AppLog.warn("drive", "autorización no completada; posible acceso bloqueado o cancelación")
         } else {
             scope.launch {
                 runCatching {
