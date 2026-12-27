@@ -27,6 +27,10 @@ import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.BatterySaver
+import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.FolderShared
 import androidx.compose.material.icons.rounded.Lock
@@ -67,6 +71,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.Job
 import androidx.compose.ui.platform.LocalContext
 import com.example.BuildConfig
 import com.example.backup.DriveBackup
@@ -133,7 +140,7 @@ fun SettingsScreen(
     onOpenUpdatesConsumed: () -> Unit = {}
 ) {
     var confirmResetAll by remember { mutableStateOf(false) }
-    var settingsPage by remember { mutableStateOf<String?>(null) }
+    var settingsPage by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingImportUri by remember { mutableStateOf<Uri?>(null) }
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
@@ -214,8 +221,8 @@ fun SettingsScreen(
     var updateStatus by remember { mutableStateOf<String?>(null) }
     var availableUpdate by remember { mutableStateOf<UpdateInfo?>(null) }
     var checkingUpdate by remember { mutableStateOf(false) }
-    var showUpdates by remember { mutableStateOf(false) }
-    var showAppearance by remember { mutableStateOf(false) }
+    var showUpdates by rememberSaveable { mutableStateOf(false) }
+    var showAppearance by rememberSaveable { mutableStateOf(false) }
     var detailedDiagnostics by remember { mutableStateOf(context.getSharedPreferences("copiloto_nx", android.content.Context.MODE_PRIVATE).getBoolean("diagnostic_detailed", false)) }
     var showDiagnosticUpload by remember { mutableStateOf(false) }
     var diagnosticCode by remember { mutableStateOf("") }
@@ -256,8 +263,26 @@ fun SettingsScreen(
         }
     }
     var updateError by remember { mutableStateOf(false) }
-    var downloadingUpdate by remember { mutableStateOf(false) }
-    var downloadProgress by remember { mutableStateOf<DownloadProgress?>(null) }
+    val downloadState by UpdateManager.downloadState.collectAsStateWithLifecycle()
+    val downloadingUpdate = downloadState.downloading
+    val downloadProgress = downloadState.progress
+    val downloadedUpdate = downloadState.downloaded
+    var confirmDownload by rememberSaveable { mutableStateOf(false) }
+    var showBatteryGuide by rememberSaveable { mutableStateOf(false) }
+    var checkJob by remember { mutableStateOf<Job?>(null) }
+
+    LaunchedEffect(downloadState.error, downloadState.downloaded) {
+        when {
+            downloadState.downloaded != null -> {
+                updateError = false
+                updateStatus = "Descarga confirmada. Ya puedes instalarla cuando quieras."
+            }
+            !downloadState.error.isNullOrBlank() -> {
+                updateError = !downloadState.error!!.startsWith("Descarga cancelada")
+                updateStatus = downloadState.error
+            }
+        }
+    }
 
     fun checkForUpdates() {
         if (checkingUpdate || downloadingUpdate) return
@@ -266,16 +291,12 @@ fun SettingsScreen(
         updateStatus = "Buscando actualizaciones…"
         AppLog.init(context)
         AppLog.log("actualizaciones", "búsqueda iniciada desde Ajustes")
-        scope.launch {
+        checkJob = scope.launch {
             val result = UpdateManager.check()
             checkingUpdate = false
             result.onSuccess { info ->
                 availableUpdate = info
-                updateStatus = if (info == null) {
-                    "Tu Copiloto NX está actualizado"
-                } else {
-                    "Hay una versión nueva lista para ti"
-                }
+                updateStatus = if (info == null) "Tu Copiloto NX está actualizado" else "Hay una versión nueva lista para ti"
                 AppLog.log("actualizaciones", updateStatus.orEmpty())
             }.onFailure { e ->
                 availableUpdate = null
@@ -286,24 +307,33 @@ fun SettingsScreen(
         }
     }
 
+    fun cancelCheckForUpdates() {
+        checkJob?.cancel(); checkJob = null; checkingUpdate = false
+        updateError = false; updateStatus = "Búsqueda cancelada."
+    }
+
     fun downloadAvailableUpdate() {
         val info = availableUpdate ?: return
         if (downloadingUpdate) return
-        downloadingUpdate = true
+        confirmDownload = false
         updateError = false
-        downloadProgress = DownloadProgress(0, 0L, info.sizeBytes)
-        updateStatus = "Descargando Copiloto NX ${info.version}…"
-        scope.launch {
-            UpdateManager.downloadAndInstall(context, info) { progress ->
-                downloadProgress = progress
-            }.onSuccess {
-                updateStatus = "Descarga lista. Android te pedirá confirmar la instalación."
-            }.onFailure { e ->
-                updateError = true
-                updateStatus = e.message ?: "No se pudo descargar la actualización"
-                AppLog.warn("actualizaciones", "descarga falló tipo=${e.javaClass.simpleName}")
-            }
-            downloadingUpdate = false
+        updateStatus = "Descargando Copiloto NX ${info.version} en segundo plano…"
+        UpdateManager.startDownload(context, info)
+    }
+
+    fun cancelDownloadUpdate() {
+        UpdateManager.cancelDownload()
+        updateError = false
+        updateStatus = "Descarga cancelada. Puedes intentarlo cuando quieras."
+    }
+
+    fun installDownloadedUpdate() {
+        val downloaded = downloadedUpdate ?: return
+        UpdateManager.install(context, downloaded).onSuccess {
+            updateStatus = "Android te pedirá confirmar la instalación."
+        }.onFailure { e ->
+            updateError = true
+            updateStatus = e.message ?: "No se pudo abrir el instalador"
         }
     }
 
@@ -325,6 +355,8 @@ fun SettingsScreen(
         }
     }
 
+    BackHandler(enabled = settingsPage != null && !showUpdates && !showAppearance && !showBatteryGuide) { settingsPage = null }
+
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
             state = rememberLoggedLazyListState("ajustes"),
@@ -336,17 +368,42 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
             item {
-                Column(modifier = Modifier.padding(horizontal = 4.dp)) {
-                    Text(
-                        text = settingsPage ?: "Ajustes",
-                        style = MaterialTheme.typography.displayLarge,
-                        color = TextPrimary
-                    )
-                    Text(
-                        text = if (settingsPage == null) "Tu moto y tus datos" else "Toca para volver a Ajustes",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = TextSecondary
-                    )
+                Row(
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(32.dp)).background(NxBlueSoft).padding(18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Box(
+                        modifier = Modifier.size(58.dp).clip(RoundedCornerShape(20.dp)).background(NxBlue),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = when (settingsPage) {
+                                "Apariencia" -> Icons.Rounded.Palette
+                                "Actualizaciones" -> Icons.Rounded.SystemUpdate
+                                "GPS y batería" -> Icons.Rounded.BatterySaver
+                                "Diagnóstico" -> Icons.Rounded.Build
+                                "Respaldo" -> Icons.Rounded.CloudDone
+                                "Perfil y motos" -> Icons.Rounded.TwoWheeler
+                                else -> Icons.Rounded.AutoAwesome
+                            },
+                            contentDescription = null,
+                            tint = androidx.compose.ui.graphics.Color(0xFF0B1B33),
+                            modifier = Modifier.size(30.dp)
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = settingsPage ?: "Ajustes",
+                            style = MaterialTheme.typography.displaySmall,
+                            color = TextPrimary
+                        )
+                        Text(
+                            text = if (settingsPage == null) "Tu moto, tus datos y tu GPS" else "Toca atrás para volver a Ajustes",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = TextSecondary
+                        )
+                    }
                 }
             }
 
@@ -366,10 +423,11 @@ fun SettingsScreen(
                 item {
                     NxSettingsSection {
                         GroupedRow(title = bike?.nickname ?: "Perfil y motos", subtitle = if (bike != null) "${bike.brand} ${bike.model}" else "Tu moto", leadingIcon = Icons.Rounded.TwoWheeler, leadingTint = NxMint, leadingBg = NxMintSoft, showChevron = true, onClick = { settingsPage = "Perfil y motos" })
-                        GroupedRow(title = "Apariencia", subtitle = when (appearanceMode) { "dinamico" -> "Dinámico del fondo"; "blanco" -> "Blanco"; "sistema" -> "Sistema"; else -> "Negro OLED · Pixel azul" }, leadingIcon = Icons.Rounded.AutoAwesome, leadingTint = NxBlue, leadingBg = NxBlueSoft, showChevron = true, onClick = { settingsPage = "Apariencia" })
+                        GroupedRow(title = "Apariencia", subtitle = when (appearanceMode) { "dinamico" -> "Dinámico del fondo"; "blanco" -> "Blanco"; "sistema" -> "Sistema"; else -> "Negro OLED · Pixel azul" }, leadingIcon = Icons.Rounded.Palette, leadingTint = NxBlue, leadingBg = NxBlueSoft, showChevron = true, onClick = { settingsPage = "Apariencia" })
                         GroupedRow(title = "Respaldo", subtitle = if (driveState.connected) "Drive conectado" else "Archivo y Drive", leadingIcon = Icons.Rounded.CloudDone, leadingTint = NxMint, leadingBg = NxMintSoft, showChevron = true, onClick = { settingsPage = "Respaldo" })
                         GroupedRow(title = "Actualizaciones", subtitle = "Versión ${BuildConfig.VERSION_NAME}", leadingIcon = Icons.Rounded.SystemUpdate, leadingTint = NxCyan, leadingBg = NxCyanSoft, showChevron = true, onClick = { settingsPage = "Actualizaciones" })
-                        GroupedRow(title = "Diagnóstico", subtitle = "Todo funciona bien", leadingIcon = Icons.Rounded.Info, leadingTint = NxMint, leadingBg = NxMintSoft, showChevron = true, onClick = { settingsPage = "Diagnóstico" })
+                        GroupedRow(title = "GPS y batería", subtitle = "Que Android no mate tu viaje", leadingIcon = Icons.Rounded.BatterySaver, leadingTint = NxMint, leadingBg = NxMintSoft, showChevron = true, onClick = { settingsPage = "GPS y batería" })
+                        GroupedRow(title = "Diagnóstico", subtitle = "Todo funciona bien", leadingIcon = Icons.Rounded.Build, leadingTint = NxMint, leadingBg = NxMintSoft, showChevron = true, onClick = { settingsPage = "Diagnóstico" })
                         GroupedRow(title = "Acerca de", subtitle = "Copiloto NX ${BuildConfig.VERSION_NAME}", leadingIcon = Icons.Rounded.Info, leadingTint = NxIndigo, leadingBg = NxIndigoSoft, showChevron = true, showDivider = false, onClick = { settingsPage = "Acerca de" })
                     }
                 }
@@ -595,6 +653,37 @@ fun SettingsScreen(
                 }
             }
 
+
+            if (settingsPage == "GPS y batería") item {
+                NxSettingsSection(header = "Grabación confiable") {
+                    GroupedRow(
+                        title = "Batería sin restricción",
+                        subtitle = "Guía según tu teléfono",
+                        leadingIcon = Icons.Rounded.BatterySaver,
+                        leadingTint = NxMint,
+                        leadingBg = NxMintSoft,
+                        showChevron = true,
+                        onClick = { showBatteryGuide = true },
+                        testTag = "settings_battery_guide_row"
+                    )
+                    GroupedRow(
+                        title = "Permisos de ubicación",
+                        subtitle = "Permitir siempre ayuda en segundo plano",
+                        leadingIcon = Icons.Rounded.LocationOn,
+                        leadingTint = NxBlue,
+                        leadingBg = NxBlueSoft,
+                        showChevron = true,
+                        showDivider = false,
+                        onClick = {
+                            runCatching {
+                                context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + context.packageName)))
+                            }.onFailure { onShowStatus("Abre Ajustes > Apps > Copiloto NX > Permisos > Ubicación") }
+                        },
+                        testTag = "settings_location_permission_row"
+                    )
+                }
+            }
+
             if (settingsPage == "Diagnóstico") item {
                 NxSettingsSection {
                     GroupedRow(
@@ -659,16 +748,12 @@ fun SettingsScreen(
                     GroupedRow(
                         title = "Batería sin restricción",
                         subtitle = "Ayuda a que Android no mate el GPS",
-                        leadingIcon = Icons.Rounded.Info,
-                        leadingTint = NxCyan,
-                        leadingBg = NxCyanSoft,
+                        leadingIcon = Icons.Rounded.BatterySaver,
+                        leadingTint = NxMint,
+                        leadingBg = NxMintSoft,
                         showChevron = true,
                         showDivider = false,
-                        onClick = {
-                            runCatching {
-                                context.startActivity(android.content.Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:" + context.packageName)))
-                            }.onFailure { onShowStatus("Abre Ajustes > Apps > Copiloto NX > Batería > Sin restricción") }
-                        },
+                        onClick = { showBatteryGuide = true },
                         testTag = "settings_battery_row"
                     )
                 }
@@ -740,10 +825,76 @@ fun SettingsScreen(
         }
     }
 
+
+    if (showBatteryGuide) {
+        BackHandler { showBatteryGuide = false }
+        val manufacturer = android.os.Build.MANUFACTURER.orEmpty()
+        val model = android.os.Build.MODEL.orEmpty()
+        val powerManager = context.getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager
+        val unrestricted = powerManager.isIgnoringBatteryOptimizations(context.packageName)
+        val brandSteps = when {
+            manufacturer.contains("samsung", true) -> "En Samsung: Ajustes > Apps > Copiloto NX > Batería > Sin restricción. También revisa Ajustes > Cuidado del dispositivo > Batería > Límites de uso en segundo plano y quita Copiloto NX de apps en suspensión."
+            manufacturer.contains("xiaomi", true) || manufacturer.contains("redmi", true) || manufacturer.contains("poco", true) -> "En Xiaomi/Redmi/POCO: Ajustes > Apps > Copiloto NX > Ahorro de batería > Sin restricciones. Activa también Inicio automático si tu modelo lo muestra."
+            manufacturer.contains("oppo", true) || manufacturer.contains("realme", true) || manufacturer.contains("oneplus", true) -> "En OPPO/realme/OnePlus: Ajustes > Apps > Copiloto NX > Uso de batería > Permitir actividad en segundo plano / Sin restricción."
+            manufacturer.contains("vivo", true) -> "En vivo: Ajustes > Batería > Consumo en segundo plano > Copiloto NX > Permitir consumo alto en segundo plano."
+            manufacturer.contains("honor", true) || manufacturer.contains("huawei", true) -> "En Honor/Huawei: Ajustes > Apps > Copiloto NX > Batería > Inicio de aplicaciones: desactiva la gestión automática y permite inicio, inicio secundario y ejecución en segundo plano."
+            manufacturer.contains("google", true) -> "En Pixel: Ajustes > Apps > Copiloto NX > Batería > Sin restricción."
+            else -> "Ruta general: Ajustes > Apps > Copiloto NX > Batería > Sin restricción. Si tu marca tiene ahorro agresivo, busca también actividad en segundo plano e inicio automático."
+        }
+        AlertDialog(
+            onDismissRequest = { showBatteryGuide = false },
+            icon = { Icon(Icons.Rounded.BatterySaver, contentDescription = null, tint = NxMint) },
+            title = { Text("Batería sin restricción") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        if (unrestricted) "Ya está sin restricción en este teléfono. El GPS tiene permiso para seguir grabando." else "Android todavía puede dormir Copiloto NX y cortar el GPS en segundo plano.",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = TextPrimary
+                    )
+                    Text("Tu teléfono: $manufacturer $model", style = MaterialTheme.typography.labelLarge, color = NxBlue)
+                    Text(brandSteps, style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                    Text("Si el botón directo no abre nada en tu modelo, usa la ruta manual de arriba; algunas marcas esconden ese ajuste.", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    runCatching {
+                        context.startActivity(android.content.Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:" + context.packageName)))
+                    }.onFailure {
+                        runCatching {
+                            context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + context.packageName)))
+                        }.onFailure { onShowStatus("Abre Ajustes > Apps > Copiloto NX > Batería > Sin restricción") }
+                    }
+                }) { Text(if (unrestricted) "Revisar ajuste" else "Abrir ajuste") }
+            },
+            dismissButton = { TextButton(onClick = { showBatteryGuide = false }) { Text("Entendido") } }
+        )
+    }
+
+
+    if (confirmDownload && availableUpdate != null) {
+        val info = availableUpdate!!
+        AlertDialog(
+            onDismissRequest = { confirmDownload = false },
+            icon = { Icon(Icons.Rounded.Download, contentDescription = null, tint = NxBlue) },
+            title = { Text("¿Descargar Copiloto NX ${info.version}?") },
+            text = {
+                Text(
+                    "Son unos ${if (info.sizeBytes > 0) (info.sizeBytes / 1024 / 1024).coerceAtLeast(1) else 18} MB. Android mostrará el avance en Descargas y la barra de estado, seguirá si cambia tu red y podrás cancelarla. Al terminar te pediremos confirmar la instalación.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextSecondary
+                )
+            },
+            confirmButton = { TextButton(onClick = { downloadAvailableUpdate() }) { Text("Descargar") } },
+            dismissButton = { TextButton(onClick = { confirmDownload = false }) { Text("Ahora no") } }
+        )
+    }
+
     if (showUpdates) {
-        BackHandler(enabled = !downloadingUpdate) { showUpdates = false }
+        BackHandler { if (checkingUpdate) cancelCheckForUpdates(); showUpdates = false }
         Dialog(
-            onDismissRequest = { if (!downloadingUpdate) showUpdates = false },
+            onDismissRequest = { if (checkingUpdate) cancelCheckForUpdates(); showUpdates = false },
             properties = DialogProperties(usePlatformDefaultWidth = false)
         ) {
             Surface(modifier = Modifier.fillMaxSize(), color = com.example.ui.theme.OledBlack) {
@@ -758,7 +909,7 @@ fun SettingsScreen(
                         Surface(
                             shape = CircleShape,
                             color = NxBlueSoft,
-                            onClick = { if (!downloadingUpdate) showUpdates = false }
+                            onClick = { if (checkingUpdate) cancelCheckForUpdates(); showUpdates = false }
                         ) {
                             Text(
                                 "‹  Ajustes",
@@ -783,6 +934,7 @@ fun SettingsScreen(
                     )
                     val heroIcon = when {
                         updateError -> Icons.Rounded.ErrorOutline
+                        downloadedUpdate != null -> Icons.Rounded.CheckCircle
                         downloadingUpdate -> Icons.Rounded.Download
                         availableUpdate != null -> Icons.Rounded.SystemUpdate
                         checkingUpdate -> Icons.Rounded.Refresh
@@ -790,11 +942,14 @@ fun SettingsScreen(
                     }
                     val heroTint = when {
                         updateError -> NxRed
+                        downloadedUpdate != null -> NxMint
                         availableUpdate != null || downloadingUpdate -> NxBlue
                         else -> NxMint
                     }
                     val heroBg = when {
                         updateError -> NxRedSoft
+                        downloadedUpdate != null -> NxMint
+                        downloadedUpdate != null -> NxMintSoft
                         availableUpdate != null || downloadingUpdate -> NxBlueSoft
                         else -> NxMintSoft
                     }
@@ -818,6 +973,7 @@ fun SettingsScreen(
                     Text(
                         when {
                             checkingUpdate -> "Buscando actualizaciones"
+                            downloadedUpdate != null -> "Descarga confirmada"
                             downloadingUpdate -> "Descargando actualización"
                             updateError -> "No se pudo comprobar"
                             availableUpdate != null -> "Actualización disponible"
@@ -831,7 +987,8 @@ fun SettingsScreen(
                     Text(
                         when {
                             checkingUpdate -> "Estamos revisando si hay una versión nueva de Copiloto NX."
-                            downloadingUpdate -> "No cierres la app mientras termina la descarga."
+                            downloadedUpdate != null -> "Copiloto NX ${downloadedUpdate.version} ya está en tu teléfono. Tú decides cuándo instalarla."
+                            downloadingUpdate -> "Android muestra el avance en Descargas. Puedes salir de esta pantalla; si cambia tu red, la descarga sigue o se reintenta."
                             availableUpdate != null -> "Copiloto NX ${availableUpdate!!.version} está lista. Tú decides cuándo instalarla."
                             else -> updateStatus ?: "Revisa si hay una versión nueva de Copiloto NX."
                         },
@@ -859,6 +1016,10 @@ fun SettingsScreen(
                             )
                             Spacer(Modifier.height(16.dp))
                             Text("Buscando…", color = TextSecondary, style = MaterialTheme.typography.titleMedium)
+                            Spacer(Modifier.height(14.dp))
+                            Surface(shape = RoundedCornerShape(22.dp), color = NxBlueSoft, onClick = { cancelCheckForUpdates() }, modifier = Modifier.fillMaxWidth()) {
+                                Text("Cancelar búsqueda", color = NxBlue, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 22.dp, vertical = 15.dp), style = MaterialTheme.typography.labelLarge)
+                            }
                         }
                         downloadingUpdate -> {
                             val progress = downloadProgress
@@ -893,16 +1054,33 @@ fun SettingsScreen(
                                     style = MaterialTheme.typography.bodyMedium
                                 )
                             }
+                            Spacer(Modifier.height(18.dp))
+                            Surface(shape = RoundedCornerShape(22.dp), color = NxBlueSoft, onClick = { showUpdates = false }, modifier = Modifier.fillMaxWidth()) {
+                                Text("Seguir en segundo plano", color = NxBlue, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 22.dp, vertical = 15.dp), style = MaterialTheme.typography.labelLarge)
+                            }
+                            Spacer(Modifier.height(10.dp))
+                            Surface(shape = RoundedCornerShape(22.dp), color = NxRedSoft, onClick = { cancelDownloadUpdate() }, modifier = Modifier.fillMaxWidth()) {
+                                Text("Cancelar descarga", color = NxRed, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 22.dp, vertical = 15.dp), style = MaterialTheme.typography.labelLarge)
+                            }
+                        }
+                        downloadedUpdate != null -> {
+                            Surface(shape = RoundedCornerShape(22.dp), color = NxBlue, onClick = { installDownloadedUpdate() }, modifier = Modifier.fillMaxWidth()) {
+                                Text("Instalar ahora ${downloadedUpdate.version}", color = androidx.compose.ui.graphics.Color(0xFF0B1B33), textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 22.dp, vertical = 17.dp), style = MaterialTheme.typography.titleMedium)
+                            }
+                            Spacer(Modifier.height(12.dp))
+                            Surface(shape = RoundedCornerShape(22.dp), color = NxBlueSoft, onClick = { showUpdates = false }, modifier = Modifier.fillMaxWidth()) {
+                                Text("Instalar después", color = NxBlue, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 22.dp, vertical = 15.dp), style = MaterialTheme.typography.labelLarge)
+                            }
                         }
                         availableUpdate != null -> {
                             Surface(
                                 shape = RoundedCornerShape(22.dp),
                                 color = NxBlue,
-                                onClick = { downloadAvailableUpdate() },
+                                onClick = { confirmDownload = true },
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(
-                                    "Descargar e instalar ${availableUpdate!!.version}",
+                                    "Descargar ${availableUpdate!!.version}",
                                     color = androidx.compose.ui.graphics.Color(0xFF0B1B33),
                                     textAlign = TextAlign.Center,
                                     modifier = Modifier.padding(horizontal = 22.dp, vertical = 17.dp),

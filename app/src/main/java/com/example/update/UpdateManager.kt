@@ -1,11 +1,26 @@
 package com.example.update
 
+import android.app.DownloadManager
 import android.content.Context
+import android.database.Cursor
+import android.net.Uri
+import android.os.Environment
 import android.content.Intent
 import androidx.core.content.FileProvider
 import com.example.BuildConfig
 import com.example.logging.AppLog
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
@@ -15,6 +30,14 @@ import java.net.URL
 data class UpdateInfo(val version: String, val apkUrl: String, val notes: String, val sizeBytes: Long = 0L)
 
 data class DownloadProgress(val percent: Int?, val downloadedBytes: Long, val totalBytes: Long)
+data class DownloadedUpdate(val version: String, val filePath: String, val sizeBytes: Long)
+data class UpdateDownloadUiState(
+    val downloading: Boolean = false,
+    val version: String? = null,
+    val progress: DownloadProgress? = null,
+    val downloaded: DownloadedUpdate? = null,
+    val error: String? = null
+)
 
 /**
  * Actualizaciones internas desde GitHub Releases.
@@ -23,6 +46,46 @@ data class DownloadProgress(val percent: Int?, val downloadedBytes: Long, val to
  * firmado, GitHub responde 404 y la app lo dice tal cual.
  */
 object UpdateManager {
+    private val downloadScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var downloadJob: Job? = null
+    private val _downloadState = MutableStateFlow(UpdateDownloadUiState())
+    val downloadState: StateFlow<UpdateDownloadUiState> = _downloadState.asStateFlow()
+
+    fun startDownload(context: Context, info: UpdateInfo) {
+        if (downloadJob?.isActive == true) return
+        val appContext = context.applicationContext
+        _downloadState.value = UpdateDownloadUiState(
+            downloading = true,
+            version = info.version,
+            progress = DownloadProgress(if (info.sizeBytes > 0) 0 else null, 0L, info.sizeBytes)
+        )
+        downloadJob = downloadScope.launch {
+            download(appContext, info) { progress ->
+                _downloadState.value = _downloadState.value.copy(downloading = true, progress = progress)
+            }.onSuccess { downloaded ->
+                _downloadState.value = UpdateDownloadUiState(
+                    downloading = false,
+                    version = info.version,
+                    progress = DownloadProgress(100, downloaded.sizeBytes, downloaded.sizeBytes),
+                    downloaded = downloaded
+                )
+            }.onFailure { e ->
+                if (e is CancellationException) throw e
+                _downloadState.value = UpdateDownloadUiState(
+                    downloading = false,
+                    version = info.version,
+                    error = e.message ?: "No se pudo descargar la actualización"
+                )
+            }
+        }
+    }
+
+    fun cancelDownload() {
+        downloadJob?.cancel()
+        downloadJob = null
+        _downloadState.value = UpdateDownloadUiState(error = "Descarga cancelada. Puedes intentarlo cuando quieras.")
+    }
+
     private const val LATEST_RELEASE_URL =
         "https://api.github.com/repos/ingenando/Bikerly/releases/latest"
 
@@ -73,53 +136,101 @@ object UpdateManager {
         }
     }
 
+    /**
+     * DownloadManager owns the transfer: Android shows it in Descargas/status
+     * bar, retries across network changes and keeps working if the user leaves
+     * this screen. Cancelling the coroutine removes the system download.
+     */
+    suspend fun download(
+        context: Context,
+        info: UpdateInfo,
+        onProgress: (DownloadProgress) -> Unit = {}
+    ): Result<DownloadedUpdate> = withContext(Dispatchers.IO) {
+        val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+        val dir = File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "updates").apply { mkdirs() }
+        val apk = File(dir, "copiloto-nx-${info.version}.apk")
+        if (apk.exists()) apk.delete()
+        var downloadId = -1L
+        try {
+            val request = DownloadManager.Request(Uri.parse(info.apkUrl)).apply {
+                setTitle("Copiloto NX ${info.version}")
+                setDescription("Descargando actualización")
+                setMimeType("application/vnd.android.package-archive")
+                setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                setAllowedOverMetered(true)
+                setAllowedOverRoaming(true)
+                setDestinationUri(Uri.fromFile(apk))
+                addRequestHeader("User-Agent", "CopilotoNX/${BuildConfig.VERSION_NAME}")
+            }
+            downloadId = manager.enqueue(request)
+            AppLog.log("actualizaciones", "descarga del sistema iniciada versión=${info.version}")
+            onProgress(DownloadProgress(if (info.sizeBytes > 0) 0 else null, 0L, info.sizeBytes))
+            while (true) {
+                currentCoroutineContext().ensureActive()
+                var cursor: Cursor? = null
+                try {
+                    cursor = manager.query(DownloadManager.Query().setFilterById(downloadId))
+                    if (cursor == null || !cursor.moveToFirst()) {
+                        throw IllegalStateException("Android perdió la descarga. Inténtalo de nuevo.")
+                    }
+                    val status = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+                    val downloaded = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)).coerceAtLeast(0L)
+                    val total = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
+                        .takeIf { it > 0 } ?: info.sizeBytes
+                    val percent = if (total > 0) ((downloaded * 100) / total).toInt().coerceIn(0, 100) else null
+                    onProgress(DownloadProgress(percent, downloaded, total))
+                    when (status) {
+                        DownloadManager.STATUS_SUCCESSFUL -> {
+                            if (!apk.exists() || apk.length() <= 0L) {
+                                throw IllegalStateException("La descarga terminó sin archivo. Inténtalo de nuevo.")
+                            }
+                            if (info.sizeBytes > 0 && apk.length() != info.sizeBytes) {
+                                AppLog.warn("actualizaciones", "tamaño descargado distinto al publicado")
+                            }
+                            onProgress(DownloadProgress(100, apk.length(), apk.length()))
+                            AppLog.log("actualizaciones", "APK ${info.version} descargado y confirmado")
+                            return@withContext Result.success(DownloadedUpdate(info.version, apk.absolutePath, apk.length()))
+                        }
+                        DownloadManager.STATUS_FAILED -> {
+                            val reason = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON))
+                            throw IllegalStateException("Android no pudo descargar la actualización (código $reason). Revisa tu conexión e inténtalo de nuevo.")
+                        }
+                        else -> delay(450)
+                    }
+                } finally {
+                    cursor?.close()
+                }
+            }
+            @Suppress("UNREACHABLE_CODE") Result.failure(IllegalStateException("Descarga interrumpida"))
+        } catch (e: CancellationException) {
+            if (downloadId != -1L) runCatching { manager.remove(downloadId) }
+            if (apk.exists()) apk.delete()
+            AppLog.log("actualizaciones", "descarga cancelada por el usuario")
+            throw e
+        } catch (e: Throwable) {
+            if (downloadId != -1L) runCatching { manager.remove(downloadId) }
+            AppLog.warn("actualizaciones", "descarga falló tipo=${e.javaClass.simpleName}")
+            Result.failure(e)
+        }
+    }
+
+    fun install(context: Context, downloaded: DownloadedUpdate): Result<Unit> = runCatching {
+        val apk = File(downloaded.filePath)
+        check(apk.exists() && apk.length() > 0L) { "El APK descargado ya no está. Descárgalo de nuevo." }
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apk)
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "application/vnd.android.package-archive")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        AppLog.log("actualizaciones", "abriendo instalador ${downloaded.version}")
+        context.startActivity(intent)
+    }
+
     suspend fun downloadAndInstall(
         context: Context,
         info: UpdateInfo,
         onProgress: (DownloadProgress) -> Unit = {}
-    ): Result<Unit> =
-        withContext(Dispatchers.IO) {
-            runCatching {
-                val dir = File(context.cacheDir, "updates").apply { mkdirs() }
-                val apk = File(dir, "copiloto-nx-${info.version}.apk")
-                val conn = (URL(info.apkUrl).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 20000; readTimeout = 60000
-                    setRequestProperty("User-Agent", "CopilotoNX/${BuildConfig.VERSION_NAME}")
-                }
-                if (conn.responseCode !in 200..299) throw IllegalStateException("Descarga falló: ${conn.responseCode}")
-                val total = conn.contentLengthLong.takeIf { it > 0 } ?: info.sizeBytes
-                var downloaded = 0L
-                var lastPercent = -1
-                AppLog.log("actualizaciones", "descarga iniciada versión=${info.version}")
-                onProgress(DownloadProgress(if (total > 0) 0 else null, 0L, total))
-                conn.inputStream.use { input ->
-                    apk.outputStream().use { output ->
-                        val buffer = ByteArray(64 * 1024)
-                        while (true) {
-                            val read = input.read(buffer)
-                            if (read <= 0) break
-                            output.write(buffer, 0, read)
-                            downloaded += read
-                            val percent = if (total > 0) {
-                                ((downloaded * 100) / total).toInt().coerceIn(0, 100)
-                            } else null
-                            if (percent == null || percent != lastPercent) {
-                                lastPercent = percent ?: -1
-                                onProgress(DownloadProgress(percent, downloaded, total))
-                            }
-                        }
-                    }
-                }
-                onProgress(DownloadProgress(100, downloaded, if (total > 0) total else downloaded))
-                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apk)
-                val intent = Intent(Intent.ACTION_VIEW).apply {
-                    setDataAndType(uri, "application/vnd.android.package-archive")
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-                AppLog.log("actualizaciones", "APK ${info.version} descargado; abriendo instalador")
-                context.startActivity(intent)
-            }
-        }
+    ): Result<Unit> = download(context, info, onProgress).mapCatching { install(context, it).getOrThrow() }
 
     private fun isNewer(candidate: String, current: String): Boolean {
         fun parts(v: String) = v.split(".").map { it.filter { c -> c.isDigit() }.toIntOrNull() ?: 0 }

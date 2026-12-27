@@ -9,6 +9,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.isSystemInDarkTheme
 import com.example.logging.AppLog
 import com.example.gps.TripCheckpointStore
@@ -32,8 +33,10 @@ class MainActivity : ComponentActivity() {
             AppLog.crash(error)
             previousHandler?.uncaughtException(thread, error)
         }
-        shortcutAction = intent?.getStringExtra("shortcut_action")
-        openUpdates = intent?.getBooleanExtra(UpdateCheckWorker.EXTRA_OPEN_UPDATES, false) == true
+        if (savedInstanceState == null) {
+            shortcutAction = intent?.getStringExtra("shortcut_action")
+            openUpdates = intent?.getBooleanExtra(UpdateCheckWorker.EXTRA_OPEN_UPDATES, false) == true
+        }
         UpdateCheckScheduler.schedule(this)
         CoroutineScope(Dispatchers.IO).launch { runCatching { TripCheckpointStore.recoverIfNeeded(applicationContext) } }
         enableEdgeToEdge(
@@ -42,9 +45,9 @@ class MainActivity : ComponentActivity() {
         )
         val prefs = getSharedPreferences("copiloto_nx", MODE_PRIVATE)
         setContent {
-            var appearanceMode by mutableStateOf(
+            var appearanceMode by rememberSaveable { mutableStateOf(
                 prefs.getString("appearance_mode", "oled") ?: "oled"
-            )
+            ) }
             val darkTheme = when (appearanceMode) {
                 "blanco" -> false
                 "sistema", "dinamico" -> isSystemInDarkTheme()

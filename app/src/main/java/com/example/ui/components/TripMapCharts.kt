@@ -1,6 +1,8 @@
 package com.example.ui.components
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -34,7 +36,11 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import org.osmdroid.config.Configuration
@@ -54,7 +60,11 @@ import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TextTertiary
 import com.example.ui.theme.tabular
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlin.math.cos
+import kotlin.math.roundToInt
 
 /**
  * Mapa real OpenStreetMap (osmdroid, sin llave de Google).
@@ -355,57 +365,75 @@ private fun LegendDot(label: String, color: Color) {
     }
 }
 
+private fun chartTime(timestampMillis: Long): String =
+    SimpleDateFormat("HH:mm:ss", Locale("es", "MX")).format(Date(timestampMillis))
+
+private fun chartElapsed(startMillis: Long, timestampMillis: Long): String {
+    val seconds = ((timestampMillis - startMillis) / 1000L).coerceAtLeast(0L)
+    val h = seconds / 3600; val m = (seconds % 3600) / 60; val sec = seconds % 60
+    return if (h > 0) "%d:%02d:%02d".format(h, m, sec) else "%02d:%02d".format(m, sec)
+}
+
 @Composable
 fun SpeedProfileChart(
     points: List<TripPoint>,
     modifier: Modifier = Modifier
 ) {
-    val speeds = remember(points) { com.example.gps.TripMetricsAnalyzer.normalizedPoints(points).map { it.speedKmh } }
+    val normalized = remember(points) { com.example.gps.TripMetricsAnalyzer.normalizedPoints(points) }
+    val speeds = remember(normalized) { normalized.map { it.speedKmh } }
     if (speeds.size < 2) return
     val maxSpd = speeds.maxOrNull()?.coerceAtLeast(20.0) ?: 60.0
+    var selectedIndex by remember(normalized) { mutableStateOf<Int?>(null) }
+    val selected = selectedIndex?.let { normalized.getOrNull(it) }
 
-    Column(modifier = modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
+    Column(modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Color(0xFF10141B)).padding(14.dp)) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("Perfil de velocidad", style = MaterialTheme.typography.labelLarge, color = TextSecondary)
             Text("Máx ${Formatters.speed(maxSpd)}", style = MaterialTheme.typography.labelSmall.tabular(), color = TextTertiary)
         }
+        Text("Toca o desliza para ver un punto", style = MaterialTheme.typography.labelSmall, color = TextTertiary)
         Spacer(Modifier.height(8.dp))
         Canvas(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(92.dp)
-        ) {
-            val w = size.width
-            val h = size.height
-            val step = (speeds.size - 1).coerceAtLeast(1)
-            val line = Path()
-            val fill = Path()
-            speeds.forEachIndexed { idx, s ->
-                val x = (idx.toFloat() / step) * w
-                val y = h - ((s / maxSpd).toFloat().coerceIn(0f, 1f) * (h - 8.dp.toPx())) - 4.dp.toPx()
-                if (idx == 0) {
-                    line.moveTo(x, y)
-                    fill.moveTo(x, h)
-                    fill.lineTo(x, y)
-                } else {
-                    line.lineTo(x, y)
-                    fill.lineTo(x, y)
+            modifier = Modifier.fillMaxWidth().height(92.dp)
+                .pointerInput(normalized.size) {
+                    detectTapGestures { offset ->
+                        selectedIndex = ((offset.x / size.width) * (normalized.size - 1)).roundToInt().coerceIn(0, normalized.size - 1)
+                    }
                 }
+                .pointerInput(normalized.size) {
+                    detectHorizontalDragGestures(
+                        onDragStart = { offset -> selectedIndex = ((offset.x / size.width) * (normalized.size - 1)).roundToInt().coerceIn(0, normalized.size - 1) },
+                        onHorizontalDrag = { change, _ ->
+                            selectedIndex = ((change.position.x / size.width) * (normalized.size - 1)).roundToInt().coerceIn(0, normalized.size - 1)
+                            change.consume()
+                        }
+                    )
+                }
+        ) {
+            val w = size.width; val h = size.height
+            val step = (speeds.size - 1).coerceAtLeast(1)
+            fun xFor(idx: Int) = (idx.toFloat() / step) * w
+            fun yFor(value: Double) = h - ((value / maxSpd).toFloat().coerceIn(0f, 1f) * (h - 8.dp.toPx())) - 4.dp.toPx()
+            val line = Path(); val fill = Path()
+            speeds.forEachIndexed { idx, value ->
+                val x = xFor(idx); val y = yFor(value)
+                if (idx == 0) { line.moveTo(x, y); fill.moveTo(x, h); fill.lineTo(x, y) } else { line.lineTo(x, y); fill.lineTo(x, y) }
             }
-            fill.lineTo(w, h)
-            fill.close()
-
-            drawPath(
-                path = fill,
-                brush = Brush.verticalGradient(listOf(NxBlue.copy(alpha = 0.28f), Color.Transparent))
-            )
-            drawPath(
-                path = line,
-                color = NxBlue,
-                style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+            fill.lineTo(w, h); fill.close()
+            drawPath(path = fill, brush = Brush.verticalGradient(listOf(NxBlue.copy(alpha = 0.28f), Color.Transparent)))
+            drawPath(path = line, color = NxBlue, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+            selectedIndex?.let { idx ->
+                val x = xFor(idx); val y = yFor(speeds[idx])
+                drawLine(color = NxMint, start = Offset(x, 0f), end = Offset(x, h), strokeWidth = 1.5.dp.toPx())
+                drawCircle(color = NxMint, radius = 6.dp.toPx(), center = Offset(x, y))
+                drawCircle(color = Color.White, radius = 2.5.dp.toPx(), center = Offset(x, y))
+            }
+        }
+        if (selected != null) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "${Formatters.speed(selected.speedKmh)} · ${chartTime(selected.timestampMillis)} · +${chartElapsed(normalized.first().timestampMillis, selected.timestampMillis)}",
+                style = MaterialTheme.typography.labelLarge.tabular(), color = NxMint
             )
         }
     }
@@ -416,58 +444,63 @@ fun AltitudeProfileChart(
     points: List<TripPoint>,
     modifier: Modifier = Modifier
 ) {
-    val alts = remember(points) { com.example.gps.TripMetricsAnalyzer.normalizedPoints(points).mapNotNull { it.altitudeM } }
+    val normalized = remember(points) { com.example.gps.TripMetricsAnalyzer.normalizedPoints(points).filter { it.altitudeM != null } }
+    val alts = remember(normalized) { normalized.mapNotNull { it.altitudeM } }
     if (alts.size < 2) return
     val minAlt = alts.minOrNull() ?: 0.0
     val maxAlt = alts.maxOrNull() ?: minAlt
     val span = (maxAlt - minAlt).coerceAtLeast(5.0)
+    var selectedIndex by remember(normalized) { mutableStateOf<Int?>(null) }
+    val selected = selectedIndex?.let { normalized.getOrNull(it) }
 
-    Column(modifier = modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
+    Column(modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Color(0xFF10141B)).padding(14.dp)) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("Altitud aproximada", style = MaterialTheme.typography.labelLarge, color = TextSecondary)
-            Text(
-                "${Formatters.altitude(minAlt)} – ${Formatters.altitude(maxAlt)}",
-                style = MaterialTheme.typography.labelSmall.tabular(),
-                color = TextTertiary
-            )
+            Text("${Formatters.altitude(minAlt)} – ${Formatters.altitude(maxAlt)}", style = MaterialTheme.typography.labelSmall.tabular(), color = TextTertiary)
         }
+        Text("Toca o desliza para ver un punto", style = MaterialTheme.typography.labelSmall, color = TextTertiary)
         Spacer(Modifier.height(8.dp))
         Canvas(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(74.dp)
-        ) {
-            val w = size.width
-            val h = size.height
-            val step = (alts.size - 1).coerceAtLeast(1)
-            val line = Path()
-            val fill = Path()
-            alts.forEachIndexed { idx, a ->
-                val x = (idx.toFloat() / step) * w
-                val y = h - (((a - minAlt) / span).toFloat().coerceIn(0f, 1f) * (h - 8.dp.toPx())) - 4.dp.toPx()
-                if (idx == 0) {
-                    line.moveTo(x, y)
-                    fill.moveTo(x, h)
-                    fill.lineTo(x, y)
-                } else {
-                    line.lineTo(x, y)
-                    fill.lineTo(x, y)
+            modifier = Modifier.fillMaxWidth().height(74.dp)
+                .pointerInput(normalized.size) {
+                    detectTapGestures { offset ->
+                        selectedIndex = ((offset.x / size.width) * (normalized.size - 1)).roundToInt().coerceIn(0, normalized.size - 1)
+                    }
                 }
+                .pointerInput(normalized.size) {
+                    detectHorizontalDragGestures(
+                        onDragStart = { offset -> selectedIndex = ((offset.x / size.width) * (normalized.size - 1)).roundToInt().coerceIn(0, normalized.size - 1) },
+                        onHorizontalDrag = { change, _ ->
+                            selectedIndex = ((change.position.x / size.width) * (normalized.size - 1)).roundToInt().coerceIn(0, normalized.size - 1)
+                            change.consume()
+                        }
+                    )
+                }
+        ) {
+            val w = size.width; val h = size.height
+            val step = (alts.size - 1).coerceAtLeast(1)
+            fun xFor(idx: Int) = (idx.toFloat() / step) * w
+            fun yFor(value: Double) = h - (((value - minAlt) / span).toFloat().coerceIn(0f, 1f) * (h - 8.dp.toPx())) - 4.dp.toPx()
+            val line = Path(); val fill = Path()
+            alts.forEachIndexed { idx, value ->
+                val x = xFor(idx); val y = yFor(value)
+                if (idx == 0) { line.moveTo(x, y); fill.moveTo(x, h); fill.lineTo(x, y) } else { line.lineTo(x, y); fill.lineTo(x, y) }
             }
-            fill.lineTo(w, h)
-            fill.close()
-
-            drawPath(
-                path = fill,
-                brush = Brush.verticalGradient(listOf(NxMint.copy(alpha = 0.24f), Color.Transparent))
-            )
-            drawPath(
-                path = line,
-                color = NxMint,
-                style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+            fill.lineTo(w, h); fill.close()
+            drawPath(path = fill, brush = Brush.verticalGradient(listOf(NxCyan.copy(alpha = 0.24f), Color.Transparent)))
+            drawPath(path = line, color = NxCyan, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+            selectedIndex?.let { idx ->
+                val x = xFor(idx); val y = yFor(alts[idx])
+                drawLine(color = NxMint, start = Offset(x, 0f), end = Offset(x, h), strokeWidth = 1.5.dp.toPx())
+                drawCircle(color = NxMint, radius = 6.dp.toPx(), center = Offset(x, y))
+                drawCircle(color = Color.White, radius = 2.5.dp.toPx(), center = Offset(x, y))
+            }
+        }
+        if (selected?.altitudeM != null) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "${Formatters.altitude(selected.altitudeM)} · ${chartTime(selected.timestampMillis)} · +${chartElapsed(normalized.first().timestampMillis, selected.timestampMillis)}",
+                style = MaterialTheme.typography.labelLarge.tabular(), color = NxMint
             )
         }
     }

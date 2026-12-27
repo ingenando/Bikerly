@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.getValue
@@ -61,6 +62,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -156,7 +159,19 @@ fun TripsScreen(
     }
 
     val overview = state.tripsOverview
-    var tripFilter by remember { mutableStateOf("Recientes") }
+
+    // While the speedometer/recording screen is visible, do not let Android
+    // dim or sleep the display. Clearing on dispose returns normal behavior.
+    DisposableEffect(recordingFocus, recordingState.isRecording) {
+        val activity = context as? android.app.Activity
+        if (recordingFocus || recordingState.isRecording) {
+            activity?.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+        onDispose {
+            activity?.window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
+    var tripFilter by rememberSaveable { mutableStateOf("Recientes") }
     val nowCal = java.util.Calendar.getInstance()
     val filteredTrips = state.trips.filter { trip ->
         val ms = trip.startTimeMillis.takeIf { it > 0 } ?: trip.dateMillis
@@ -521,7 +536,24 @@ fun TripsScreen(
 private fun Speedometer(speedKmh: Double, isPaused: Boolean) {
     val clamped = speedKmh.coerceIn(0.0, 140.0)
     val fraction = (clamped / 140.0).toFloat()
-    val arcColor = if (isPaused) TextTertiary else NxBlue
+    val overLimit = speedKmh > 70.0
+    val arcColor by animateColorAsState(
+        targetValue = when {
+            isPaused -> TextTertiary
+            overLimit -> NxRed
+            speedKmh >= 55.0 -> NxMint
+            else -> NxBlue
+        },
+        label = "speedometerArcColor"
+    )
+    val arcEndColor by animateColorAsState(
+        targetValue = when {
+            isPaused -> TextTertiary
+            overLimit -> Color(0xFFFF6B5E)
+            else -> NxMint
+        },
+        label = "speedometerArcEndColor"
+    )
     Box(
         modifier = Modifier.size(228.dp),
         contentAlignment = Alignment.Center
@@ -530,7 +562,7 @@ private fun Speedometer(speedKmh: Double, isPaused: Boolean) {
             val stroke = 18.dp.toPx()
             val inset = stroke / 2f
             drawArc(
-                brush = androidx.compose.ui.graphics.Brush.sweepGradient(listOf(NxBlue.copy(alpha=0.35f), NxMint.copy(alpha=0.35f), NxBlue.copy(alpha=0.35f))),
+                brush = androidx.compose.ui.graphics.Brush.sweepGradient(listOf(arcColor.copy(alpha=0.28f), arcEndColor.copy(alpha=0.28f), arcColor.copy(alpha=0.28f))),
                 startAngle = 135f,
                 sweepAngle = 270f,
                 useCenter = false,
@@ -539,7 +571,7 @@ private fun Speedometer(speedKmh: Double, isPaused: Boolean) {
                 style = Stroke(width = stroke, cap = StrokeCap.Round)
             )
             drawArc(
-                brush = androidx.compose.ui.graphics.Brush.sweepGradient(listOf(NxBlue, NxMint, NxBlue)),
+                brush = androidx.compose.ui.graphics.Brush.sweepGradient(listOf(arcColor, arcEndColor, arcColor)),
                 startAngle = 135f,
                 sweepAngle = maxOf(14f, 270f * fraction),
                 useCenter = false,
@@ -555,7 +587,7 @@ private fun Speedometer(speedKmh: Double, isPaused: Boolean) {
                     fontSize = 72.sp,
                     fontWeight = FontWeight.Bold
                 ).tabular(),
-                color = TextPrimary
+                color = if (overLimit && !isPaused) NxRed else TextPrimary
             )
             Text(
                 text = "km/h",
@@ -563,7 +595,7 @@ private fun Speedometer(speedKmh: Double, isPaused: Boolean) {
                 color = TextSecondary
             )
             Text(
-                text = "Velocidad actual",
+                text = if (overLimit && !isPaused) "Arriba de 70 km/h" else "Velocidad actual",
                 style = MaterialTheme.typography.bodyMedium,
                 color = TextTertiary
             )

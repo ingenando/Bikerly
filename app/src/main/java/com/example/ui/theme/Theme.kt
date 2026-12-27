@@ -50,10 +50,10 @@ private val BikerlyDarkScheme = darkColorScheme(
 )
 
 val BikerlyShapes = Shapes(
-    small = RoundedCornerShape(16.dp),
-    medium = RoundedCornerShape(24.dp),
-    large = RoundedCornerShape(28.dp),
-    extraLarge = RoundedCornerShape(36.dp)
+    small = RoundedCornerShape(20.dp),
+    medium = RoundedCornerShape(30.dp),
+    large = RoundedCornerShape(36.dp),
+    extraLarge = RoundedCornerShape(44.dp)
 )
 
 @Composable

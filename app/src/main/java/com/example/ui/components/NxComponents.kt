@@ -88,7 +88,7 @@ fun AmbientOledBackdrop(
 @Composable
 fun NxCard(
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(28.dp),
+    shape: Shape = RoundedCornerShape(32.dp),
     containerColor: Color = NxSurface,
     borderColor: Color = NxOutline,
     contentPadding: PaddingValues = PaddingValues(16.dp),
@@ -119,7 +119,9 @@ fun SectionHeader(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 4.dp),
+            .clip(RoundedCornerShape(20.dp))
+            .background(NxBlueSoft)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -149,12 +151,11 @@ fun SectionHeader(
 
 @Composable
 fun GroupCaption(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text = text.uppercase(),
-        style = MaterialTheme.typography.labelSmall,
-        color = TextTertiary,
-        modifier = modifier.padding(start = 16.dp, bottom = 6.dp)
-    )
+    Box(
+        modifier = modifier.padding(start = 4.dp, bottom = 2.dp).clip(CircleShape).background(NxBlueSoft).padding(horizontal = 12.dp, vertical = 6.dp)
+    ) {
+        Text(text = text, style = MaterialTheme.typography.labelMedium, color = NxBlue)
+    }
 }
 
 @Composable
@@ -198,13 +199,13 @@ fun GroupedRow(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(28.dp))
+            .clip(RoundedCornerShape(30.dp))
             .background(NxSurface)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 64.dp)
+                .heightIn(min = 72.dp)
                 .let { if (testTag != null) it.testTag(testTag) else it }
                 .let { if (onClick != null) it.clickable(onClick = onClick) else it }
                 .padding(horizontal = 16.dp, vertical = 10.dp),
@@ -213,8 +214,8 @@ fun GroupedRow(
             if (leadingIcon != null) {
                 Box(
                     modifier = Modifier
-                        .size(42.dp)
-                        .clip(CircleShape)
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(17.dp))
                         .background(leadingBg),
                     contentAlignment = Alignment.Center
                 ) {
@@ -222,7 +223,7 @@ fun GroupedRow(
                         imageVector = leadingIcon,
                         contentDescription = null,
                         tint = leadingTint,
-                        modifier = Modifier.size(21.dp)
+                        modifier = Modifier.size(24.dp)
                     )
                 }
                 Spacer(Modifier.width(12.dp))
@@ -230,7 +231,7 @@ fun GroupedRow(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                     color = TextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -370,7 +371,7 @@ fun SegmentedPillBar(
             .fillMaxWidth()
             .height(48.dp),
         color = NxSurfaceSubtle,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(28.dp),
             ) {
         Row(
             modifier = Modifier
@@ -394,7 +395,7 @@ fun SegmentedPillBar(
                         .weight(1f)
                         .fillMaxHeight()
                         .testTag("${tagPrefix}_$idx")
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(24.dp))
                         .background(bgColor)
                         .clickable { onSelect(idx) },
                     contentAlignment = Alignment.Center
@@ -431,7 +432,7 @@ fun PrimaryNxButton(
             .fillMaxWidth()
             .heightIn(min = 52.dp)
             .let { if (testTag != null) it.testTag(testTag) else it },
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(28.dp),
         color = if (enabled) containerColor else containerColor.copy(alpha = 0.35f),
         onClick = onClick,
         enabled = enabled
@@ -476,7 +477,7 @@ fun SecondaryNxButton(
             .fillMaxWidth()
             .heightIn(min = 50.dp)
             .let { if (testTag != null) it.testTag(testTag) else it },
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(28.dp),
         color = NxSurfaceSubtle,
         border = BorderStroke(0.75.dp, NxOutlineStrong),
         onClick = onClick

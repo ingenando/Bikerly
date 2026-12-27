@@ -33,6 +33,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.activity.compose.BackHandler
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -103,19 +106,51 @@ private sealed interface ActiveSheet {
     data class Document(val existing: DocumentEntity?) : ActiveSheet
 }
 
+
+private val tabSaver = Saver<BikerlyTab, String>(save = { it.name }, restore = { name -> runCatching { BikerlyTab.valueOf(name) }.getOrDefault(BikerlyTab.HOME) })
+private val subScreenSaver = Saver<SubScreen, String>(
+    save = { screen -> when (screen) {
+        SubScreen.None -> "none"; SubScreen.Expenses -> "expenses"; SubScreen.DocumentVault -> "vault"; SubScreen.BikeProfile -> "profile"; is SubScreen.TripDetail -> "trip:${screen.tripId}"
+    } },
+    restore = { value -> when {
+        value == "expenses" -> SubScreen.Expenses
+        value == "vault" -> SubScreen.DocumentVault
+        value == "profile" -> SubScreen.BikeProfile
+        value.startsWith("trip:") -> value.removePrefix("trip:").toLongOrNull()?.let { SubScreen.TripDetail(it) } ?: SubScreen.None
+        else -> SubScreen.None
+    } }
+)
+
 @Composable
 fun BikerlyApp(vm: BikerlyViewModel = viewModel(), shortcutAction: String? = null, onShortcutConsumed: () -> Unit = {}, openUpdates: Boolean = false, onOpenUpdatesConsumed: () -> Unit = {}, appearanceMode: String = "oled", onAppearanceChange: (String) -> Unit = {}) {
     val state by vm.uiState.collectAsStateWithLifecycle()
     val recordingState by TripRecordingStateHolder.state.collectAsStateWithLifecycle()
 
-    var selectedTab by remember { mutableStateOf(BikerlyTab.HOME) }
-    var subScreen by remember { mutableStateOf<SubScreen>(SubScreen.None) }
+    var selectedTab by rememberSaveable(stateSaver = tabSaver) { mutableStateOf(BikerlyTab.HOME) }
+    var subScreen by rememberSaveable(stateSaver = subScreenSaver) { mutableStateOf<SubScreen>(SubScreen.None) }
     var activeSheet by remember { mutableStateOf<ActiveSheet>(ActiveSheet.None) }
-    var viewerImagePath by remember { mutableStateOf<String?>(null) }
+    var viewerImagePath by rememberSaveable { mutableStateOf<String?>(null) }
     var deleteConfirm by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
     val context = LocalContext.current
     val tutorialPrefs = remember { context.getSharedPreferences("copiloto_nx", Context.MODE_PRIVATE) }
     var tutorialSeen by remember { mutableStateOf(tutorialPrefs.getBoolean("tutorial_seen", false)) }
+
+    // Back always pops the innermost visible layer first; only Inicio with
+    // nothing open lets Android close the app.
+    BackHandler(
+        enabled = state.onboardingComplete && tutorialSeen &&
+            (viewerImagePath != null || deleteConfirm != null || activeSheet != ActiveSheet.None ||
+                subScreen != SubScreen.None || selectedTab != BikerlyTab.HOME)
+    ) {
+        when {
+            viewerImagePath != null -> viewerImagePath = null
+            deleteConfirm != null -> deleteConfirm = null
+            activeSheet != ActiveSheet.None -> activeSheet = ActiveSheet.None
+            subScreen != SubScreen.None -> subScreen = SubScreen.None
+            selectedTab == BikerlyTab.RECORDING -> selectedTab = BikerlyTab.TRIPS
+            selectedTab != BikerlyTab.HOME -> selectedTab = BikerlyTab.HOME
+        }
+    }
 
     LaunchedEffect(selectedTab, subScreen, activeSheet) {
         val sub = when (subScreen) {
