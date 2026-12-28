@@ -245,6 +245,14 @@ class BikerlyViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun setFuelFloatReliable(reliable: Boolean) {
+        viewModelScope.launch {
+            val bike = uiState.value.bike ?: return@launch
+            repository.saveBikeProfile(bike.copy(fuelFloatReliable = reliable))
+            _statusMessage.value = if (reliable) "Flotador marcado como confiable" else "Flotador marcado como no confiable; usaremos solo estimación lleno a lleno"
+        }
+    }
+
     fun deleteFuelLog(id: Long) {
         viewModelScope.launch {
             repository.deleteFuelLog(id)
