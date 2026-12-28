@@ -18,7 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 
 private val BikerlyDarkScheme = darkColorScheme(
-    primary = NxBlueSoft,
+    primary = NxBlue,
     onPrimary = Color(0xFF0B1B33),
     primaryContainer = NxBlueSoft,
     onPrimaryContainer = NxBlueBright,
@@ -77,8 +77,16 @@ fun BikerlyTheme(darkTheme: Boolean = true, dynamicColor: Boolean = false, conte
         }
     }
 
+    val expressiveScheme = dynamicScheme?.copy(
+        background = if (darkTheme) OledBlack else dynamicScheme.background,
+        surface = if (darkTheme) NxSurface else dynamicScheme.surface,
+        surfaceContainerLowest = if (darkTheme) OledBlack else dynamicScheme.surfaceContainerLowest,
+        surfaceContainerLow = if (darkTheme) NxSurfaceSubtle else dynamicScheme.surfaceContainerLow,
+        surfaceContainer = if (darkTheme) NxSurface else dynamicScheme.surfaceContainer,
+        surfaceContainerHigh = if (darkTheme) NxSurfaceElevated else dynamicScheme.surfaceContainerHigh
+    )
     MaterialTheme(
-        colorScheme = dynamicScheme ?: if (darkTheme) BikerlyDarkScheme else lightColorScheme(
+        colorScheme = expressiveScheme ?: if (darkTheme) BikerlyDarkScheme else lightColorScheme(
             primary = Color(0xFF2563EB),
             onPrimary = Color.White,
             primaryContainer = Color(0xFFD3E3FD),
