@@ -41,6 +41,7 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.animation.core.RepeatMode
@@ -114,12 +115,17 @@ import com.example.ui.theme.NxMint
 import com.example.ui.theme.NxMintSoft
 import com.example.ui.theme.NxRed
 import com.example.ui.theme.NxRedSoft
+import com.example.ui.theme.NxSurface
 import com.example.ui.theme.NxSurfaceElevated
 import com.example.ui.theme.NxSurfaceSubtle
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TextTertiary
 import com.example.ui.theme.parseHexColor
+
+// Dirección pública de soporte de Cloud NX. Cambiar aquí si se crea otro buzón;
+// nunca usar un correo privado personal como destinatario dentro de la app.
+private const val CLOUD_NX_SUPPORT_EMAIL = "admin@cloud-nx.com"
 
 @Composable
 fun SettingsScreen(
@@ -156,6 +162,7 @@ fun SettingsScreen(
     var autoDrive by remember { mutableStateOf(driveState.autoEnabled) }
     var driveBusy by remember { mutableStateOf(false) }
     var processingLabel by remember { mutableStateOf<String?>(null) }
+    var systemSettingsFeedback by remember { mutableStateOf<String?>(null) }
     var confirmDriveRestore by remember { mutableStateOf(false) }
     var confirmDriveDisconnect by remember { mutableStateOf(false) }
     fun refreshDrive() {
@@ -218,6 +225,102 @@ fun SettingsScreen(
                 }
         }
     }
+
+    fun launchSystemSettings(
+        intent: android.content.Intent,
+        actionLabel: String,
+        manualRoute: String
+    ): Boolean {
+        val prepared = intent.apply {
+            if (context !is Activity) addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return runCatching { context.startActivity(prepared) }
+            .onSuccess {
+                val message = "Intenté abrir $actionLabel. Si sigues en esta pantalla, Android o tu marca lo bloqueó. Ruta manual: $manualRoute"
+                systemSettingsFeedback = message
+                onShowStatus(message)
+                AppLog.log(
+                    "ajustes_sistema",
+                    "apertura solicitada accion=$actionLabel sdk=${android.os.Build.VERSION.SDK_INT} fabricante=${android.os.Build.MANUFACTURER}"
+                )
+            }
+            .onFailure { error ->
+                val message = "No se pudo abrir $actionLabel en este teléfono. Hazlo manual: $manualRoute"
+                systemSettingsFeedback = message
+                onShowStatus(message)
+                AppLog.warn(
+                    "ajustes_sistema",
+                    "apertura falló accion=$actionLabel tipo=${error.javaClass.simpleName} sdk=${android.os.Build.VERSION.SDK_INT} fabricante=${android.os.Build.MANUFACTURER}"
+                )
+            }
+            .isSuccess
+    }
+
+    fun openAppDetailsSettings(actionLabel: String, manualRoute: String): Boolean =
+        launchSystemSettings(
+            android.content.Intent(
+                android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                android.net.Uri.parse("package:" + context.packageName)
+            ),
+            actionLabel,
+            manualRoute
+        )
+
+    fun openBatterySettings() {
+        val manualRoute = "Ajustes > Apps > Copiloto NX > Batería > Sin restricción"
+        if (openAppDetailsSettings("la ficha de Copiloto NX", manualRoute)) return
+        if (launchSystemSettings(
+                android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
+                "la lista de optimización de batería",
+                manualRoute
+            )
+        ) return
+        launchSystemSettings(
+            android.content.Intent(android.provider.Settings.ACTION_SETTINGS),
+            "Ajustes del teléfono",
+            manualRoute
+        )
+    }
+
+    fun openBatteryOptimizationList() {
+        val manualRoute = "Ajustes > Apps > Copiloto NX > Batería > Sin restricción"
+        if (launchSystemSettings(
+                android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
+                "la lista de optimización de batería",
+                manualRoute
+            )
+        ) return
+        launchSystemSettings(
+            android.content.Intent(android.provider.Settings.ACTION_SETTINGS),
+            "Ajustes del teléfono",
+            manualRoute
+        )
+    }
+
+    fun openGeneralSettings(manualRoute: String) {
+        launchSystemSettings(
+            android.content.Intent(android.provider.Settings.ACTION_SETTINGS),
+            "Ajustes del teléfono",
+            manualRoute
+        )
+    }
+
+    fun openLocationSettings() {
+        val manualRoute = "Ajustes > Apps > Copiloto NX > Permisos > Ubicación > Permitir siempre"
+        if (openAppDetailsSettings("la ficha de Copiloto NX", manualRoute)) return
+        if (launchSystemSettings(
+                android.content.Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS),
+                "los ajustes de ubicación",
+                manualRoute
+            )
+        ) return
+        launchSystemSettings(
+            android.content.Intent(android.provider.Settings.ACTION_SETTINGS),
+            "Ajustes del teléfono",
+            manualRoute
+        )
+    }
+
     var updateStatus by remember { mutableStateOf<String?>(null) }
     var availableUpdate by remember { mutableStateOf<UpdateInfo?>(null) }
     var checkingUpdate by remember { mutableStateOf(false) }
@@ -229,6 +332,7 @@ fun SettingsScreen(
     var diagnosticRememberCode by remember { mutableStateOf(false) }
     var diagnosticDetailedSend by remember { mutableStateOf(false) }
     var diagnosticBusy by remember { mutableStateOf(false) }
+    var diagnosticShareBusy by remember { mutableStateOf(false) }
     var diagnosticError by remember { mutableStateOf<String?>(null) }
     var diagnosticReceipt by remember { mutableStateOf<DiagnosticUpload.Receipt?>(null) }
 
@@ -262,6 +366,145 @@ fun SettingsScreen(
             diagnosticBusy = false
         }
     }
+
+    fun diagnosticReportBody(): String = buildString {
+        appendLine("Hola equipo de Cloud NX:")
+        appendLine()
+        appendLine("Quiero reportar un error en Copiloto NX.")
+        appendLine()
+        appendLine("Qué pasó:")
+        appendLine("[Escribe aquí qué estabas haciendo y qué salió mal]")
+        appendLine()
+        appendLine("Qué esperaba que pasara:")
+        appendLine("[Escribe aquí lo que esperabas]")
+        appendLine()
+        appendLine("Datos de la app:")
+        appendLine("- Versión: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+        appendLine("- Android: ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})")
+        appendLine("- Teléfono: ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}")
+        appendLine(
+            if (detailedDiagnostics) {
+                "- Registro adjunto: detallado, activado por mí; puede incluir coordenadas."
+            } else {
+                "- Registro adjunto: sanitizado, sin coordenadas ni datos personales."
+            }
+        )
+        appendLine()
+        appendLine("Gracias.")
+    }
+
+    fun reportErrorByEmail() {
+        if (diagnosticShareBusy) return
+        diagnosticShareBusy = true
+        processingLabel = "Preparando reporte…"
+        scope.launch {
+            try {
+            val subject = "Reporte de error Copiloto NX ${BuildConfig.VERSION_NAME}"
+            val body = diagnosticReportBody()
+            runCatching {
+                val file = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    AppLog.exportShareFile(context)
+                }
+                val uri = androidx.core.content.FileProvider.getUriForFile(
+                    context, "${context.packageName}.fileprovider", file
+                )
+                val email = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                    type = "message/rfc822"
+                    putExtra(android.content.Intent.EXTRA_EMAIL, arrayOf(CLOUD_NX_SUPPORT_EMAIL))
+                    putExtra(android.content.Intent.EXTRA_SUBJECT, subject)
+                    putExtra(android.content.Intent.EXTRA_TEXT, body)
+                    putExtra(android.content.Intent.EXTRA_STREAM, uri)
+                    clipData = android.content.ClipData.newUri(
+                        context.contentResolver,
+                        "Diagnóstico Copiloto NX",
+                        uri
+                    )
+                    addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    if (context !is Activity) addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(
+                    android.content.Intent.createChooser(email, "Reportar error a Cloud NX").apply {
+                        addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                )
+                AppLog.log("diagnostico", "reporte por correo abierto detallado=$detailedDiagnostics")
+                onShowStatus("Revisa el correo y confirma el envío en tu app de correo.")
+            }.onFailure { primaryError ->
+                if (primaryError is kotlinx.coroutines.CancellationException) throw primaryError
+                AppLog.warn("diagnostico", "correo con adjunto falló tipo=${primaryError.javaClass.simpleName}")
+                val mailto = android.net.Uri.parse(
+                    "mailto:$CLOUD_NX_SUPPORT_EMAIL?subject=${android.net.Uri.encode(subject)}&body=${android.net.Uri.encode(body)}"
+                )
+                runCatching {
+                    val fallback = android.content.Intent(
+                        android.content.Intent.ACTION_SENDTO,
+                        mailto
+                    ).apply {
+                        if (context !is Activity) addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    context.startActivity(fallback)
+                }.onSuccess {
+                    onShowStatus("Abrí tu correo hacia $CLOUD_NX_SUPPORT_EMAIL. Si no ves el adjunto, usa Compartir registro como alternativa.")
+                }.onFailure { fallbackError ->
+                    AppLog.warn("diagnostico", "correo alternativo falló tipo=${fallbackError.javaClass.simpleName}")
+                    onShowStatus("No se pudo abrir tu correo. Escribe a $CLOUD_NX_SUPPORT_EMAIL y adjunta el registro con Compartir registro.")
+                }
+            }
+            } finally {
+                processingLabel = null
+                diagnosticShareBusy = false
+            }
+        }
+    }
+
+    fun shareDiagnostic() {
+        if (diagnosticShareBusy) return
+        diagnosticShareBusy = true
+        processingLabel = "Preparando diagnóstico…"
+        scope.launch {
+            try {
+            runCatching {
+                val file = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    AppLog.exportShareFile(context)
+                }
+                val uri = androidx.core.content.FileProvider.getUriForFile(
+                    context, "${context.packageName}.fileprovider", file
+                )
+                val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(android.content.Intent.EXTRA_SUBJECT, "Diagnóstico Copiloto NX")
+                    putExtra(
+                        android.content.Intent.EXTRA_TEXT,
+                        "Registro de diagnóstico de Copiloto NX adjunto. " +
+                            if (detailedDiagnostics) "Incluye coordenadas porque activé el modo detallado."
+                            else "Va sanitizado, sin coordenadas."
+                    )
+                    putExtra(android.content.Intent.EXTRA_STREAM, uri)
+                    clipData = android.content.ClipData.newUri(
+                        context.contentResolver,
+                        "Diagnóstico Copiloto NX",
+                        uri
+                    )
+                    addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    if (context !is Activity) addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(
+                    android.content.Intent.createChooser(send, "Compartir diagnóstico").apply {
+                        addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                )
+            }.onFailure {
+                if (it is kotlinx.coroutines.CancellationException) throw it
+                AppLog.warn("diagnostico", "compartir falló tipo=${it.javaClass.simpleName}")
+                onShowStatus("No se pudo abrir el selector para compartir. Prueba Reportar error por correo.")
+            }
+            } finally {
+                processingLabel = null
+                diagnosticShareBusy = false
+            }
+        }
+    }
+
     var updateError by remember { mutableStateOf(false) }
     val downloadState by UpdateManager.downloadState.collectAsStateWithLifecycle()
     val downloadingUpdate = downloadState.downloading
@@ -344,17 +587,6 @@ fun SettingsScreen(
             checkForUpdates()
         }
     }
-    val logExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
-        if (uri != null) {
-            processingLabel = "Exportando registro…"
-            scope.launch {
-                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { AppLog.exportTo(context, uri) }
-                processingLabel = null
-                onShowStatus("Registro exportado. Ya puedes compartirlo donde quieras.")
-            }
-        }
-    }
-
     BackHandler(enabled = settingsPage != null && !showUpdates && !showAppearance && !showBatteryGuide) { settingsPage = null }
 
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -588,7 +820,7 @@ fun SettingsScreen(
                         )
                     }
                     Row(
-                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(androidx.compose.ui.graphics.Color(0xFF14181F)).padding(horizontal = 16.dp, vertical = 12.dp),
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(30.dp)).background(NxSurface).padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
@@ -663,7 +895,7 @@ fun SettingsScreen(
                         leadingTint = NxMint,
                         leadingBg = NxMintSoft,
                         showChevron = true,
-                        onClick = { showBatteryGuide = true },
+                        onClick = { systemSettingsFeedback = null; showBatteryGuide = true },
                         testTag = "settings_battery_guide_row"
                     )
                     GroupedRow(
@@ -674,32 +906,32 @@ fun SettingsScreen(
                         leadingBg = NxBlueSoft,
                         showChevron = true,
                         showDivider = false,
-                        onClick = {
-                            runCatching {
-                                context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + context.packageName)))
-                            }.onFailure { onShowStatus("Abre Ajustes > Apps > Copiloto NX > Permisos > Ubicación") }
-                        },
+                        onClick = { openLocationSettings() },
                         testTag = "settings_location_permission_row"
                     )
                 }
             }
 
             if (settingsPage == "Diagnóstico") item {
-                NxSettingsSection {
+                NxSettingsSection(header = "Soporte Cloud NX") {
                     GroupedRow(
-                        title = "Exportar registro",
-                        subtitle = "Logs sin coordenadas ni datos personales",
-                        leadingIcon = Icons.Rounded.Info,
-                        leadingTint = NxCyan,
-                        leadingBg = NxCyanSoft,
+                        title = "Reportar error por correo",
+                        subtitle = when {
+                            diagnosticShareBusy -> "Preparando reporte y adjunto…"
+                            detailedDiagnostics -> "Abre tu correo hacia $CLOUD_NX_SUPPORT_EMAIL · adjunto detallado con coordenadas"
+                            else -> "Abre tu correo hacia $CLOUD_NX_SUPPORT_EMAIL · adjunto sanitizado"
+                        },
+                        leadingIcon = Icons.Rounded.Email,
+                        leadingTint = NxMint,
+                        leadingBg = NxMintSoft,
                         showChevron = true,
-                        showDivider = false,
-                        onClick = { logExportLauncher.launch("copiloto-nx-registro.txt") },
-                        testTag = "settings_export_logs_row"
+                        onClick = { reportErrorByEmail() },
+                        enabled = !diagnosticShareBusy,
+                        testTag = "settings_report_error_email_row"
                     )
                     GroupedRow(
                         title = "Diagnóstico detallado",
-                        subtitle = if (detailedDiagnostics) "Activado · incluye coordenadas solo en el log" else "Desactivado · sin coordenadas",
+                        subtitle = if (detailedDiagnostics) "Activado · el adjunto puede incluir coordenadas" else "Desactivado · adjunto sin coordenadas",
                         leadingIcon = Icons.Rounded.Info,
                         leadingTint = NxBlue,
                         leadingBg = NxBlueSoft,
@@ -709,41 +941,21 @@ fun SettingsScreen(
                             detailedDiagnostics = !detailedDiagnostics
                             context.getSharedPreferences("copiloto_nx", android.content.Context.MODE_PRIVATE)
                                 .edit().putBoolean("diagnostic_detailed", detailedDiagnostics).apply()
-                            onShowStatus(if (detailedDiagnostics) "Diagnóstico detallado activado solo para tus logs" else "Diagnóstico detallado desactivado")
+                            onShowStatus(if (detailedDiagnostics) "Diagnóstico detallado activado solo para tus registros" else "Diagnóstico detallado desactivado")
                         },
+                        enabled = !diagnosticShareBusy,
                         testTag = "settings_detailed_logs_row"
                     )
                     GroupedRow(
-                        title = "Compartir diagnóstico",
-                        subtitle = "Tú eliges dónde enviarlo",
+                        title = "Compartir registro",
+                        subtitle = if (diagnosticShareBusy) "Preparando archivo…" else "Alternativa si no usas correo en este teléfono",
                         leadingIcon = Icons.Rounded.CloudUpload,
-                        leadingTint = NxMint,
-                        leadingBg = NxMintSoft,
+                        leadingTint = NxCyan,
+                        leadingBg = NxCyanSoft,
                         showChevron = true,
-                        onClick = {
-                            processingLabel = "Preparando diagnóstico…"
-                            scope.launch {
-                                val text = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { AppLog.exportText(context) }
-                                processingLabel = null
-                                val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
-                                    type = "text/plain"
-                                    putExtra(android.content.Intent.EXTRA_SUBJECT, "Diagnóstico Copiloto NX")
-                                    putExtra(android.content.Intent.EXTRA_TEXT, text)
-                                }
-                                context.startActivity(android.content.Intent.createChooser(send, "Compartir diagnóstico"))
-                            }
-                        },
+                        onClick = { shareDiagnostic() },
+                        enabled = !diagnosticShareBusy,
                         testTag = "settings_share_logs_row"
-                    )
-                    GroupedRow(
-                        title = "Enviar diagnóstico",
-                        subtitle = "Sube el registro a Cloud NX con tu código",
-                        leadingIcon = Icons.Rounded.CloudUpload,
-                        leadingTint = NxBlue,
-                        leadingBg = NxBlueSoft,
-                        showChevron = true,
-                        onClick = { openDiagnosticUpload() },
-                        testTag = "settings_send_diagnostic_row"
                     )
                     GroupedRow(
                         title = "Batería sin restricción",
@@ -753,7 +965,7 @@ fun SettingsScreen(
                         leadingBg = NxMintSoft,
                         showChevron = true,
                         showDivider = false,
-                        onClick = { showBatteryGuide = true },
+                        onClick = { systemSettingsFeedback = null; showBatteryGuide = true },
                         testTag = "settings_battery_row"
                     )
                 }
@@ -852,21 +1064,46 @@ fun SettingsScreen(
                         style = MaterialTheme.typography.bodyLarge,
                         color = TextPrimary
                     )
-                    Text("Tu teléfono: $manufacturer $model", style = MaterialTheme.typography.labelLarge, color = NxBlue)
+                    Text("Tu teléfono: $manufacturer $model · Android ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})", style = MaterialTheme.typography.labelLarge, color = NxBlue)
                     Text(brandSteps, style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
-                    Text("Si el botón directo no abre nada en tu modelo, usa la ruta manual de arriba; algunas marcas esconden ese ajuste.", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                    Text(
+                        "Ruta manual: 1) Abre Ajustes del teléfono. 2) Entra a Apps y busca Copiloto NX. 3) Toca Batería. 4) Elige Sin restricción. Para ubicación: Permisos > Ubicación > Permitir siempre.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TextSecondary
+                    )
+                    Text(
+                        "Algunas versiones de Android y marcas bloquean o esconden el botón directo. Si tocas y sigues aquí, no es tu culpa: usa una alternativa o la ruta manual.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TextSecondary
+                    )
+                    if (!systemSettingsFeedback.isNullOrBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = NxBlueSoft,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = systemSettingsFeedback.orEmpty(),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = TextPrimary,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+                            )
+                        }
+                    }
+                    TextButton(onClick = { openBatteryOptimizationList() }) {
+                        Text("Abrir lista de optimización de batería")
+                    }
+                    TextButton(onClick = {
+                        openGeneralSettings("Ajustes > Apps > Copiloto NX > Batería > Sin restricción")
+                    }) {
+                        Text("Abrir Ajustes generales")
+                    }
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
-                    runCatching {
-                        context.startActivity(android.content.Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:" + context.packageName)))
-                    }.onFailure {
-                        runCatching {
-                            context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + context.packageName)))
-                        }.onFailure { onShowStatus("Abre Ajustes > Apps > Copiloto NX > Batería > Sin restricción") }
-                    }
-                }) { Text(if (unrestricted) "Revisar ajuste" else "Abrir ajuste") }
+                TextButton(onClick = { openBatterySettings() }) {
+                    Text(if (unrestricted) "Revisar ficha de la app" else "Abrir ficha de la app")
+                }
             },
             dismissButton = { TextButton(onClick = { showBatteryGuide = false }) { Text("Entendido") } }
         )

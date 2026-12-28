@@ -62,6 +62,7 @@ import androidx.compose.foundation.verticalScroll
 import com.example.ui.components.rememberLoggedScrollState
 import com.example.ui.components.SpeedProfileChart
 import com.example.ui.theme.NxOutline
+import com.example.ui.theme.NxSurface
 import com.example.ui.theme.GroupDivider
 import com.example.ui.theme.NxBlue
 import com.example.ui.theme.NxRed
@@ -82,10 +83,10 @@ fun TripDetailScreen(
     // Recompute from the same normalized points used by map/charts so old
     // trips saved with the faulty filter show consistent summary values.
     val metrics = remember(points) { if (points.size >= 2) TripMetricsAnalyzer.analyze(points) else null }
-    val displayDistanceKm = metrics?.distanceKm ?: trip.distanceKm
-    val displayCost = if (metrics != null && trip.distanceKm > 0.01) {
-        trip.estimatedCost * (metrics.distanceKm / trip.distanceKm)
-    } else trip.estimatedCost
+    // La distancia persistida es la verdad del viaje; recalcular sobre
+    // puntos guardados recortaba viajes reales cuando venían reducidos.
+    val displayDistanceKm = trip.distanceKm
+    val displayCost = trip.estimatedCost
     val startMs = trip.startTimeMillis.takeIf { it > 0 } ?: trip.dateMillis
     val routeMapView = rememberRouteMapView()
     var showFullMap by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
@@ -95,11 +96,11 @@ fun TripDetailScreen(
         // Column (no LazyColumn): el mapa nunca se desmonta al hacer scroll.
         Column(
             modifier = Modifier
-                .widthIn(max = 600.dp)
+                .widthIn(max = 620.dp)
                 .fillMaxSize()
                 .statusBarsPadding()
                 .verticalScroll(rememberLoggedScrollState("detalle_viaje"))
-                .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 44.dp),
+                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 44.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Column {
@@ -155,7 +156,7 @@ fun TripDetailScreen(
             }
 
             Column {
-                Surface(shape = RoundedCornerShape(20.dp), color = Color(0xFF14181F), border = BorderStroke(0.5.dp, NxOutline), modifier = Modifier.fillMaxWidth()) {
+                Surface(shape = RoundedCornerShape(30.dp), color = NxSurface, border = BorderStroke(0.5.dp, NxOutline), modifier = Modifier.fillMaxWidth()) {
                     Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.PlayArrow, contentDescription = "Inicio", tint = NxBlue, modifier = Modifier.size(22.dp))
                         Column(modifier = Modifier.weight(1f).padding(horizontal = 8.dp)) {
@@ -182,8 +183,8 @@ fun TripDetailScreen(
             // Primary Stats Grid
             Column {
                 Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = Color(0xFF141416),
+                    shape = RoundedCornerShape(30.dp),
+                    color = NxSurface,
                     border = BorderStroke(0.5.dp, NxOutline),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -235,8 +236,8 @@ fun TripDetailScreen(
             if (urbanKm + highwayKm + expressKm > 0.01) {
                 Column {
                     Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = Color(0xFF141416),
+                        shape = RoundedCornerShape(30.dp),
+                        color = NxSurface,
                         border = BorderStroke(0.5.dp, NxOutline),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -257,8 +258,8 @@ fun TripDetailScreen(
             if (points.size >= 2) {
                 Column {
                     Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = Color(0xFF141416),
+                        shape = RoundedCornerShape(30.dp),
+                        color = NxSurface,
                         border = BorderStroke(0.5.dp, NxOutline),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -279,8 +280,8 @@ fun TripDetailScreen(
             // Context variables for consumption learning
             Column {
                 Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = Color(0xFF141416),
+                    shape = RoundedCornerShape(30.dp),
+                    color = NxSurface,
                     border = BorderStroke(0.5.dp, NxOutline),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -303,8 +304,8 @@ fun TripDetailScreen(
             if (trip.notes.isNotBlank()) {
                 Column {
                     Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = Color(0xFF141416),
+                        shape = RoundedCornerShape(30.dp),
+                        color = NxSurface,
                         border = BorderStroke(0.5.dp, NxOutline),
                         modifier = Modifier.fillMaxWidth()
                     ) {

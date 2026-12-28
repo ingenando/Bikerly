@@ -55,6 +55,7 @@ import com.example.ui.components.rememberLoggedLazyListState
 import com.example.ui.components.ExampleBadge
 import com.example.ui.components.NxCard
 import com.example.ui.components.StatusPill
+import com.example.ui.components.nxOnColor
 import com.example.ui.state.BikerlyUiState
 import com.example.ui.theme.NxBlue
 import com.example.ui.theme.NxBlueSoft
@@ -115,7 +116,7 @@ fun DocumentVaultScreen(
                             .testTag("vault_add_button")
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            Icon(Icons.Rounded.Add, contentDescription = "Agregar documento", tint = TextPrimary)
+                            Icon(Icons.Rounded.Add, contentDescription = "Agregar documento", tint = nxOnColor(NxBlue))
                         }
                     }
                 }

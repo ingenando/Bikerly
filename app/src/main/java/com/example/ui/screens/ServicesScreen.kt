@@ -73,9 +73,11 @@ import com.example.ui.components.GroupCaption
 import com.example.ui.components.SegmentedPillBar
 import com.example.ui.components.StatusPill
 import com.example.ui.components.statusColorsFor
+import com.example.ui.components.nxOnColor
 import com.example.ui.state.BikerlyUiState
 import com.example.ui.theme.GroupDivider
 import com.example.ui.theme.NxBlue
+import com.example.ui.theme.NxBlueSoft
 import com.example.ui.theme.NxCyan
 import com.example.ui.theme.NxCyanSoft
 import com.example.ui.theme.NxIndigo
@@ -157,7 +159,7 @@ fun ServicesScreen(
                             Icon(
                                 imageVector = Icons.Rounded.Add,
                                 contentDescription = "Agregar registro",
-                                tint = TextPrimary,
+                                tint = nxOnColor(NxBlue),
                                 modifier = Modifier.size(24.dp)
                             )
                         }
@@ -333,13 +335,19 @@ private fun ReminderGroupHeader(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier
+                .clip(CircleShape)
+                .background(NxBlueSoft)
+                .padding(horizontal = 12.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(6.dp))
             Text(
-                text = title.uppercase(),
-                style = MaterialTheme.typography.labelSmall,
-                color = TextTertiary
+                text = title,
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = NxBlue
             )
         }
         Box(
@@ -592,6 +600,24 @@ private fun ServiceHistoryCard(
                     style = MaterialTheme.typography.bodyMedium,
                     color = TextSecondary
                 )
+                if (log.serviceType.isNotBlank() && log.serviceType != log.parts) {
+                    Text(
+                        text = log.serviceType,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = NxBlue
+                    )
+                }
+                val pressureLines = listOfNotNull(
+                    tirePressureLine("Delantera", log.tireFrontBeforePsi, log.tireFrontAfterPsi),
+                    tirePressureLine("Trasera", log.tireRearBeforePsi, log.tireRearAfterPsi)
+                )
+                pressureLines.forEach { line ->
+                    Text(
+                        text = line,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = TextSecondary
+                    )
+                }
                 if (log.shopName.isNotBlank()) {
                     Text(
                         text = log.shopName,
@@ -655,4 +681,16 @@ private fun ServiceHistoryCard(
             }
         }
     }
+}
+
+
+private fun tirePressureLine(label: String, before: Double?, after: Double?): String? = when {
+    before != null && after != null -> {
+        val diff = after - before
+        val sign = if (diff > 0) "+" else ""
+        "$label: ${Formatters.plainNumber(before)} → ${Formatters.plainNumber(after)} psi ($sign${Formatters.plainNumber(diff)})"
+    }
+    after != null -> "$label: ${Formatters.plainNumber(after)} psi después"
+    before != null -> "$label: ${Formatters.plainNumber(before)} psi antes"
+    else -> null
 }
