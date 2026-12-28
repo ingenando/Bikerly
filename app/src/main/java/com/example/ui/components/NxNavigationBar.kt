@@ -101,6 +101,7 @@ fun NxNavigationBar(
                 )
                 .clip(barShape)
                 .background(NxBarFill)
+                .border(0.7.dp, NxOutlineStrong.copy(alpha = 0.55f), barShape)
                 .padding(horizontal = 6.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically
@@ -108,12 +109,12 @@ fun NxNavigationBar(
             BikerlyTab.entries.filter { it.inBar }.forEach { tab ->
                 val selected = tab == selectedTab
                 val iconTint by animateColorAsState(
-                    targetValue = if (selected) Color(0xFF0B1B2B) else TextSecondary,
+                    targetValue = if (selected) nxOnColor(NxBlue) else TextSecondary,
                     animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
                     label = "tabTint"
                 )
                 val pillBg by animateColorAsState(
-                    targetValue = if (selected) Color(0xFFA8C7FA) else Color.Transparent,
+                    targetValue = if (selected) NxBlue else Color.Transparent,
                     animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
                     label = "tabBg"
                 )

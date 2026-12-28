@@ -37,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -70,7 +71,7 @@ import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TextTertiary
 
-/** Pure OLED black canvas, flat like Material backgrounds. */
+/** OLED canvas with a very soft Cloud NX LED glow behind the content. */
 @Composable
 fun AmbientOledBackdrop(
     modifier: Modifier = Modifier,
@@ -80,7 +81,18 @@ fun AmbientOledBackdrop(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(OledBlack),
+            .background(OledBlack)
+            .drawBehind {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(accentGlow.copy(alpha = 0.11f), Color.Transparent),
+                        center = Offset(size.width / 2f, 0f),
+                        radius = size.width * 0.78f
+                    ),
+                    radius = size.width * 0.78f,
+                    center = Offset(size.width / 2f, 0f)
+                )
+            },
         content = content
     )
 }
@@ -88,7 +100,7 @@ fun AmbientOledBackdrop(
 @Composable
 fun NxCard(
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(32.dp),
+    shape: Shape = RoundedCornerShape(34.dp),
     containerColor: Color = NxSurface,
     borderColor: Color = NxOutline,
     contentPadding: PaddingValues = PaddingValues(16.dp),
@@ -100,8 +112,9 @@ fun NxCard(
         .let { if (testTag != null) it.testTag(testTag) else it }
         .clip(shape)
         .background(containerColor)
+        .border(0.7.dp, borderColor, shape)
 
-        .let { if (onClick != null) it.clickable(onClick = onClick) else it }
+        .let { if (onClick != null) it.clickable(enabled = enabled, onClick = onClick) else it }
 
     Column(
         modifier = baseMod.padding(contentPadding),
@@ -119,7 +132,7 @@ fun SectionHeader(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(28.dp))
             .background(NxBlueSoft)
             .padding(horizontal = 14.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -193,14 +206,17 @@ fun GroupedRow(
     trailingTint: Color = TextSecondary,
     showChevron: Boolean = false,
     showDivider: Boolean = true,
+    enabled: Boolean = true,
     onClick: (() -> Unit)? = null,
     testTag: String? = null
 ) {
     Column(
         modifier = modifier
             .fillMaxWidth()
+            .alpha(if (enabled) 1f else 0.55f)
             .clip(RoundedCornerShape(30.dp))
             .background(NxSurface)
+            .border(0.7.dp, NxOutline, RoundedCornerShape(30.dp))
     ) {
         Row(
             modifier = Modifier
@@ -215,7 +231,7 @@ fun GroupedRow(
                 Box(
                     modifier = Modifier
                         .size(48.dp)
-                        .clip(RoundedCornerShape(17.dp))
+                        .clip(CircleShape)
                         .background(leadingBg),
                     contentAlignment = Alignment.Center
                 ) {
@@ -382,12 +398,12 @@ fun SegmentedPillBar(
             options.forEachIndexed { idx, label ->
                 val isSelected = idx == selectedIndex
                 val bgColor by animateColorAsState(
-                    targetValue = if (isSelected) TextPrimary.copy(alpha = 0.14f) else Color.Transparent,
+                    targetValue = if (isSelected) NxBlue else Color.Transparent,
                     animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
                     label = "segBg"
                 )
                 val txtColor by animateColorAsState(
-                    targetValue = if (isSelected) TextPrimary else TextSecondary,
+                    targetValue = if (isSelected) nxOnColor(NxBlue) else TextSecondary,
                     label = "segTxt"
                 )
                 Box(
@@ -423,7 +439,7 @@ fun PrimaryNxButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     containerColor: Color = NxBlue,
-    contentColor: Color = Color(0xFF0B1B33),
+    contentColor: Color = nxOnColor(containerColor),
     icon: ImageVector? = null,
     testTag: String? = null
 ) {
