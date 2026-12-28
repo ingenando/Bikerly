@@ -17,6 +17,7 @@ data class BikeProfile(
     val tankCapacityLiters: Double = 14.0,
     val reserveLiters: Double = 2.0,
     val wearCostPerKm: Double = 0.45,
+    val fuelFloatReliable: Boolean = true,
     val isExample: Boolean = false
 )
 
@@ -33,6 +34,7 @@ data class FuelLogEntity(
     val notes: String = "",
     val fuelType: String = "Magna",
     val stationName: String = "",
+    val gaugeState: String = "", // "", RESERVA_PARPADEA, RESERVA_ROJA, LUCES_1..LUCES_4
     val isExample: Boolean = false
 )
 
@@ -45,6 +47,11 @@ data class ServiceLogEntity(
     val cost: Double,
     val shopName: String = "",
     val parts: String = "",
+    val serviceType: String = "",
+    val tireFrontBeforePsi: Double? = null,
+    val tireFrontAfterPsi: Double? = null,
+    val tireRearBeforePsi: Double? = null,
+    val tireRearAfterPsi: Double? = null,
     val notes: String = "",
     val receiptImagePath: String? = null,
     val isExample: Boolean = false

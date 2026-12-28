@@ -36,6 +36,9 @@ data class AnalyzedTripMetrics(
     val expresswayTimeSeconds: Long,
     val minAltitudeM: Double?,
     val maxAltitudeM: Double?,
+    val rawDistanceKm: Double = distanceKm,
+    val discardedDistanceKm: Double = 0.0,
+    val discardReasons: Map<String, Int> = emptyMap(),
     val originLabel: String,
     val destinationLabel: String
 )
@@ -109,7 +112,7 @@ object TripMetricsAnalyzer {
             derivedSpeedKmh = derived,
             isMoving = isMoving || countedDistance > 0.0,
             isCredible = true,
-            reason = if (isDrift) "deriva_parado" else "ok"
+            reason = when { isDrift -> "deriva_parado"; countedDistance > 0.0 -> "ok"; segKm > 0.0 -> "segmento_no_contado"; else -> "sin_desplazamiento" }
         )
     }
 
@@ -178,6 +181,9 @@ object TripMetricsAnalyzer {
         val totalTimeSec = ((endMs - startMs) / 1000L).coerceAtLeast(0L)
 
         var totalDist = 0.0
+        var rawDist = 0.0
+        var discardedDist = 0.0
+        val discardReasons = mutableMapOf<String, Int>()
         var movingSec = 0L
         var stoppedSec = 0L
         var stopCount = 0
@@ -200,6 +206,16 @@ object TripMetricsAnalyzer {
 
             val segment = analyzeSegment(prev, curr)
             val segDistKm = segment.distanceKm
+            val rawSegKm = haversineKm(prev.latitude, prev.longitude, curr.latitude, curr.longitude)
+            rawDist += rawSegKm
+            if (rawSegKm > segDistKm) {
+                discardedDist += rawSegKm - segDistKm
+                discardReasons[segment.reason] = (discardReasons[segment.reason] ?: 0) + 1
+            }
+            // La distancia contada se suma siempre: es la misma regla que usa
+            // el servicio en vivo. Antes analyze() la omitía si isMoving era
+            // falso, creando dos verdades para el mismo viaje.
+            totalDist += segDistKm
             val speedKmh = segment.speedKmh
 
             if (speedKmh > maxSpeed) maxSpeed = speedKmh
@@ -214,7 +230,6 @@ object TripMetricsAnalyzer {
             } else {
                 inStopEpisode = false
                 currentStopSec = 0L
-                totalDist += segDistKm
                 movingSec += dtSec
 
                 when {
@@ -255,6 +270,9 @@ object TripMetricsAnalyzer {
             expresswayTimeSeconds = expressSec,
             minAltitudeM = alts.minOrNull(),
             maxAltitudeM = alts.maxOrNull(),
+            rawDistanceKm = rawDist,
+            discardedDistanceKm = discardedDist,
+            discardReasons = discardReasons,
             originLabel = "Inicio del viaje",
             destinationLabel = "Meta del viaje"
         )
@@ -263,9 +281,9 @@ object TripMetricsAnalyzer {
     /**
      * Compact semicolon-separated encoding: "ts,lat,lon,spd,alt;..."
      * Avoids heavy JSON libraries and keeps Room queries ultra-fast.
-     * Downsamples to max 450 points if a track is very long.
+     * Preserves up to 6000 points; only very long tracks are sampled.
      */
-    fun encodePoints(rawPoints: List<TripPoint>, maxPoints: Int = 450): String {
+    fun encodePoints(rawPoints: List<TripPoint>, maxPoints: Int = 6000): String {
         val points = normalizedPoints(rawPoints)
         if (points.isEmpty()) return ""
         val sampled = if (points.size <= maxPoints) {
@@ -281,7 +299,7 @@ object TripMetricsAnalyzer {
             val accStr = p.accuracyM?.let { String.format(Locale.US, "%.1f", it) } ?: ""
             String.format(
                 Locale.US,
-                "%d,%.5f,%.5f,%.1f,%s,%s",
+                "%d,%.6f,%.6f,%.1f,%s,%s",
                 p.timestampMillis,
                 p.latitude,
                 p.longitude,
@@ -363,9 +381,11 @@ object TripMetricsAnalyzer {
         if (points.size < 2) return trip
         val m = analyze(points)
         val diff = trip.distanceKm - m.distanceKm
-        val impossible = trip.avgSpeedKmh > MAX_CREDIBLE_SPEED_KMH
-        val badlyOff = kotlin.math.abs(diff) > maxOf(1.0, m.distanceKm * 0.25)
-        if (!impossible && !badlyOff) return trip
+        val impossible = trip.avgSpeedKmh > MAX_CREDIBLE_SPEED_KMH || trip.maxSpeedKmh > MAX_CREDIBLE_SPEED_KMH
+        // No reemplazar una distancia guardada plausible recalculando sobre
+        // puntos que pudieron venir reducidos: eso recortaba ~30% viajes
+        // reales. Solo se repara lo físicamente imposible.
+        if (!impossible) return trip
         val cost = if (trip.distanceKm > 0.01) trip.estimatedCost * (m.distanceKm / trip.distanceKm) else trip.estimatedCost
         return trip.copy(
             distanceKm = m.distanceKm,

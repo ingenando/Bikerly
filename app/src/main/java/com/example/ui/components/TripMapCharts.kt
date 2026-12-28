@@ -53,6 +53,7 @@ import org.osmdroid.views.overlay.Polyline
 import com.example.domain.Formatters
 import com.example.gps.TripPoint
 import com.example.ui.theme.NxOutline
+import com.example.ui.theme.NxSurfaceSubtle
 import com.example.ui.theme.NxBlue
 import com.example.ui.theme.NxCyan
 import com.example.ui.theme.NxMint
@@ -386,7 +387,7 @@ fun SpeedProfileChart(
     var selectedIndex by remember(normalized) { mutableStateOf<Int?>(null) }
     val selected = selectedIndex?.let { normalized.getOrNull(it) }
 
-    Column(modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Color(0xFF10141B)).padding(14.dp)) {
+    Column(modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(NxSurfaceSubtle).padding(14.dp)) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("Perfil de velocidad", style = MaterialTheme.typography.labelLarge, color = TextSecondary)
             Text("Máx ${Formatters.speed(maxSpd)}", style = MaterialTheme.typography.labelSmall.tabular(), color = TextTertiary)
@@ -453,7 +454,7 @@ fun AltitudeProfileChart(
     var selectedIndex by remember(normalized) { mutableStateOf<Int?>(null) }
     val selected = selectedIndex?.let { normalized.getOrNull(it) }
 
-    Column(modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Color(0xFF10141B)).padding(14.dp)) {
+    Column(modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(NxSurfaceSubtle).padding(14.dp)) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("Altitud aproximada", style = MaterialTheme.typography.labelLarge, color = TextSecondary)
             Text("${Formatters.altitude(minAlt)} – ${Formatters.altitude(maxAlt)}", style = MaterialTheme.typography.labelSmall.tabular(), color = TextTertiary)

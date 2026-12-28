@@ -34,6 +34,9 @@ jobs:
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/signing/copilotnx.jks"
           echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/signing/copilotnx.jks" >> "$GITHUB_ENV"
 
+      - name: Unit tests
+        run: ./gradlew testDebugUnitTest --stacktrace
+
       - name: Build debug APK
         run: ./gradlew assembleDebug --stacktrace
 

@@ -124,11 +124,13 @@ object BikerlyCalculator {
         for (log in sortedAsc) {
             if (log.isFullTank && log.odometerKm != null) {
                 val prev = lastFullLog
+                var moveAnchor = prev == null
                 if (prev != null && prev.odometerKm != null) {
                     val distance = log.odometerKm - prev.odometerKm
                     val totalLiters = accumulatedLitersSinceFull + log.liters
-                    if (distance > 1.0 && totalLiters > 0.1) {
-                        val eff = distance / totalLiters
+                    val eff = if (distance > 1.0 && totalLiters > 0.1) distance / totalLiters else null
+                    if (eff != null && eff in 5.0..80.0) {
+                        moveAnchor = true
                         confirmedSegments.add(distance to totalLiters)
                         metricsMap[log.id] = FuelLogMetrics(
                             log = log,
@@ -139,12 +141,17 @@ object BikerlyCalculator {
                         )
                         efficiencySeries.add(Formatters.shortDayMonth(log.dateMillis) to eff)
                     } else {
+                        // Odómetro regresivo, distancia mínima o rendimiento
+                        // absurdo: no mover el ancla ni tirar los litros. La
+                        // siguiente carga llena válida todavía puede cerrar
+                        // el tramo desde el último lleno confiable.
+                        accumulatedLitersSinceFull += log.liters
                         metricsMap[log.id] = FuelLogMetrics(
                             log = log,
                             status = FuelStatus.INSUFFICIENT,
                             efficiencyKmPerLiter = null,
                             distanceSincePrevFullKm = null,
-                            litersAccumulated = null
+                            litersAccumulated = accumulatedLitersSinceFull
                         )
                     }
                 } else {
@@ -156,8 +163,10 @@ object BikerlyCalculator {
                         litersAccumulated = null
                     )
                 }
-                lastFullLog = log
-                accumulatedLitersSinceFull = 0.0
+                if (moveAnchor) {
+                    lastFullLog = log
+                    accumulatedLitersSinceFull = 0.0
+                }
             } else {
                 accumulatedLitersSinceFull += log.liters
                 val estStatus = if (confirmedSegments.isNotEmpty() || lastFullLog != null) {
@@ -416,7 +425,7 @@ object BikerlyCalculator {
                     id = "svc_${svc.id}",
                     dateMillis = svc.dateMillis,
                     category = ExpenseCategory.SERVICIOS,
-                    title = svc.parts.ifBlank { "Servicio de mantenimiento" },
+                    title = svc.parts.ifBlank { svc.serviceType.ifBlank { "Servicio de mantenimiento" } },
                     subtitle = buildString {
                         if (svc.shopName.isNotBlank()) append(svc.shopName).append(" · ")
                         append(Formatters.km(svc.odometerKm))

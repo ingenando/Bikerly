@@ -56,7 +56,9 @@ import com.example.ui.components.NxCard
 import com.example.ui.components.MonthlySpendBarChart
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.StatusPill
+import com.example.ui.components.NxToggleCard
 import com.example.ui.components.statusColorsFor
+import com.example.ui.components.nxOnColor
 import com.example.ui.state.BikerlyUiState
 import com.example.ui.theme.GroupDivider
 import com.example.ui.theme.NxBlue
@@ -75,7 +77,8 @@ fun FuelScreen(
     onAddFuel: () -> Unit,
     onEditFuel: (FuelLogEntity) -> Unit,
     onDeleteFuel: (FuelLogEntity) -> Unit,
-    onClearExamples: () -> Unit
+    onClearExamples: () -> Unit,
+    onFuelFloatReliableChange: (Boolean) -> Unit = {}
 ) {
     val summary = state.fuelSummary
     val tankCap = state.bike?.tankCapacityLiters ?: 14.0
@@ -124,7 +127,7 @@ fun FuelScreen(
                             Icon(
                                 imageVector = Icons.Rounded.Add,
                                 contentDescription = "Registrar carga de gasolina",
-                                tint = TextPrimary,
+                                tint = nxOnColor(NxBlue),
                                 modifier = Modifier.size(24.dp)
                             )
                         }
@@ -228,6 +231,32 @@ fun FuelScreen(
                 }
             }
 
+            item {
+                val latestGauge = state.fuelLogs.firstOrNull { it.gaugeState.isNotBlank() }
+                NxCard(modifier = Modifier.fillMaxWidth()) {
+                    Text("Tablero de gasolina", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        latestGauge?.let { "Última señal antes de cargar (${Formatters.date(it.dateMillis)}): ${gaugeLabel(it.gaugeState)}. Es manual, puede ya no reflejar el tanque y no sustituye la estimación." }
+                            ?: "Aún no registras luces del tablero. Puedes hacerlo al guardar una carga.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TextSecondary
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    NxToggleCard(
+                        title = if (state.bike?.fuelFloatReliable == false) "Flotador no confiable" else "Flotador confiable",
+                        subtitle = if (state.bike?.fuelFloatReliable == false) {
+                            "La app no usará las luces como nivel real; solo lleno a lleno estimado."
+                        } else {
+                            "Si marca mal, apágalo y la app lo tratará solo como señal débil."
+                        },
+                        icon = Icons.Rounded.LocalGasStation,
+                        checked = state.bike?.fuelFloatReliable != false,
+                        onCheckedChange = onFuelFloatReliableChange
+                    )
+                }
+            }
+
             // Efficiency Chart
             item {
                 NxCard(modifier = Modifier.fillMaxWidth()) {
@@ -286,7 +315,7 @@ fun FuelScreen(
                         val isPremium = log.fuelType.contains("Premium", ignoreCase = true)
                         val fuelTint = if (isPremium) NxRed else Color(0xFF30D158)
                         val tankCapacity = state.bike?.tankCapacityLiters?.takeIf { it > 0.0 } ?: 14.0
-                        val fillFraction = if (log.isFullTank) 1f else
+                        val fillFraction = if (log.isFullTank && log.odometerKm != null) 1f else
                             (log.liters / tankCapacity).toFloat().coerceIn(0f, 1f)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -375,7 +404,7 @@ fun FuelScreen(
                                 )
                             }
                             Text(
-                                text = if (log.isFullTank) "100%" else "≈${(fillFraction * 100).toInt()}%",
+                                text = when { log.isFullTank && log.odometerKm != null -> "100%"; log.isFullTank -> "Sin odómetro"; else -> "≈${(fillFraction * 100).toInt()}% cargado" },
                                 style = MaterialTheme.typography.labelLarge.tabular(),
                                 color = fuelTint
                             )
@@ -433,6 +462,14 @@ fun FuelScreen(
                                 color = TextTertiary
                             )
                         }
+                        if (log.gaugeState.isNotBlank()) {
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = "Tablero antes de cargar: ${gaugeLabel(log.gaugeState)}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = TextTertiary
+                            )
+                        }
                         if (log.notes.isNotBlank()) {
                             Spacer(Modifier.height(4.dp))
                             Text(
@@ -448,4 +485,15 @@ fun FuelScreen(
             }
         }
     }
+}
+
+
+private fun gaugeLabel(value: String): String = when (value) {
+    "RESERVA_PARPADEA" -> "reserva parpadeando"
+    "RESERVA_ROJA" -> "reserva roja"
+    "LUCES_1" -> "1 luz"
+    "LUCES_2" -> "2 luces"
+    "LUCES_3" -> "3 luces"
+    "LUCES_4" -> "4 luces"
+    else -> "señal no reconocida"
 }

@@ -166,6 +166,27 @@ object AppLog {
         true
     }.onFailure { log("diagnostico", "exportación falló tipo=${it.javaClass.simpleName}", Level.WARN) }.getOrDefault(false)
 
+    /** Archivo temporal para compartir; nunca meter el log completo en EXTRA_TEXT. */
+    fun exportShareFile(context: Context): File {
+        val dir = File(context.cacheDir, "diagnostics").apply { mkdirs() }
+        val now = System.currentTimeMillis()
+        // Nombre único: un correo/app que lea el adjunto con pereza no debe
+        // terminar leyendo el registro de un compartido posterior.
+        val file = File(dir, "copiloto-nx-registro-$now.txt")
+        val tmp = File(dir, ".copiloto-nx-registro-$now.tmp")
+        val bytes = exportText(context).toByteArray(Charsets.UTF_8)
+        check(bytes.isNotEmpty()) { "registro vacío" }
+        tmp.writeBytes(bytes)
+        check(tmp.renameTo(file)) { "no se pudo preparar el registro" }
+        // Solo se limpian adjuntos viejos; borrar el anterior de inmediato
+        // podría dejar sin archivo a un destino que aún no lo leyó.
+        dir.listFiles()
+            ?.filter { it != file && it.name.startsWith("copiloto-nx-registro") && now - it.lastModified() > 24L * 60L * 60L * 1000L }
+            ?.forEach { runCatching { it.delete() } }
+        log("diagnostico", "archivo para compartir listo bytes=${bytes.size}")
+        return file
+    }
+
     fun sanitizeSecretsOnly(raw: String): String = raw
         .replace(Regex("""[\w.+-]+@[\w-]+\.[\w.-]+"""), "[correo omitido]")
         .replace(Regex("""(?i)(token|password|contraseña|secret|authorization)\s*[:=]\s*\S+"""), "$1=[omitido]")

@@ -77,6 +77,7 @@ import com.example.logging.AppLog
 import com.example.ui.components.NxBottomSheet
 import com.example.ui.components.NxChoiceChips
 import com.example.ui.components.NxDateField
+import com.example.ui.components.NxDropdownField
 import com.example.ui.components.NxHeroNumberField
 import com.example.ui.components.NxSectionLabel
 import com.example.ui.components.NxSegment
@@ -139,6 +140,34 @@ fun ServiceLogSheet(
     var cost by remember { mutableStateOf(existing?.let { Formatters.plainNumber(it.cost) } ?: "") }
     var shop by remember { mutableStateOf(existing?.shopName ?: "") }
     var parts by remember { mutableStateOf(existing?.parts ?: "") }
+    val serviceTypeOptions = listOf(
+        "Llantas y calibración de aire",
+        "Cambio de llanta",
+        "Revisión de llantas",
+        "Cambio de aceite",
+        "Balatas / frenos",
+        "Cadena",
+        "Bujía",
+        "Filtro de aire",
+        "Líquido de frenos",
+        "Otro / personalizado"
+    )
+    var serviceType by remember {
+        mutableStateOf(
+            existing?.serviceType?.takeIf { it in serviceTypeOptions } ?: when {
+                existing?.parts?.contains("llanta", ignoreCase = true) == true ||
+                    existing?.parts?.contains("presión", ignoreCase = true) == true ||
+                    existing?.parts?.contains("presion", ignoreCase = true) == true ||
+                    existing?.parts?.contains("calibra", ignoreCase = true) == true -> "Llantas y calibración de aire"
+                existing != null -> "Otro / personalizado"
+                else -> ""
+            }
+        )
+    }
+    var tireFrontBefore by remember { mutableStateOf(existing?.tireFrontBeforePsi?.let { Formatters.plainNumber(it) } ?: "") }
+    var tireFrontAfter by remember { mutableStateOf(existing?.tireFrontAfterPsi?.let { Formatters.plainNumber(it) } ?: "") }
+    var tireRearBefore by remember { mutableStateOf(existing?.tireRearBeforePsi?.let { Formatters.plainNumber(it) } ?: "") }
+    var tireRearAfter by remember { mutableStateOf(existing?.tireRearAfterPsi?.let { Formatters.plainNumber(it) } ?: "") }
     var notes by remember { mutableStateOf(existing?.notes ?: "") }
     var pickedUri by remember { mutableStateOf<Uri?>(null) }
     var existingImagePath by remember { mutableStateOf(existing?.receiptImagePath) }
@@ -149,7 +178,40 @@ fun ServiceLogSheet(
 
     val costNum = Formatters.parseNumber(cost) ?: 0.0
     val odoNum = Formatters.parseNumber(odometer) ?: 0.0
-    val isValid = parts.isNotBlank() && costNum >= 0.0
+    fun pressureValue(raw: String): Double? =
+        raw.trim().takeIf { it.isNotEmpty() }?.let { Formatters.parseNumber(it.replace(',', '.')) }
+    val pressureInputs = listOf(tireFrontBefore, tireFrontAfter, tireRearBefore, tireRearAfter)
+    val pressuresValid = pressureInputs.all { raw ->
+        raw.isBlank() || pressureValue(raw)?.let { it > 0.0 && it <= 80.0 } == true
+    }
+    val showTirePressure = serviceType.contains("llanta", ignoreCase = true) ||
+        parts.contains("llanta", ignoreCase = true) ||
+        parts.contains("presión", ignoreCase = true) ||
+        parts.contains("presion", ignoreCase = true) ||
+        parts.contains("calibra", ignoreCase = true) ||
+        pressureInputs.any { it.isNotBlank() }
+    val effectiveParts = parts.trim().ifBlank {
+        if (serviceType.isNotBlank() && serviceType != "Otro / personalizado") serviceType else ""
+    }
+    fun pressureSummary(label: String, beforeRaw: String, afterRaw: String): String? {
+        val before = pressureValue(beforeRaw)
+        val after = pressureValue(afterRaw)
+        return when {
+            before != null && after != null -> {
+                val diff = after - before
+                val sign = if (diff > 0) "+" else ""
+                "$label: ${Formatters.plainNumber(before)} → ${Formatters.plainNumber(after)} psi ($sign${Formatters.plainNumber(diff)})"
+            }
+            after != null -> "$label: ${Formatters.plainNumber(after)} psi después"
+            before != null -> "$label: ${Formatters.plainNumber(before)} psi antes"
+            else -> null
+        }
+    }
+    val pressureSummaries = listOfNotNull(
+        pressureSummary("Delantera", tireFrontBefore, tireFrontAfter),
+        pressureSummary("Trasera", tireRearBefore, tireRearAfter)
+    )
+    val isValid = effectiveParts.isNotBlank() && costNum >= 0.0 && pressuresValid
 
     NxBottomSheet(onDismiss = onDismiss) {
         SheetHeader(
@@ -174,13 +236,105 @@ fun ServiceLogSheet(
                 icon = Icons.Rounded.AttachMoney,
                 testTag = "service_cost_input"
             )
+            NxDropdownField(
+                label = "Tipo de trabajo",
+                selected = serviceType,
+                options = serviceTypeOptions,
+                onSelect = { selected ->
+                    val previous = serviceType
+                    serviceType = selected
+                    if (selected != "Otro / personalizado" &&
+                        (parts.isBlank() || parts == previous || parts in serviceTypeOptions)
+                    ) {
+                        parts = selected
+                    }
+                },
+                icon = Icons.Rounded.Build,
+                testTag = "service_type_dropdown"
+            )
             NxTextField(
-                parts, { parts = it }, "Trabajo o piezas",
-                placeholder = "Ej. Cambio de aceite, balatas, cadena",
+                parts, { parts = it }, "Trabajo o piezas (detalle)",
+                placeholder = "Ej. Calibración de aire, llanta trasera, balatas",
                 testTag = "service_parts_input",
                 icon = Icons.Rounded.Handyman,
                 emphasized = true
             )
+            if (showTirePressure) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    NxSectionLabel("Presión de llantas (psi)")
+                    Text(
+                        text = "Anota antes y después para comparar cuánto cambió cada llanta. Puedes dejar vacío lo que no mediste.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TextSecondary,
+                        modifier = Modifier.padding(start = 4.dp)
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        NxTextField(
+                            tireFrontBefore, { tireFrontBefore = it }, "Delantera antes",
+                            suffix = "psi",
+                            keyboardType = KeyboardType.Decimal,
+                            modifier = Modifier.weight(1f),
+                            icon = Icons.Rounded.Speed,
+                            emphasized = true,
+                            testTag = "service_tire_front_before_input"
+                        )
+                        NxTextField(
+                            tireFrontAfter, { tireFrontAfter = it }, "Delantera después",
+                            suffix = "psi",
+                            keyboardType = KeyboardType.Decimal,
+                            modifier = Modifier.weight(1f),
+                            icon = Icons.Rounded.Speed,
+                            emphasized = true,
+                            testTag = "service_tire_front_after_input"
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        NxTextField(
+                            tireRearBefore, { tireRearBefore = it }, "Trasera antes",
+                            suffix = "psi",
+                            keyboardType = KeyboardType.Decimal,
+                            modifier = Modifier.weight(1f),
+                            icon = Icons.Rounded.Speed,
+                            emphasized = true,
+                            testTag = "service_tire_rear_before_input"
+                        )
+                        NxTextField(
+                            tireRearAfter, { tireRearAfter = it }, "Trasera después",
+                            suffix = "psi",
+                            keyboardType = KeyboardType.Decimal,
+                            modifier = Modifier.weight(1f),
+                            icon = Icons.Rounded.Speed,
+                            emphasized = true,
+                            testTag = "service_tire_rear_after_input"
+                        )
+                    }
+                    if (pressureSummaries.isNotEmpty()) {
+                        Surface(
+                            shape = RoundedCornerShape(24.dp),
+                            color = NxSurfaceSubtle,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = "Comparación",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = NxBlue
+                                )
+                                pressureSummaries.forEach { summary ->
+                                    Text(
+                                        text = summary,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = TextPrimary
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 NxDateField("Fecha", dateMillis, onDateSelected = { dateMillis = it }, modifier = Modifier.weight(1.3f))
                 NxTextField(
@@ -221,16 +375,26 @@ fun ServiceLogSheet(
         }
         NxSheetFooter(
             confirmEnabled = isValid,
-            missingHint = if (parts.isBlank()) "Falta describir el servicio o las piezas." else null,
+            missingHint = when {
+                effectiveParts.isBlank() -> "Elige un tipo de trabajo o describe el servicio."
+                !pressuresValid -> "Revisa la presión: debe estar entre 1 y 80 psi."
+                else -> null
+            },
             onConfirm = {
                 onSave(
                     ServiceLogEntity(
                         id = existing?.id ?: 0L,
+                        bikeId = existing?.bikeId ?: 1,
                         dateMillis = dateMillis,
                         odometerKm = odoNum,
                         cost = costNum,
                         shopName = shop.trim(),
-                        parts = parts.trim(),
+                        parts = effectiveParts,
+                        serviceType = serviceType,
+                        tireFrontBeforePsi = pressureValue(tireFrontBefore),
+                        tireFrontAfterPsi = pressureValue(tireFrontAfter),
+                        tireRearBeforePsi = pressureValue(tireRearBefore),
+                        tireRearAfterPsi = pressureValue(tireRearAfter),
                         notes = notes.trim(),
                         receiptImagePath = existingImagePath,
                         isExample = existing?.isExample ?: false

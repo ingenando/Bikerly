@@ -91,6 +91,7 @@ import com.example.ui.components.GroupCaption
 import com.example.ui.components.PrimaryNxButton
 import com.example.ui.components.RouteMapCanvas
 import com.example.ui.components.SecondaryNxButton
+import com.example.ui.components.nxOnColor
 import com.example.ui.state.BikerlyUiState
 import com.example.ui.theme.NxOutline
 import com.example.ui.theme.GroupDivider
@@ -98,6 +99,7 @@ import com.example.ui.theme.NxBlue
 import com.example.ui.theme.NxMint
 import com.example.ui.theme.NxMintSoft
 import com.example.ui.theme.NxRed
+import com.example.ui.theme.NxRedSoft
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TextTertiary
@@ -185,10 +187,10 @@ fun TripsScreen(
         LazyColumn(
             state = rememberLoggedLazyListState("viajes"),
             modifier = Modifier
-                .widthIn(max = 600.dp)
+                .widthIn(max = 620.dp)
                 .fillMaxSize()
                 .statusBarsPadding(),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 140.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 140.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // Header
@@ -213,7 +215,7 @@ fun TripsScreen(
 
             if (recordingState.isSavingTrip) {
                 item {
-                    Surface(shape = RoundedCornerShape(22.dp), color = com.example.ui.theme.NxSurface, border = BorderStroke(0.5.dp, NxOutline), modifier = Modifier.fillMaxWidth()) {
+                    Surface(shape = RoundedCornerShape(30.dp), color = com.example.ui.theme.NxSurface, border = BorderStroke(0.5.dp, NxOutline), modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text("Guardando viaje…", style = MaterialTheme.typography.titleLarge, color = TextPrimary)
                             Text("Estamos calculando la ruta y la distancia. No cierres la app; en un momento te confirmamos que quedó guardado.", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
@@ -233,8 +235,8 @@ fun TripsScreen(
                         mutableStateOf(Formatters.plainNumber(suggested))
                     }
                     Surface(
-                        shape = RoundedCornerShape(22.dp),
-                        color = Color(0xFF14181F),
+                        shape = RoundedCornerShape(30.dp),
+                        color = com.example.ui.theme.NxSurface,
                         border = BorderStroke(0.75.dp, NxBlue.copy(alpha = 0.45f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -320,14 +322,14 @@ fun TripsScreen(
                                         color = TextPrimary
                                     )
                                 }
-                                Surface(shape = RoundedCornerShape(50), color = Color(0xFF14181F)) {
+                                Surface(shape = RoundedCornerShape(50), color = com.example.ui.theme.NxSurface) {
                                     Row(
                                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
-                                        Icon(Icons.Rounded.GpsFixed, contentDescription = null, tint = NxMint, modifier = Modifier.size(14.dp))
-                                        Text("GPS", style = MaterialTheme.typography.labelLarge, color = NxMint)
+                                        Icon(Icons.Rounded.GpsFixed, contentDescription = null, tint = if (recordingState.isPaused) TextTertiary else NxMint, modifier = Modifier.size(14.dp))
+                                        Text("GPS", style = MaterialTheme.typography.labelLarge, color = if (recordingState.isPaused) TextTertiary else NxMint)
                                     }
                                 }
                             }
@@ -342,7 +344,22 @@ fun TripsScreen(
                                 isPaused = recordingState.isPaused
                             )
 
-                            Surface(shape = RoundedCornerShape(50), color = Color(0xFF12202E), modifier = Modifier.fillMaxWidth()) {
+                            val attentionColor = when {
+                                recordingState.isPaused -> TextTertiary
+                                recordingState.currentSpeedKmh > 70.0 -> NxRed
+                                recordingState.currentSpeedKmh >= 60.0 -> Color(0xFFFFD60A)
+                                else -> NxMint
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = when {
+                                    recordingState.isPaused -> com.example.ui.theme.NxSurface
+                                    recordingState.currentSpeedKmh > 70.0 -> NxRedSoft
+                                    recordingState.currentSpeedKmh >= 60.0 -> Color(0xFFFFD60A).copy(alpha = 0.16f)
+                                    else -> NxBlue.copy(alpha = 0.16f)
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -351,19 +368,28 @@ fun TripsScreen(
                                     Icon(
                                         imageVector = Icons.Rounded.WarningAmber,
                                         contentDescription = null,
-                                        tint = NxMint,
+                                        tint = attentionColor,
                                         modifier = Modifier.size(28.dp)
                                     )
                                     Column {
                                         Text("Presta atención al camino", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
-                                        Text("Mantén tu atención en la ruta", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                                        Text(
+                                            when {
+                                                recordingState.isPaused -> "Grabación en pausa"
+                                                recordingState.currentSpeedKmh > 70.0 -> "Vas arriba de 70 km/h; baja con calma"
+                                                recordingState.currentSpeedKmh >= 60.0 -> "Te estás acercando a 70 km/h"
+                                                else -> "Mantén tu atención en la ruta"
+                                            },
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = TextSecondary
+                                        )
                                     }
                                 }
                             }
 
                             if (showRecoveredNote) {
                                 Surface(
-                                    shape = RoundedCornerShape(16.dp),
+                                    shape = RoundedCornerShape(24.dp),
                                     color = NxMintSoft,
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
@@ -401,10 +427,10 @@ fun TripsScreen(
                             )
 
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Surface(shape = RoundedCornerShape(18.dp), color = Color(0xFF14181F), modifier = Modifier.weight(1f)) {
+                                Surface(shape = RoundedCornerShape(28.dp), color = com.example.ui.theme.NxSurface, modifier = Modifier.weight(1f)) {
                                     Column(modifier = Modifier.padding(16.dp)) { LiveMetric("Distancia", Formatters.km(recordingState.distanceKm), Modifier, Icons.Rounded.Route) }
                                 }
-                                Surface(shape = RoundedCornerShape(18.dp), color = Color(0xFF14181F), modifier = Modifier.weight(1f)) {
+                                Surface(shape = RoundedCornerShape(28.dp), color = com.example.ui.theme.NxSurface, modifier = Modifier.weight(1f)) {
                                     Column(modifier = Modifier.padding(16.dp)) { LiveMetric("Tiempo", Formatters.durationShort(recordingState.elapsedSeconds), Modifier, Icons.Rounded.Timer) }
                                 }
                             }
@@ -480,8 +506,8 @@ fun TripsScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf("Recientes", "Este mes", "Todos").forEach { label ->
                             val selected = tripFilter == label
-                            Surface(shape = CircleShape, color = if (selected) Color(0xFFA8C7FA) else com.example.ui.theme.NxSurface, onClick = { tripFilter = label }) {
-                                Text(label, modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp), color = if (selected) Color(0xFF0B1B2B) else TextSecondary, style = MaterialTheme.typography.labelLarge)
+                            Surface(shape = CircleShape, color = if (selected) NxBlue else com.example.ui.theme.NxSurface, onClick = { tripFilter = label }) {
+                                Text(label, modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp), color = if (selected) nxOnColor(NxBlue) else TextSecondary, style = MaterialTheme.typography.labelLarge)
                             }
                         }
                     }
@@ -491,7 +517,7 @@ fun TripsScreen(
             // Overview Stats
             if (!recordingFocus && !recordingState.isRecording) item {
                 Surface(
-                    shape = RoundedCornerShape(20.dp),
+                    shape = RoundedCornerShape(30.dp),
                     color = com.example.ui.theme.NxSurface,
                     border = BorderStroke(0.5.dp, NxOutline),
                     modifier = Modifier.fillMaxWidth()
@@ -523,7 +549,7 @@ fun TripsScreen(
                 }
             } else if (!recordingFocus && !recordingState.isRecording) {
                 items(filteredTrips, key = { it.id }) { trip ->
-                    Surface(shape = RoundedCornerShape(22.dp), color = com.example.ui.theme.NxSurface, border = BorderStroke(0.5.dp, NxOutline), modifier = Modifier.fillMaxWidth()) {
+                    Surface(shape = RoundedCornerShape(30.dp), color = com.example.ui.theme.NxSurface, border = BorderStroke(0.5.dp, NxOutline), modifier = Modifier.fillMaxWidth()) {
                         TripListRow(trip = trip, onClick = { onOpenTripDetail(trip) })
                     }
                 }
@@ -535,25 +561,18 @@ fun TripsScreen(
 @Composable
 private fun Speedometer(speedKmh: Double, isPaused: Boolean) {
     val clamped = speedKmh.coerceIn(0.0, 140.0)
-    val fraction = (clamped / 140.0).toFloat()
-    val overLimit = speedKmh > 70.0
-    val arcColor by animateColorAsState(
-        targetValue = when {
-            isPaused -> TextTertiary
-            overLimit -> NxRed
-            speedKmh >= 55.0 -> NxMint
-            else -> NxBlue
-        },
-        label = "speedometerArcColor"
+    val currentColor by animateColorAsState(
+        targetValue = if (isPaused) TextTertiary else speedometerColor(speedKmh),
+        label = "speedometerCurrentColor"
     )
-    val arcEndColor by animateColorAsState(
-        targetValue = when {
-            isPaused -> TextTertiary
-            overLimit -> Color(0xFFFF6B5E)
-            else -> NxMint
-        },
-        label = "speedometerArcEndColor"
-    )
+    val trackColor = TextPrimary.copy(alpha = 0.08f)
+    val tickColor = TextPrimary.copy(alpha = 0.72f)
+    val zoneLabel = when {
+        isPaused -> "En pausa"
+        speedKmh > 70.0 -> "Arriba de 70 km/h"
+        speedKmh >= 60.0 -> "Cerca de 70 km/h"
+        else -> "Velocidad actual"
+    }
     Box(
         modifier = Modifier.size(228.dp),
         contentAlignment = Alignment.Center
@@ -561,23 +580,55 @@ private fun Speedometer(speedKmh: Double, isPaused: Boolean) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val stroke = 18.dp.toPx()
             val inset = stroke / 2f
+            val arcSize = androidx.compose.ui.geometry.Size(size.width - stroke, size.height - stroke)
+            val topLeft = androidx.compose.ui.geometry.Offset(inset, inset)
             drawArc(
-                brush = androidx.compose.ui.graphics.Brush.sweepGradient(listOf(arcColor.copy(alpha=0.28f), arcEndColor.copy(alpha=0.28f), arcColor.copy(alpha=0.28f))),
+                color = trackColor,
                 startAngle = 135f,
                 sweepAngle = 270f,
                 useCenter = false,
-                topLeft = androidx.compose.ui.geometry.Offset(inset, inset),
-                size = androidx.compose.ui.geometry.Size(size.width - stroke, size.height - stroke),
+                topLeft = topLeft,
+                size = arcSize,
                 style = Stroke(width = stroke, cap = StrokeCap.Round)
             )
-            drawArc(
-                brush = androidx.compose.ui.graphics.Brush.sweepGradient(listOf(arcColor, arcEndColor, arcColor)),
-                startAngle = 135f,
-                sweepAngle = maxOf(14f, 270f * fraction),
-                useCenter = false,
-                topLeft = androidx.compose.ui.geometry.Offset(inset, inset),
-                size = androidx.compose.ui.geometry.Size(size.width - stroke, size.height - stroke),
-                style = Stroke(width = stroke, cap = StrokeCap.Round)
+            if (clamped > 0.0) {
+                // Segmentos cortos: cada tramo lleva el color de la velocidad
+                // que representa, así el amarillo/naranja avisa antes de 70.
+                var segmentStart = 0.0
+                while (segmentStart < clamped) {
+                    val segmentEnd = minOf(clamped, segmentStart + 2.0)
+                    drawArc(
+                        color = if (isPaused) TextTertiary else speedometerColor((segmentStart + segmentEnd) / 2.0),
+                        startAngle = 135f + (270f * (segmentStart / 140.0).toFloat()),
+                        sweepAngle = 270f * ((segmentEnd - segmentStart) / 140.0).toFloat(),
+                        useCenter = false,
+                        topLeft = topLeft,
+                        size = arcSize,
+                        style = Stroke(width = stroke, cap = StrokeCap.Butt)
+                    )
+                    segmentStart = segmentEnd
+                }
+                val center = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height / 2f)
+                val radius = (size.width - stroke) / 2f
+                fun pointAt(speed: Double): androidx.compose.ui.geometry.Offset {
+                    val angle = Math.toRadians(135.0 + 270.0 * (speed.coerceIn(0.0, 140.0) / 140.0))
+                    return androidx.compose.ui.geometry.Offset(
+                        center.x + (kotlin.math.cos(angle) * radius).toFloat(),
+                        center.y + (kotlin.math.sin(angle) * radius).toFloat()
+                    )
+                }
+                drawCircle(color = if (isPaused) TextTertiary else speedometerColor(0.0), radius = stroke / 2f, center = pointAt(0.0))
+                drawCircle(color = currentColor, radius = stroke / 2f, center = pointAt(clamped))
+            }
+            // Marca de 70 km/h: con escala 140 cae arriba (270°).
+            val center = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height / 2f)
+            val radius = (size.width - stroke) / 2f
+            drawLine(
+                color = tickColor,
+                start = androidx.compose.ui.geometry.Offset(center.x, center.y - radius - 11.dp.toPx()),
+                end = androidx.compose.ui.geometry.Offset(center.x, center.y - radius + 11.dp.toPx()),
+                strokeWidth = 3.dp.toPx(),
+                cap = StrokeCap.Round
             )
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -587,7 +638,7 @@ private fun Speedometer(speedKmh: Double, isPaused: Boolean) {
                     fontSize = 72.sp,
                     fontWeight = FontWeight.Bold
                 ).tabular(),
-                color = if (overLimit && !isPaused) NxRed else TextPrimary
+                color = if (isPaused) TextPrimary else currentColor
             )
             Text(
                 text = "km/h",
@@ -595,9 +646,9 @@ private fun Speedometer(speedKmh: Double, isPaused: Boolean) {
                 color = TextSecondary
             )
             Text(
-                text = if (overLimit && !isPaused) "Arriba de 70 km/h" else "Velocidad actual",
+                text = zoneLabel,
                 style = MaterialTheme.typography.bodyMedium,
-                color = TextTertiary
+                color = if (isPaused) TextTertiary else currentColor
             )
         }
     }
@@ -736,4 +787,27 @@ private fun TripMiniMetric(icon: ImageVector, value: String) {
             maxLines = 1
         )
     }
+}
+
+
+/** Transición continua: azul → verde → amarillo → naranja → rojo. */
+private fun speedometerColor(speedKmh: Double): Color {
+    val stops = listOf(
+        0.0 to NxBlue,
+        35.0 to NxMint,
+        55.0 to Color(0xFFFFD60A),
+        65.0 to Color(0xFFFF9F0A),
+        70.0 to Color(0xFFFF453A),
+        85.0 to Color(0xFFFF2D20)
+    )
+    if (speedKmh <= stops.first().first) return stops.first().second
+    for (i in 1 until stops.size) {
+        val (x1, c1) = stops[i]
+        if (speedKmh <= x1) {
+            val (x0, c0) = stops[i - 1]
+            val t = ((speedKmh - x0) / (x1 - x0)).toFloat().coerceIn(0f, 1f)
+            return androidx.compose.ui.graphics.lerp(c0, c1, t)
+        }
+    }
+    return stops.last().second
 }

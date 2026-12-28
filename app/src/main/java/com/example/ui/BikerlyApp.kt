@@ -4,13 +4,22 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
@@ -39,6 +48,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -285,7 +296,13 @@ fun BikerlyApp(vm: BikerlyViewModel = viewModel(), shortcutAction: String? = nul
                     Box(modifier = Modifier.fillMaxSize()) {
                         AnimatedContent(
                             targetState = selectedTab,
-                            transitionSpec = { fadeIn() togetherWith fadeOut() },
+                            transitionSpec = {
+                                val direction = if (targetState.ordinal >= initialState.ordinal) 1 else -1
+                                (slideInHorizontally(animationSpec = tween(260)) { width -> direction * width / 5 } +
+                                    fadeIn(animationSpec = tween(220))) togetherWith
+                                    (slideOutHorizontally(animationSpec = tween(220)) { width -> -direction * width / 5 } +
+                                        fadeOut(animationSpec = tween(180)))
+                            },
                             label = "tabTransition"
                         ) { tab ->
                             when (tab) {
@@ -314,7 +331,8 @@ fun BikerlyApp(vm: BikerlyViewModel = viewModel(), shortcutAction: String? = nul
                                     },
                                     onClearExamples = {
                                         deleteConfirm = "Borrar solo los datos marcados como Ejemplo" to vm::clearExampleData
-                                    }
+                                    },
+                                    onFuelFloatReliableChange = vm::setFuelFloatReliable
                                 )
                                 BikerlyTab.TRIPS, BikerlyTab.RECORDING -> TripsScreen(
                                     state = state,
@@ -378,7 +396,7 @@ fun BikerlyApp(vm: BikerlyViewModel = viewModel(), shortcutAction: String? = nul
                         }
 
                         NxNavigationBar(
-                            selectedTab = selectedTab,
+                            selectedTab = if (selectedTab == BikerlyTab.RECORDING) BikerlyTab.TRIPS else selectedTab,
                             onTabSelected = { selectedTab = it },
                             modifier = Modifier.align(Alignment.BottomCenter)
                         )
@@ -422,6 +440,52 @@ fun BikerlyApp(vm: BikerlyViewModel = viewModel(), shortcutAction: String? = nul
                             color = TextPrimary
                         )
                     }
+                }
+            }
+        }
+
+        AnimatedVisibility(
+            visible = recordingState.isSavingTrip,
+            enter = fadeIn(animationSpec = tween(180)),
+            exit = fadeOut(animationSpec = tween(180)),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(OledBlack.copy(alpha = 0.94f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {}
+                    )
+                    .testTag("trip_saving_overlay"),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 32.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    CircularProgressIndicator(
+                        color = NxBlue,
+                        strokeWidth = 5.dp,
+                        modifier = Modifier.size(64.dp)
+                    )
+                    Spacer(Modifier.height(22.dp))
+                    Text(
+                        text = "Guardando viaje…",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = TextPrimary,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = "Estamos calculando la ruta y la distancia. No cierres la app; en un momento te confirmamos que quedó guardado.",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = TextPrimary.copy(alpha = 0.72f),
+                        textAlign = TextAlign.Center
+                    )
                 }
             }
         }

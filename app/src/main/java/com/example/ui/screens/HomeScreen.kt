@@ -132,10 +132,10 @@ fun HomeScreen(
         LazyColumn(
             state = rememberLoggedLazyListState("inicio"),
             modifier = Modifier
-                .widthIn(max = 560.dp)
+                .widthIn(max = 620.dp)
                 .fillMaxSize()
                 .statusBarsPadding(),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 132.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 132.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // Encabezado: Inicio + estado breve, apodo como protagonista en el hero
@@ -171,15 +171,15 @@ fun HomeScreen(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(8.dp)
-                                    .clip(CircleShape)
-                                    .background(if (openIssuesCount > 0) NxRed else NxMint)
+                            Icon(
+                                imageVector = Icons.Rounded.Edit,
+                                contentDescription = null,
+                                tint = NxBlue,
+                                modifier = Modifier.size(15.dp)
                             )
                             Spacer(Modifier.width(6.dp))
                             Text(
-                                text = bike?.nickname ?: "Mi Moto",
+                                text = "Perfil",
                                 style = MaterialTheme.typography.labelLarge,
                                 color = TextPrimary,
                                 maxLines = 1,
@@ -217,7 +217,7 @@ fun HomeScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(154.dp)
-                        .clip(RoundedCornerShape(24.dp))
+                        .clip(RoundedCornerShape(32.dp))
                         .background(NxCard)
                         .testTag("home_hero")
                 ) {
@@ -243,10 +243,10 @@ fun HomeScreen(
             // Odómetro y autonomía (mockup: dos tarjetas)
             item {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Surface(shape = RoundedCornerShape(20.dp), color = NxCard, onClick = onEditOdometer, modifier = Modifier.weight(1f).testTag("home_edit_odometer_button")) {
+                    Surface(shape = RoundedCornerShape(28.dp), color = NxCard, onClick = onEditOdometer, modifier = Modifier.weight(1f).testTag("home_edit_odometer_button")) {
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(modifier = Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(NxBlueSoft), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Route, contentDescription = null, tint = NxBlue, modifier = Modifier.size(19.dp)) }
+                                Box(modifier = Modifier.size(34.dp).clip(CircleShape).background(NxBlueSoft), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Route, contentDescription = null, tint = NxBlue, modifier = Modifier.size(19.dp)) }
                                 Spacer(Modifier.width(8.dp)); Text("Odómetro", color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
                             }
                             Text(Formatters.km(bike?.odometerKm ?: 0.0), color = TextPrimary, style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold).tabular(), maxLines = 1)
@@ -254,19 +254,19 @@ fun HomeScreen(
                         }
                     }
                     Surface(
-                        shape = RoundedCornerShape(20.dp), color = NxCard, onClick = onQuickFuel,
+                        shape = RoundedCornerShape(28.dp), color = NxCard, onClick = onQuickFuel,
                         modifier = Modifier.weight(1f).semantics {
                             contentDescription = fuelPercent?.let { "Autonomía estimada, tanque al ${(it * 100).toInt()} por ciento estimado" }
                                 ?: "Autonomía sin estimación todavía, registra una carga a tanque lleno"
                         }
                     ) {
-                        Box(modifier = Modifier.clip(RoundedCornerShape(20.dp))) {
+                        Box(modifier = Modifier.clip(RoundedCornerShape(28.dp))) {
                             // Animated tank fill: waves rise to the estimated level.
                             // No percent yet = no fill invented, just the empty card.
                             if (fuelPercent != null) TankWaveFill(percent = fuelPercent)
                             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Box(modifier = Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(NxMintSoft), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.LocalGasStation, contentDescription = null, tint = NxMint, modifier = Modifier.size(19.dp)) }
+                                    Box(modifier = Modifier.size(34.dp).clip(CircleShape).background(NxMintSoft), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.LocalGasStation, contentDescription = null, tint = NxMint, modifier = Modifier.size(19.dp)) }
                                     Spacer(Modifier.width(8.dp)); Text("Autonomía", color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
                                 }
                                 Text(summary.estimatedRangeKm?.let { Formatters.km(it) } ?: "— km", color = TextPrimary, style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold).tabular(), maxLines = 1)
@@ -340,7 +340,7 @@ fun HomeScreen(
                 val isUrgent = priorityReminder?.urgency == ReminderUrgency.OVERDUE || openIssuesCount > 0
 
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(28.dp),
                     color = NxCard,
                     onClick = onOpenServices,
                     modifier = Modifier
@@ -356,7 +356,7 @@ fun HomeScreen(
                         Box(
                             modifier = Modifier
                                 .size(38.dp)
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(CircleShape)
                                 .background(NxMintSoft),
                             contentAlignment = Alignment.Center
                         ) {
@@ -397,7 +397,7 @@ fun HomeScreen(
             // Gastos del mes
             item {
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(28.dp),
                     color = NxCard,
                     onClick = onOpenExpenses,
                     modifier = Modifier
@@ -413,7 +413,7 @@ fun HomeScreen(
                         Box(
                             modifier = Modifier
                                 .size(38.dp)
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(CircleShape)
                                 .background(NxField),
                             contentAlignment = Alignment.Center
                         ) {
@@ -458,7 +458,7 @@ fun HomeScreen(
 
             state.trips.firstOrNull()?.let { lastTrip ->
                 item {
-                    Surface(shape = RoundedCornerShape(20.dp), color = NxCard, onClick = onStartOrOpenTrip, modifier = Modifier.fillMaxWidth()) {
+                    Surface(shape = RoundedCornerShape(28.dp), color = NxCard, onClick = onStartOrOpenTrip, modifier = Modifier.fillMaxWidth()) {
                         Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                             Box(modifier = Modifier.size(42.dp).clip(CircleShape).background(NxBlueSoft), contentAlignment = Alignment.Center) {
                                 Icon(Icons.Rounded.Route, contentDescription = null, tint = NxBlue, modifier = Modifier.size(21.dp))
@@ -546,7 +546,7 @@ private fun QuickAction(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(28.dp),
         color = NxCard,
         onClick = onClick,
         modifier = modifier

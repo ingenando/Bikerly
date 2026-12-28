@@ -253,6 +253,7 @@ fun BikeProfileScreen(
                             tankCapacityLiters = (Formatters.parseNumber(tankCap) ?: 14.0).coerceIn(3.0, 40.0),
                             reserveLiters = (Formatters.parseNumber(reserve) ?: 2.0).coerceIn(0.5, 8.0),
                             wearCostPerKm = (Formatters.parseNumber(wearCost) ?: 0.45).coerceIn(0.0, 10.0),
+                            fuelFloatReliable = bike?.fuelFloatReliable ?: true,
                             isExample = false
                         )
                     )

@@ -53,6 +53,7 @@ import com.example.ui.components.NxCard
 import com.example.ui.components.GroupCaption
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.categoryColor
+import com.example.ui.components.nxOnColor
 import com.example.ui.state.BikerlyUiState
 import com.example.ui.theme.GroupDivider
 import com.example.ui.theme.NxBlue
@@ -112,7 +113,7 @@ fun ExpensesScreen(
                             .testTag("expenses_add_button")
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            Icon(Icons.Rounded.Add, contentDescription = "Registrar gasto", tint = TextPrimary)
+                            Icon(Icons.Rounded.Add, contentDescription = "Registrar gasto", tint = nxOnColor(NxBlue))
                         }
                     }
                 }

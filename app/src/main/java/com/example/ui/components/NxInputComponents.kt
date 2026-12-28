@@ -33,10 +33,13 @@ import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -193,6 +196,92 @@ fun NxTextField(
                 .heightIn(min = if (emphasized) 64.dp else 56.dp)
                 .let { if (testTag != null) it.testTag(testTag) else it }
         )
+    }
+}
+
+/** Lista desplegable NX: superficie pill, menú tonal y palomita en la opción elegida. */
+@Composable
+fun NxDropdownField(
+    label: String,
+    selected: String,
+    options: List<String>,
+    onSelect: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    accent: Color = NxBlue,
+    testTag: String? = null
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Column(modifier = modifier.fillMaxWidth()) {
+        FieldLabel(label, icon, accent)
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 60.dp)
+                    .let { if (testTag != null) it.testTag(testTag) else it },
+                shape = RoundedCornerShape(20.dp),
+                color = NxSurfaceSubtle,
+                border = BorderStroke(1.dp, if (expanded) accent else NxOutline),
+                onClick = { expanded = true }
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (icon != null) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(accent.copy(alpha = 0.16f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                    Text(
+                        text = selected.ifBlank { "Selecciona una opción" },
+                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = if (selected.isBlank()) TextTertiary else TextPrimary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Icon(
+                        imageVector = Icons.Rounded.KeyboardArrowDown,
+                        contentDescription = "Abrir lista",
+                        tint = accent,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+            }
+            DropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false },
+                modifier = Modifier.background(NxCard)
+            ) {
+                options.forEach { option ->
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = option,
+                                style = MaterialTheme.typography.bodyLarge.copy(
+                                    fontWeight = if (option == selected) FontWeight.Bold else FontWeight.Normal
+                                ),
+                                color = if (option == selected) accent else TextPrimary
+                            )
+                        },
+                        leadingIcon = if (option == selected) {
+                            { Icon(Icons.Rounded.Check, contentDescription = null, tint = accent) }
+                        } else null,
+                        onClick = {
+                            expanded = false
+                            onSelect(option)
+                        }
+                    )
+                }
+            }
+        }
     }
 }
 
