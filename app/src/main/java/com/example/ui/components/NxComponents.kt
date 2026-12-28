@@ -105,6 +105,7 @@ fun NxCard(
     borderColor: Color = NxOutline,
     contentPadding: PaddingValues = PaddingValues(16.dp),
     onClick: (() -> Unit)? = null,
+    enabled: Boolean = true,
     testTag: String? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
@@ -113,7 +114,7 @@ fun NxCard(
         .clip(shape)
         .background(containerColor)
         .border(0.7.dp, borderColor, shape)
-
+        .alpha(if (enabled) 1f else 0.55f)
         .let { if (onClick != null) it.clickable(enabled = enabled, onClick = onClick) else it }
 
     Column(
