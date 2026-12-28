@@ -457,6 +457,9 @@ class TripRecordingService : Service() {
                     last.latitude, last.longitude, pt.latitude, pt.longitude
                 )
                 if (!segment.isMoving && movedKm < 0.004 && intervalMs < 8_000L) {
+                    // Este punto no se guarda; tampoco debe sumar distancia en
+                    // vivo o el resumen y el viaje guardado divergen.
+                    liveDistanceKm = (liveDistanceKm - segment.distanceKm).coerceAtLeast(0.0)
                     if (sensorSpeed < 2.0) smoothedSpeedKmh = 0.0
                     lastAcceptedAtMillis = System.currentTimeMillis()
                     TripRecordingStateHolder.update {
@@ -471,7 +474,7 @@ class TripRecordingService : Service() {
                 }
             }
 
-            collectedPoints.add(pt.copy(speedKmh = segmentSpeed))
+            collectedPoints.add(pt)
             acceptedSinceLog++
             lastAcceptedAtMillis = System.currentTimeMillis()
 
@@ -576,13 +579,24 @@ class TripRecordingService : Service() {
                     isImportedGpx = false
                 )
                 val elapsedSeconds = ((finishedAt - startedAt) / 1000L).coerceAtLeast(0L)
+                val metrics = TripMetricsAnalyzer.analyze(finalPoints)
+                val finalDistanceKm = maxOf(analyzed.distanceKm, liveDistanceAtFinish)
+                AppLog.log(
+                    "gps",
+                    "cierre distanciaVivoKm=${"%.2f".format(liveDistanceAtFinish)} " +
+                        "distanciaAnalizadaKm=${"%.2f".format(metrics.distanceKm)} " +
+                        "distanciaCrudaKm=${"%.2f".format(metrics.rawDistanceKm)} " +
+                        "descartadaKm=${"%.2f".format(metrics.discardedDistanceKm)} " +
+                        "motivos=${metrics.discardReasons.entries.joinToString(",") { "${it.key}:${it.value}" }.ifBlank { "ninguno" }} " +
+                        "puntos=${finalPoints.size}"
+                )
                 val trip = analyzed.copy(
                     dateMillis = startedAt,
                     startTimeMillis = if (analyzed.startTimeMillis > 0L) analyzed.startTimeMillis else startedAt,
                     endTimeMillis = if (analyzed.endTimeMillis > 0L) analyzed.endTimeMillis else finishedAt,
                     totalTimeSeconds = if (analyzed.totalTimeSeconds > 0L) analyzed.totalTimeSeconds else elapsedSeconds,
-                    distanceKm = if (analyzed.distanceKm > 0.0) analyzed.distanceKm else liveDistanceAtFinish,
-                    estimatedCost = (if (analyzed.distanceKm > 0.0) analyzed.distanceKm else liveDistanceAtFinish) * costPerKm,
+                    distanceKm = finalDistanceKm,
+                    estimatedCost = finalDistanceKm * costPerKm,
                     hasGpsData = finalPoints.isNotEmpty(),
                     bikeId = activeBikeId
                 )
