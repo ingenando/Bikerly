@@ -11,7 +11,7 @@ import org.json.JSONObject
  */
 object BackupManager {
     const val FORMAT = "copiloto-nx-backup"
-    const val VERSION = 2
+    const val VERSION = 3
 
     fun exportJson(
         bikes: List<BikeProfile>, activeBikeId: Int = 1,
@@ -34,18 +34,23 @@ object BackupManager {
             put("nickname", bike.nickname); put("colorName", bike.colorName); put("colorHex", bike.colorHex)
             put("plate", bike.plate); put("odometerKm", bike.odometerKm)
             put("tankCapacityLiters", bike.tankCapacityLiters); put("reserveLiters", bike.reserveLiters)
-            put("wearCostPerKm", bike.wearCostPerKm)
+            put("wearCostPerKm", bike.wearCostPerKm); put("fuelFloatReliable", bike.fuelFloatReliable)
         }
         bikes.firstOrNull { it.id == activeBikeId }?.let { root.put("bike", bikeJson(it)) }
         root.put("bikes", JSONArray().apply { bikes.forEach { put(bikeJson(it)) } })
         root.put("fuelLogs", JSONArray().apply { fuel.forEach { f -> put(JSONObject().apply {
             put("bikeId", f.bikeId); put("dateMillis", f.dateMillis); put("liters", f.liters); put("pricePerLiter", f.pricePerLiter)
             put("totalPaid", f.totalPaid); if (f.odometerKm != null) put("odometerKm", f.odometerKm)
-            put("isFullTank", f.isFullTank); put("notes", f.notes); put("fuelType", f.fuelType); put("stationName", f.stationName)
+            put("isFullTank", f.isFullTank); put("notes", f.notes); put("fuelType", f.fuelType); put("stationName", f.stationName); put("gaugeState", f.gaugeState)
         }) } })
         root.put("serviceLogs", JSONArray().apply { services.forEach { s -> put(JSONObject().apply {
             put("bikeId", s.bikeId); put("dateMillis", s.dateMillis); put("odometerKm", s.odometerKm); put("cost", s.cost)
-            put("shopName", s.shopName); put("parts", s.parts); put("notes", s.notes)
+            put("shopName", s.shopName); put("parts", s.parts); put("serviceType", s.serviceType)
+            if (s.tireFrontBeforePsi != null) put("tireFrontBeforePsi", s.tireFrontBeforePsi)
+            if (s.tireFrontAfterPsi != null) put("tireFrontAfterPsi", s.tireFrontAfterPsi)
+            if (s.tireRearBeforePsi != null) put("tireRearBeforePsi", s.tireRearBeforePsi)
+            if (s.tireRearAfterPsi != null) put("tireRearAfterPsi", s.tireRearAfterPsi)
+            put("notes", s.notes)
         }) } })
         root.put("reminders", JSONArray().apply { reminders.forEach { r -> put(JSONObject().apply {
             put("bikeId", r.bikeId); put("title", r.title); put("type", r.type)
@@ -126,7 +131,7 @@ object BackupManager {
             plate = b.optString("plate"), odometerKm = b.optDouble("odometerKm"),
             tankCapacityLiters = b.optDouble("tankCapacityLiters", 14.0),
             reserveLiters = b.optDouble("reserveLiters", 2.0),
-            wearCostPerKm = b.optDouble("wearCostPerKm", 0.45), isExample = false
+            wearCostPerKm = b.optDouble("wearCostPerKm", 0.45), fuelFloatReliable = b.optBoolean("fuelFloatReliable", true), isExample = false
         )
         val bikesArray = root.optJSONArray("bikes")
         val bikes = if (bikesArray != null && bikesArray.length() > 0) {
@@ -143,11 +148,16 @@ object BackupManager {
                 pricePerLiter = f.optDouble("pricePerLiter"), totalPaid = f.optDouble("totalPaid"),
                 odometerKm = f.optDoubleOrNull("odometerKm"), isFullTank = f.optBoolean("isFullTank", true),
                 notes = f.optString("notes"), fuelType = f.optString("fuelType", "Magna"),
-                stationName = f.optString("stationName")) },
+                stationName = f.optString("stationName"), gaugeState = f.optString("gaugeState").takeIf { it in setOf("", "RESERVA_PARPADEA", "RESERVA_ROJA", "LUCES_1", "LUCES_2", "LUCES_3", "LUCES_4") } ?: "") },
             services = arr("serviceLogs").map { s -> ServiceLogEntity(bikeId = s.optInt("bikeId", 1),
                 dateMillis = s.optLong("dateMillis"), odometerKm = s.optDouble("odometerKm"),
                 cost = s.optDouble("cost"), shopName = s.optString("shopName"),
-                parts = s.optString("parts"), notes = s.optString("notes")) },
+                parts = s.optString("parts"), serviceType = s.optString("serviceType"),
+                tireFrontBeforePsi = s.optDoubleOrNull("tireFrontBeforePsi"),
+                tireFrontAfterPsi = s.optDoubleOrNull("tireFrontAfterPsi"),
+                tireRearBeforePsi = s.optDoubleOrNull("tireRearBeforePsi"),
+                tireRearAfterPsi = s.optDoubleOrNull("tireRearAfterPsi"),
+                notes = s.optString("notes")) },
             reminders = arr("reminders").map { r -> MaintenanceReminderEntity(bikeId = r.optInt("bikeId", 1),
                 title = r.optString("title"), type = r.optString("type", "KM"),
                 intervalKm = r.optDoubleOrNull("intervalKm"), intervalDays = r.optIntOrNull("intervalDays"),
