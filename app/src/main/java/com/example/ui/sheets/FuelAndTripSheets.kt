@@ -244,6 +244,7 @@ fun FuelLogSheet(
     var notes by remember { mutableStateOf(existing?.notes ?: "") }
     var fuelType by remember { mutableStateOf(existing?.fuelType?.ifBlank { "Magna" } ?: "Magna") }
     var stationName by remember { mutableStateOf(existing?.stationName ?: "") }
+    var gaugeState by remember { mutableStateOf(existing?.gaugeState ?: "") }
     var timeText by remember {
         mutableStateOf(
             java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
@@ -388,6 +389,25 @@ fun FuelLogSheet(
                 checked = isFullTank,
                 onCheckedChange = { isFullTank = it }
             )
+            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                NxSectionLabel("Luces del tablero antes de cargar (opcional)")
+                NxChoiceChips(
+                    options = listOf("", "RESERVA_PARPADEA", "RESERVA_ROJA", "LUCES_1", "LUCES_2", "LUCES_3", "LUCES_4"),
+                    selected = gaugeState,
+                    label = { value -> when (value) {
+                        "" -> "No registrar"
+                        "RESERVA_PARPADEA" -> "Reserva parpadea"
+                        "RESERVA_ROJA" -> "Reserva roja"
+                        else -> value.removePrefix("LUCES_") + " luz" + if (value == "LUCES_1") "" else "ces"
+                    } },
+                    onSelect = { gaugeState = it }
+                )
+                Text(
+                    "Es una señal manual débil; no cambia el cálculo lleno a lleno ni se presenta como nivel real.",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = TextTertiary
+                )
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 NxDateField("Fecha", dateMillis, onDateSelected = { dateMillis = it }, modifier = Modifier.weight(1.4f))
                 NxTextField(
@@ -544,6 +564,7 @@ fun FuelLogSheet(
                 onSave(
                     FuelLogEntity(
                         id = existing?.id ?: 0L,
+                        bikeId = existing?.bikeId ?: 1,
                         dateMillis = run {
                             val parts = timeText.split(":")
                             val cal = java.util.Calendar.getInstance().apply { timeInMillis = dateMillis }
@@ -563,6 +584,7 @@ fun FuelLogSheet(
                         notes = notes.trim(),
                         fuelType = fuelType,
                         stationName = stationName.trim(),
+                        gaugeState = gaugeState,
                         isExample = existing?.isExample ?: false
                     )
                 )
