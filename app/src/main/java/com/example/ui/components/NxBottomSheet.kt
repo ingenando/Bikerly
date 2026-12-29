@@ -13,10 +13,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.example.ui.theme.NxSheet
+import com.example.ui.theme.OledBlack
 
 /**
- * Formularios largos en pantalla completa Cloud NX.
+ * Formularios largos en pantalla completa Cloud NX sobre negro OLED puro.
  * Antes eran hojas inferiores y el gesto de scroll peleaba con el arrastre,
  * provocando rebote. El nombre se conserva para no tocar cada formulario.
  */
@@ -33,7 +33,7 @@ fun NxBottomSheet(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(NxSheet)
+                .background(OledBlack)
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .imePadding()

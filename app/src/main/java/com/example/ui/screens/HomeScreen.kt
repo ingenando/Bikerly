@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -32,15 +33,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.LocalGasStation
-import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.RadioButtonChecked
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Route
-import androidx.compose.material.icons.rounded.Stop
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -58,44 +57,46 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import com.example.R
 import com.example.domain.Formatters
 import com.example.domain.ReminderUrgency
 import com.example.gps.LiveRecordingState
 import com.example.gps.PlaceNames
-import coil.compose.AsyncImage
-import java.io.File
-import java.util.Calendar
-import kotlin.math.PI
-import kotlin.math.sin
 import com.example.ui.components.ExampleBanner
+import com.example.ui.components.GroupedRow
+import com.example.ui.components.NxGroupedCard
+import com.example.ui.components.NxIconBadge
 import com.example.ui.components.rememberLoggedLazyListState
 import com.example.ui.state.BikerlyUiState
-import com.example.ui.theme.GroupDivider
 import com.example.ui.theme.NxBlue
 import com.example.ui.theme.NxBlueSoft
 import com.example.ui.theme.NxCard
 import com.example.ui.theme.NxCyan
-import com.example.ui.theme.NxField
 import com.example.ui.theme.NxMint
 import com.example.ui.theme.NxMintSoft
-import com.example.ui.theme.NxPurple
 import com.example.ui.theme.NxRed
+import com.example.ui.theme.NxRedSoft
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TextTertiary
 import com.example.ui.theme.tabular
+import java.io.File
+import java.util.Calendar
+import kotlin.math.PI
+import kotlin.math.sin
 
 /**
- * Inicio v1 restaurado, sin saturar: hero con la moto, consumo y autonomía,
- * acciones rápidas, mantenimiento y gastos. Negro OLED, tarjetas planas iOS.
+ * Inicio Material 3 Expressive (familia Lector NX sobre negro OLED puro):
+ * saludo compacto, moto y estado “Todo en orden”, hero redondeado, Odómetro y
+ * Autonomía con llenado animado, acciones grandes Gasolina y Viaje GPS,
+ * último viaje y accesos limpios sin que la barra inferior tape nada.
  */
 @Composable
 fun HomeScreen(
@@ -112,6 +113,11 @@ fun HomeScreen(
     onOpenProfile: () -> Unit,
     onClearExamples: () -> Unit
 ) {
+    @Suppress("UNUSED_EXPRESSION")
+    onQuickService
+    @Suppress("UNUSED_EXPRESSION")
+    onQuickExpense
+
     val bike = state.bike
     val summary = state.fuelSummary
     val openIssuesCount = state.issues.count { !it.isResolved }
@@ -125,8 +131,14 @@ fun HomeScreen(
             }
         }.firstOrNull()
 
-    val displayKmPerL = summary.learnedKmPerLiter ?: summary.averageKmPerLiter
     val fuelPercent = summary.estimatedFuelPercent?.coerceIn(0f, 1f)
+    val greeting = remember {
+        when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
+            in 6..11 -> "Buenos días"
+            in 12..19 -> "Buenas tardes"
+            else -> "Buenas noches"
+        }
+    }
 
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
@@ -134,56 +146,62 @@ fun HomeScreen(
             modifier = Modifier
                 .widthIn(max = 620.dp)
                 .fillMaxSize()
-                .statusBarsPadding(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 132.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .statusBarsPadding()
+                .navigationBarsPadding(),
+            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 148.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Encabezado: Inicio + estado breve, apodo como protagonista en el hero
+            // Compact greeting + bike name + "Todo en orden" pill
             item {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Copiloto NX",
-                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                            color = TextPrimary
+                            text = greeting,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = TextSecondary
                         )
-                        if (bike != null) {
-                            val suffix = if (bike.isExample) " · Ejemplo" else ""
-                            Text(
-                                text = "Listo para rodar · ${bike.brand} ${bike.model} · ${bike.displacementCc} cc$suffix",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = TextSecondary,
-                                maxLines = 2
-                            )
-                        }
+                        Text(
+                            text = bike?.nickname?.ifBlank { "Mi moto" } ?: "Copiloto NX",
+                            style = MaterialTheme.typography.headlineLarge,
+                            color = TextPrimary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
+                    Spacer(Modifier.width(10.dp))
+                    val hasAlert = openIssuesCount > 0 || priorityReminder?.urgency == ReminderUrgency.OVERDUE
                     Surface(
                         shape = CircleShape,
-                        color = NxCard,
-                        onClick = onOpenProfile,
-                        modifier = Modifier.testTag("home_profile_chip")
+                        color = if (hasAlert) NxRedSoft else NxCard,
+                        onClick = onOpenServices,
+                        modifier = Modifier.heightIn(min = 48.dp)
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Edit,
-                                contentDescription = null,
-                                tint = NxBlue,
-                                modifier = Modifier.size(15.dp)
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(if (hasAlert) NxRed else NxMint)
                             )
-                            Spacer(Modifier.width(6.dp))
+                            Spacer(Modifier.width(8.dp))
                             Text(
-                                text = "Perfil",
+                                text = when {
+                                    openIssuesCount > 0 -> "$openIssuesCount incidencia(s)"
+                                    priorityReminder?.urgency == ReminderUrgency.OVERDUE -> "Servicio pendiente"
+                                    else -> "Todo en orden"
+                                },
                                 style = MaterialTheme.typography.labelLarge,
-                                color = TextPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                color = if (hasAlert) NxRed else TextPrimary,
+                                maxLines = 1
                             )
                         }
                     }
@@ -196,27 +214,12 @@ fun HomeScreen(
                 }
             }
 
-            item {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) { in 6..11 -> "Buenos días"; in 12..19 -> "Buenas tardes"; else -> "Buenas noches" }, style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
-                        Text(bike?.nickname ?: "Mi moto", style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold), color = TextPrimary, maxLines = 2)
-                    }
-                    Surface(shape = CircleShape, color = NxCard) {
-                        Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(if (openIssuesCount > 0) NxRed else NxMint))
-                            Spacer(Modifier.width(6.dp))
-                            Text(if (openIssuesCount > 0) "$openIssuesCount incidencia(s)" else "Todo en orden", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
-                        }
-                    }
-                }
-            }
-            // Hero mockup
+            // Rounded motorcycle hero with discreet profile edit button
             item {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(154.dp)
+                        .height(172.dp)
                         .clip(RoundedCornerShape(32.dp))
                         .background(NxCard)
                         .testTag("home_hero")
@@ -236,80 +239,260 @@ fun HomeScreen(
                             modifier = Modifier.fillMaxSize()
                         )
                     }
-                    Box(modifier = Modifier.fillMaxSize().background(Brush.horizontalGradient(colors = listOf(NxBlue.copy(alpha = 0.55f), NxCyan.copy(alpha = 0.18f), Color.Transparent))))
-                }
-            }
-
-            // Odómetro y autonomía (mockup: dos tarjetas)
-            item {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Surface(shape = RoundedCornerShape(28.dp), color = NxCard, onClick = onEditOdometer, modifier = Modifier.weight(1f).testTag("home_edit_odometer_button")) {
-                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(modifier = Modifier.size(34.dp).clip(CircleShape).background(NxBlueSoft), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Route, contentDescription = null, tint = NxBlue, modifier = Modifier.size(19.dp)) }
-                                Spacer(Modifier.width(8.dp)); Text("Odómetro", color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
-                            }
-                            Text(Formatters.km(bike?.odometerKm ?: 0.0), color = TextPrimary, style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold).tabular(), maxLines = 1)
-                            Text("Toca para actualizar", color = NxBlue, style = MaterialTheme.typography.labelMedium)
-                        }
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(28.dp), color = NxCard, onClick = onQuickFuel,
-                        modifier = Modifier.weight(1f).semantics {
-                            contentDescription = fuelPercent?.let { "Autonomía estimada, tanque al ${(it * 100).toInt()} por ciento estimado" }
-                                ?: "Autonomía sin estimación todavía, registra una carga a tanque lleno"
-                        }
-                    ) {
-                        Box(modifier = Modifier.clip(RoundedCornerShape(28.dp))) {
-                            // Animated tank fill: waves rise to the estimated level.
-                            // No percent yet = no fill invented, just the empty card.
-                            if (fuelPercent != null) TankWaveFill(percent = fuelPercent)
-                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Box(modifier = Modifier.size(34.dp).clip(CircleShape).background(NxMintSoft), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.LocalGasStation, contentDescription = null, tint = NxMint, modifier = Modifier.size(19.dp)) }
-                                    Spacer(Modifier.width(8.dp)); Text("Autonomía", color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
-                                }
-                                Text(summary.estimatedRangeKm?.let { Formatters.km(it) } ?: "— km", color = TextPrimary, style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold).tabular(), maxLines = 1)
-                                Text(fuelPercent?.let { "Tanque ${(it*100).toInt()}% · estimado" } ?: "Sin estimación · tanque lleno", color = TextSecondary, style = MaterialTheme.typography.labelMedium, maxLines = 2)
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Acciones rápidas v1
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = "Acciones rápidas",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = TextPrimary
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(
+                                        Color.Black.copy(alpha = 0.12f),
+                                        Color.Transparent,
+                                        Color.Black.copy(alpha = 0.72f)
+                                    )
+                                )
+                            )
                     )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    Surface(
+                        shape = CircleShape,
+                        color = Color.Black.copy(alpha = 0.56f),
+                        onClick = onOpenProfile,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(12.dp)
+                            .size(48.dp)
+                            .testTag("home_profile_chip")
                     ) {
-                        QuickAction(
-                            label = "Gasolina",
-                            icon = Icons.Rounded.LocalGasStation,
-                            tint = NxBlue,
-                            onClick = onQuickFuel,
-                            testTag = "quick_fuel_button",
-                            modifier = Modifier.weight(1f)
-                        )
-                        QuickAction(
-                            label = if (recordingState.isRecording) "Grabando" else "Viaje GPS",
-                            icon = Icons.Rounded.Route,
-                            tint = NxCyan,
-                            onClick = onStartOrOpenTrip,
-                            testTag = "quick_trip_button",
-                            modifier = Modifier.weight(1f)
-                        )
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.Edit,
+                                contentDescription = "Editar perfil de moto",
+                                tint = NxBlue,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                    if (bike != null) {
+                        val suffix = if (bike.isExample) " · Ejemplo" else ""
+                        val plateText = bike.plate.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""
+                        Column(
+                            modifier = Modifier
+                                .align(Alignment.BottomStart)
+                                .padding(horizontal = 18.dp, vertical = 14.dp)
+                        ) {
+                            Text(
+                                text = "${bike.brand} ${bike.model} · ${bike.displacementCc} cc$plateText$suffix",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = Color.White,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             }
 
-            // Mantenimiento pendiente
+            // Odómetro y Autonomía (two big expressive rounded cards)
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(28.dp),
+                        color = NxCard,
+                        onClick = onEditOdometer,
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 148.dp)
+                            .testTag("home_edit_odometer_button")
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                NxIconBadge(
+                                    icon = Icons.Rounded.Speed,
+                                    tint = NxBlue,
+                                    backgroundColor = NxBlueSoft,
+                                    size = 38.dp,
+                                    iconSize = 20.dp
+                                )
+                                Spacer(Modifier.width(9.dp))
+                                Text(
+                                    text = "Odómetro",
+                                    color = TextSecondary,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Text(
+                                text = Formatters.km(bike?.odometerKm ?: 0.0),
+                                color = TextPrimary,
+                                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold).tabular(),
+                                maxLines = 2
+                            )
+                            Text(
+                                text = "Toca para actualizar",
+                                color = NxBlue,
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(28.dp),
+                        color = NxCard,
+                        onClick = onQuickFuel,
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 148.dp)
+                            .semantics {
+                                contentDescription = fuelPercent?.let {
+                                    "Autonomía estimada, tanque al ${(it * 100).toInt()} por ciento estimado"
+                                } ?: "Autonomía sin estimación todavía, registra una carga a tanque lleno"
+                            }
+                    ) {
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            // Animated tank wave fill: only drawn when an actual estimate exists.
+                            if (fuelPercent != null) {
+                                TankWaveFill(percent = fuelPercent)
+                            }
+                            Column(
+                                modifier = Modifier.padding(18.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    NxIconBadge(
+                                        icon = Icons.Rounded.LocalGasStation,
+                                        tint = if (fuelPercent != null) NxMint else NxBlue,
+                                        backgroundColor = if (fuelPercent != null) NxMintSoft else NxBlueSoft,
+                                        size = 38.dp,
+                                        iconSize = 20.dp
+                                    )
+                                    Spacer(Modifier.width(9.dp))
+                                    Text(
+                                        text = "Autonomía",
+                                        color = TextSecondary,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Text(
+                                    text = summary.estimatedRangeKm?.let { Formatters.km(it) } ?: "— km",
+                                    color = TextPrimary,
+                                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold).tabular(),
+                                    maxLines = 2
+                                )
+                                Text(
+                                    text = fuelPercent?.let { "Tanque ${(it * 100).toInt()}% · estimado" }
+                                        ?: "Sin estimación · tanque lleno",
+                                    color = TextSecondary,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    maxLines = 2
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Big primary actions: Gasolina & Viaje GPS
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    QuickActionTile(
+                        title = "Gasolina",
+                        subtitle = "Registrar carga",
+                        icon = Icons.Rounded.LocalGasStation,
+                        tint = NxBlue,
+                        badgeBg = NxBlueSoft,
+                        onClick = onQuickFuel,
+                        testTag = "quick_fuel_button",
+                        modifier = Modifier.weight(1f)
+                    )
+                    QuickActionTile(
+                        title = if (recordingState.isRecording) "Grabando" else "Viaje GPS",
+                        subtitle = if (recordingState.isRecording) {
+                            Formatters.km(recordingState.distanceKm)
+                        } else {
+                            "Velocímetro en vivo"
+                        },
+                        icon = if (recordingState.isRecording) Icons.Rounded.RadioButtonChecked else Icons.Rounded.Route,
+                        tint = if (recordingState.isRecording) NxRed else NxBlue,
+                        badgeBg = if (recordingState.isRecording) NxRedSoft else NxBlueSoft,
+                        onClick = onStartOrOpenTrip,
+                        testTag = "quick_trip_button",
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
+            // Último viaje
+            state.trips.firstOrNull()?.let { lastTrip ->
+                item {
+                    val tripMs = lastTrip.startTimeMillis.takeIf { it > 0 } ?: lastTrip.dateMillis
+                    Surface(
+                        shape = RoundedCornerShape(28.dp),
+                        color = NxCard,
+                        onClick = onStartOrOpenTrip,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 18.dp, vertical = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            NxIconBadge(
+                                icon = Icons.Rounded.Route,
+                                tint = NxBlue,
+                                backgroundColor = NxBlueSoft,
+                                size = 44.dp,
+                                iconSize = 22.dp
+                            )
+                            Spacer(Modifier.width(14.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Último viaje · ${Formatters.date(tripMs)}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = TextTertiary
+                                )
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    text = "${PlaceNames.display(lastTrip.origin, "Inicio")} → ${PlaceNames.display(lastTrip.destination, "Meta")}",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = TextPrimary,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    text = Formatters.km(lastTrip.distanceKm) +
+                                        if (lastTrip.totalTimeSeconds > 0) " · ${Formatters.durationHoursMinutes(lastTrip.totalTimeSeconds)}" else "",
+                                    style = MaterialTheme.typography.bodySmall.tabular(),
+                                    color = TextSecondary
+                                )
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                contentDescription = "Ver viajes",
+                                tint = TextTertiary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Mantenimiento y Gastos grouped cleanly
             item {
                 val maintenanceTitle: String
                 val maintenanceCaption: String
@@ -317,12 +500,20 @@ fun HomeScreen(
                     priorityReminder != null && priorityReminder.remainingKm != null -> {
                         val rem = priorityReminder.remainingKm
                         maintenanceTitle = priorityReminder.reminder.title
-                        maintenanceCaption = when { rem <= 0 -> "Ya le toca · vencido"; rem <= 300 -> "Esta semana toca · en ${Formatters.kmInt(rem)}"; else -> "En ${Formatters.kmInt(rem)}" }
+                        maintenanceCaption = when {
+                            rem <= 0 -> "Ya le toca · vencido"
+                            rem <= 300 -> "Esta semana toca · en ${Formatters.kmInt(rem)}"
+                            else -> "En ${Formatters.kmInt(rem)}"
+                        }
                     }
                     priorityReminder != null && priorityReminder.remainingDays != null -> {
                         val d = priorityReminder.remainingDays
                         maintenanceTitle = priorityReminder.reminder.title
-                        maintenanceCaption = when { d <= 0 -> "Ya le toca · vencido"; d <= 7 -> "Esta semana toca · en $d días"; else -> "En $d días" }
+                        maintenanceCaption = when {
+                            d <= 0 -> "Ya le toca · vencido"
+                            d <= 7 -> "Esta semana toca · en $d días"
+                            else -> "En $d días"
+                        }
                     }
                     priorityReminder != null -> {
                         maintenanceTitle = priorityReminder.reminder.title
@@ -333,157 +524,51 @@ fun HomeScreen(
                         maintenanceCaption = "$openIssuesCount por resolver"
                     }
                     else -> {
-                        maintenanceTitle = "Mantenimiento pendiente"
-                        maintenanceCaption = "Sin recordatorios configurados"
+                        maintenanceTitle = "Mantenimiento"
+                        maintenanceCaption = "Sin recordatorios pendientes"
                     }
                 }
                 val isUrgent = priorityReminder?.urgency == ReminderUrgency.OVERDUE || openIssuesCount > 0
 
-                Surface(
-                    shape = RoundedCornerShape(28.dp),
-                    color = NxCard,
-                    onClick = onOpenServices,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("home_maintenance_card")
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .background(NxMintSoft),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.CheckCircle,
-                                contentDescription = null,
-                                tint = if (isUrgent) NxRed else NxMint,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = maintenanceTitle,
-                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
-                                color = TextPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = maintenanceCaption,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = if (isUrgent) NxRed else TextTertiary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                            contentDescription = "Ver servicios",
-                            tint = TextTertiary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
+                NxGroupedCard {
+                    GroupedRow(
+                        title = maintenanceTitle,
+                        subtitle = maintenanceCaption,
+                        leadingIcon = Icons.Rounded.CheckCircle,
+                        leadingTint = if (isUrgent) NxRed else NxMint,
+                        leadingBg = if (isUrgent) NxRedSoft else NxMintSoft,
+                        showChevron = true,
+                        standalone = false,
+                        onClick = onOpenServices,
+                        testTag = "home_maintenance_card"
+                    )
+                    GroupedRow(
+                        title = "Gastos del mes",
+                        subtitle = Formatters.fullMonthYear(
+                            state.currentMonthExpenses.year,
+                            state.currentMonthExpenses.monthZeroIndexed
+                        ),
+                        leadingIcon = Icons.Rounded.ReceiptLong,
+                        leadingTint = NxBlue,
+                        leadingBg = NxBlueSoft,
+                        trailingText = Formatters.currencyWhole(state.currentMonthExpenses.total),
+                        trailingTint = TextPrimary,
+                        showChevron = true,
+                        showDivider = false,
+                        standalone = false,
+                        onClick = onOpenExpenses,
+                        testTag = "home_expenses_card"
+                    )
                 }
             }
 
-            // Gastos del mes
-            item {
-                Surface(
-                    shape = RoundedCornerShape(28.dp),
-                    color = NxCard,
-                    onClick = onOpenExpenses,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("home_expenses_card")
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .background(NxField),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.ReceiptLong,
-                                contentDescription = null,
-                                tint = NxBlue,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Gastos del mes",
-                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
-                                color = TextPrimary
-                            )
-                            Text(
-                                text = Formatters.fullMonthYear(
-                                    state.currentMonthExpenses.year,
-                                    state.currentMonthExpenses.monthZeroIndexed
-                                ),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = TextTertiary
-                            )
-                        }
-                        Text(
-                            text = Formatters.currencyWhole(state.currentMonthExpenses.total),
-                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold).tabular(),
-                            color = TextPrimary
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                            contentDescription = "Ver gastos",
-                            tint = TextTertiary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
-            }
-
-            state.trips.firstOrNull()?.let { lastTrip ->
-                item {
-                    Surface(shape = RoundedCornerShape(28.dp), color = NxCard, onClick = onStartOrOpenTrip, modifier = Modifier.fillMaxWidth()) {
-                        Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Box(modifier = Modifier.size(42.dp).clip(CircleShape).background(NxBlueSoft), contentAlignment = Alignment.Center) {
-                                Icon(Icons.Rounded.Route, contentDescription = null, tint = NxBlue, modifier = Modifier.size(21.dp))
-                            }
-                            Spacer(Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("Último viaje", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
-                                Text(
-                                    "${PlaceNames.display(lastTrip.origin, "Inicio")} → ${PlaceNames.display(lastTrip.destination, "Meta")} · ${Formatters.km(lastTrip.distanceKm)}",
-                                    style = MaterialTheme.typography.bodySmall, color = TextTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = "Ver viajes", tint = TextTertiary)
-                        }
-                    }
-                }
-            }
-
-            // Cierre rápido del día, discreto
+            // Discreet daily check-in link (48dp touch target)
             item {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 44.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(24.dp))
                         .clickable(onClick = onOpenDailyCheckIn)
                         .testTag("home_daily_checkin_button"),
                     contentAlignment = Alignment.Center
@@ -504,43 +589,12 @@ fun HomeScreen(
 }
 
 @Composable
-private fun MetricCell(
-    label: String,
-    value: String,
-    caption: String,
-    modifier: Modifier = Modifier
-) {
-    Column(modifier = modifier) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = TextTertiary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        Spacer(Modifier.height(2.dp))
-        Text(
-            text = value,
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold).tabular(),
-            color = TextPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        Text(
-            text = caption,
-            style = MaterialTheme.typography.labelSmall,
-            color = TextTertiary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
-}
-
-@Composable
-private fun QuickAction(
-    label: String,
+private fun QuickActionTile(
+    title: String,
+    subtitle: String,
     icon: ImageVector,
     tint: Color,
+    badgeBg: Color,
     onClick: () -> Unit,
     testTag: String,
     modifier: Modifier = Modifier
@@ -550,37 +604,39 @@ private fun QuickAction(
         color = NxCard,
         onClick = onClick,
         modifier = modifier
-            .heightIn(min = 92.dp)
+            .heightIn(min = 114.dp)
             .testTag(testTag)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+                .padding(horizontal = 16.dp, vertical = 16.dp),
+            horizontalAlignment = Alignment.Start,
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(NxBlueSoft),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = label,
-                    tint = tint,
-                    modifier = Modifier.size(20.dp)
+            NxIconBadge(
+                icon = icon,
+                tint = tint,
+                backgroundColor = badgeBg,
+                size = 46.dp,
+                iconSize = 23.dp
+            )
+            Column {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                color = TextPrimary,
-                maxLines = 1
-            )
         }
     }
 }
@@ -604,7 +660,8 @@ private fun TankWaveFill(percent: Float) {
     val phase = if (animationsEnabled) {
         val transition = rememberInfiniteTransition(label = "tankWave")
         val animated by transition.animateFloat(
-            initialValue = 0f, targetValue = (2 * PI).toFloat(),
+            initialValue = 0f,
+            targetValue = (2 * PI).toFloat(),
             animationSpec = infiniteRepeatable(tween(6000, easing = LinearEasing), RepeatMode.Restart),
             label = "tankWavePhase"
         )
@@ -622,9 +679,11 @@ private fun TankWaveFill(percent: Float) {
                 val y = baseY + sin((x / size.width) * 2f * PI.toFloat() + phase + phaseOffset) * amplitude * ampScale
                 lineTo(x, y)
             }
-            lineTo(size.width, size.height); lineTo(0f, size.height); close()
+            lineTo(size.width, size.height)
+            lineTo(0f, size.height)
+            close()
         }
-        drawPath(wavePath(PI.toFloat(), 0.7f), color = NxCyan.copy(alpha = 0.16f))
-        drawPath(wavePath(0f, 1f), color = NxBlue.copy(alpha = 0.28f))
+        drawPath(wavePath(PI.toFloat(), 0.7f), color = NxCyan.copy(alpha = 0.14f))
+        drawPath(wavePath(0f, 1f), color = NxBlue.copy(alpha = 0.24f))
     }
 }

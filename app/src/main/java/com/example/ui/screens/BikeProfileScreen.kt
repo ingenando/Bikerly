@@ -1,18 +1,12 @@
 package com.example.ui.screens
 
+import android.content.Context
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import android.net.Uri
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Slider
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
-import coil.compose.AsyncImage
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,17 +15,24 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.TwoWheeler
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -40,17 +41,31 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import com.example.data.BikeProfile
 import com.example.domain.Formatters
 import com.example.ui.components.BikeColorSwatchPicker
+import com.example.ui.components.GroupCaption
+import com.example.ui.components.GroupedRow
 import com.example.ui.components.NxCard
+import com.example.ui.components.NxGroupedCard
 import com.example.ui.components.NxTextField
+import com.example.ui.components.NxTopBar
 import com.example.ui.components.PrimaryNxButton
+import com.example.ui.components.SecondaryNxButton
+import com.example.ui.theme.NxBlue
+import com.example.ui.theme.NxBlueSoft
+import com.example.ui.theme.NxMint
+import com.example.ui.theme.NxMintSoft
+import com.example.ui.theme.NxSurfaceSubtle
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
+import java.io.File
 
 @Composable
 fun BikeProfileScreen(
@@ -82,8 +97,8 @@ fun BikeProfileScreen(
         if (uri != null) pickedPhoto = uri
     }
 
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val emergencyPrefs = remember { context.getSharedPreferences("copiloto_nx", android.content.Context.MODE_PRIVATE) }
+    val context = LocalContext.current
+    val emergencyPrefs = remember { context.getSharedPreferences("copiloto_nx", Context.MODE_PRIVATE) }
     var emergencyContact by remember { mutableStateOf(emergencyPrefs.getString("emergency_contact", "") ?: "") }
     var emergencyBlood by remember { mutableStateOf(emergencyPrefs.getString("emergency_blood", "") ?: "") }
     var emergencyNotes by remember { mutableStateOf(emergencyPrefs.getString("emergency_notes", "") ?: "") }
@@ -113,67 +128,104 @@ fun BikeProfileScreen(
                 .widthIn(max = 620.dp)
                 .fillMaxSize()
                 .statusBarsPadding()
+                .navigationBarsPadding()
                 .imePadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .padding(horizontal = 18.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = onBack, modifier = Modifier.testTag("profile_back_button")) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Volver", tint = TextPrimary)
+            NxTopBar(
+                title = "Perfil y motos",
+                onBack = onBack,
+                backTestTag = "profile_back_button"
+            )
+
+            // Bike switcher in clean Lector NX grouped card
+            Column {
+                GroupCaption("Tus motos")
+                NxGroupedCard {
+                    bikes.forEachIndexed { index, item ->
+                        val active = item.id == bike?.id
+                        GroupedRow(
+                            title = item.nickname.ifBlank { "Moto ${item.id}" },
+                            subtitle = listOf(item.brand, item.model).filter { it.isNotBlank() }.joinToString(" ").ifBlank { "Moto registrada" } +
+                                if (active) " · Activa" else "",
+                            leadingIcon = Icons.Rounded.TwoWheeler,
+                            leadingTint = if (active) NxMint else NxBlue,
+                            leadingBg = if (active) NxMintSoft else NxBlueSoft,
+                            showDivider = index < bikes.lastIndex,
+                            standalone = false,
+                            onClick = if (!active) ({ onSwitchBike(item.id) }) else null,
+                            testTag = "profile_switch_bike_${item.id}",
+                            trailingContent = if (active) {
+                                {
+                                    Icon(
+                                        imageVector = Icons.Rounded.CheckCircle,
+                                        contentDescription = "Moto activa",
+                                        tint = NxMint,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+                            } else null
+                        )
+                    }
                 }
-                Text(
-                    text = "Perfil y motos",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = TextPrimary
+                Spacer(Modifier.height(10.dp))
+                SecondaryNxButton(
+                    text = "Agregar otra moto",
+                    icon = Icons.Rounded.Add,
+                    tint = NxBlue,
+                    onClick = onAddBike,
+                    testTag = "profile_add_bike"
                 )
             }
 
-            NxCard(contentPadding = PaddingValues(16.dp)) {
-                Text("Tus motos", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
-                Text("La moto activa es la que usan gasolina, viajes y servicios.", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
-                Spacer(Modifier.height(10.dp))
-                bikes.forEach { item ->
-                    PrimaryNxButton(
-                        text = (if (item.id == bike?.id) "Activa · " else "Usar · ") + item.nickname.ifBlank { "Moto ${item.id}" } + " · " + listOf(item.brand, item.model).filter { it.isNotBlank() }.joinToString(" "),
-                        enabled = item.id != bike?.id,
-                        onClick = { onSwitchBike(item.id) },
-                        testTag = "profile_switch_bike_${item.id}"
-                    )
-                    Spacer(Modifier.height(8.dp))
-                }
-                PrimaryNxButton(text = "Agregar otra moto", enabled = true, onClick = onAddBike, testTag = "profile_add_bike")
-            }
-
-            NxCard(contentPadding = PaddingValues(16.dp)) {
+            // Photo card
+            NxCard(contentPadding = PaddingValues(18.dp)) {
                 Text("Foto de tu moto", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
-                Text("Opcional. Elige una foto horizontal, moto completa; se recorta 16:9 para Inicio.", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
-                Spacer(Modifier.height(10.dp))
-                Box(modifier = Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(18.dp)).background(androidx.compose.ui.graphics.Color(0xFF202633))) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    "Opcional. Elige una foto horizontal, moto completa; se recorta 16:9 para Inicio.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary
+                )
+                Spacer(Modifier.height(12.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(160.dp)
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(NxSurfaceSubtle)
+                ) {
                     when {
                         pickedPhoto != null -> AsyncImage(model = pickedPhoto, contentDescription = "Vista previa", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                        !bikePhotoPath.isNullOrBlank() -> AsyncImage(model = java.io.File(bikePhotoPath), contentDescription = "Foto actual", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                        !bikePhotoPath.isNullOrBlank() -> AsyncImage(model = File(bikePhotoPath), contentDescription = "Foto actual", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                         else -> Text("Sin foto · se usa la imagen genérica", color = TextSecondary, modifier = Modifier.align(Alignment.Center))
                     }
                 }
                 if (pickedPhoto != null) {
+                    Spacer(Modifier.height(10.dp))
                     Text("Zoom del recorte", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
                     Slider(value = photoZoom, onValueChange = { photoZoom = it }, valueRange = 1f..2.5f)
-                    PrimaryNxButton(text = "Usar esta foto", enabled = true, onClick = { pickedPhoto?.let { onSavePhoto(it, photoZoom) } }, testTag = "profile_photo_save")
+                    PrimaryNxButton(
+                        text = "Usar esta foto",
+                        enabled = true,
+                        onClick = { pickedPhoto?.let { onSavePhoto(it, photoZoom) } },
+                        testTag = "profile_photo_save"
+                    )
                 }
-                Spacer(Modifier.height(8.dp))
-                PrimaryNxButton(
+                Spacer(Modifier.height(10.dp))
+                SecondaryNxButton(
                     text = if (bikePhotoPath.isNullOrBlank()) "Elegir foto" else "Cambiar foto",
-                    enabled = true,
+                    icon = Icons.Rounded.PhotoCamera,
+                    tint = NxBlue,
                     onClick = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                     testTag = "profile_photo_pick"
                 )
             }
 
-            NxCard(contentPadding = PaddingValues(16.dp)) {
+            // Bike details card
+            NxCard(contentPadding = PaddingValues(18.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         NxTextField(brand, { brand = it }, "Marca", modifier = Modifier.weight(1f))
@@ -197,14 +249,16 @@ fun BikeProfileScreen(
                 }
             }
 
-            NxCard(contentPadding = PaddingValues(16.dp)) {
+            // Estimation parameters card
+            NxCard(contentPadding = PaddingValues(18.dp)) {
                 Text("Parámetros de estimación", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                Spacer(Modifier.height(2.dp))
                 Text(
                     "Usados para calcular combustible estimado, margen de reserva y costo por recorrido.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = TextSecondary
                 )
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(12.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         NxTextField(tankCap, { tankCap = it }, "Capacidad tanque", suffix = "L", keyboardType = KeyboardType.Decimal, modifier = Modifier.weight(1f))
@@ -214,19 +268,31 @@ fun BikeProfileScreen(
                 }
             }
 
-            NxCard(contentPadding = PaddingValues(16.dp)) {
+            // Emergency info card
+            NxCard(contentPadding = PaddingValues(18.dp)) {
                 Text("Información de emergencia", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                Spacer(Modifier.height(2.dp))
                 Text("Opcional y solo en este teléfono. No se sube en respaldos.", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(12.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     NxTextField(emergencyContact, { emergencyContact = it }, "Contacto de emergencia")
                     NxTextField(emergencyBlood, { emergencyBlood = it }, "Tipo de sangre")
                     NxTextField(emergencyNotes, { emergencyNotes = it }, "Alergias o notas")
-                    PrimaryNxButton(text = "Guardar emergencia", enabled = true, onClick = {
-                        emergencyPrefs.edit().putString("emergency_contact", emergencyContact).putString("emergency_blood", emergencyBlood).putString("emergency_notes", emergencyNotes).apply()
-                    }, testTag = "profile_emergency_save")
+                    SecondaryNxButton(
+                        text = "Guardar emergencia",
+                        tint = NxBlue,
+                        onClick = {
+                            emergencyPrefs.edit()
+                                .putString("emergency_contact", emergencyContact)
+                                .putString("emergency_blood", emergencyBlood)
+                                .putString("emergency_notes", emergencyNotes)
+                                .apply()
+                        },
+                        testTag = "profile_emergency_save"
+                    )
                 }
             }
+
             if (missingHint != null) {
                 Text(
                     text = missingHint,

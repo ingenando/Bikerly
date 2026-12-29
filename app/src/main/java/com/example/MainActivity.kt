@@ -43,6 +43,9 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         )
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            window.isNavigationBarContrastEnforced = false
+        }
         val prefs = getSharedPreferences("copiloto_nx", MODE_PRIVATE)
         setContent {
             var appearanceMode by rememberSaveable { mutableStateOf(

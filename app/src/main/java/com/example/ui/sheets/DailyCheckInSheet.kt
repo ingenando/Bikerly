@@ -86,7 +86,7 @@ fun DailyCheckInSheet(
             subtitle = if (todayGps != null) {
                 "Ya tenemos tus datos GPS de hoy. Solo completa lo que el GPS no sabe."
             } else {
-                "Ayuda a Bikerly a estimar mejor tu consumo según cómo rodaste hoy."
+                "Ayuda a Copiloto NX a estimar mejor tu consumo según cómo rodaste hoy."
             },
             onCancel = onDismiss,
             icon = Icons.Rounded.Checklist
@@ -102,9 +102,8 @@ fun DailyCheckInSheet(
         ) {
             if (todayGps != null) {
                 Surface(
-                    shape = RoundedCornerShape(24.dp),
-                    color = NxMint.copy(alpha = 0.10f),
-                    border = BorderStroke(1.dp, NxMint.copy(alpha = 0.40f)),
+                    shape = RoundedCornerShape(28.dp),
+                    color = NxMint.copy(alpha = 0.12f),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(

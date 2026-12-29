@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -133,14 +134,19 @@ fun TutorialScreen(onDone: (skipped: Boolean) -> Unit) {
                         Surface(
                             shape = CircleShape,
                             color = NxBlueSoft,
-                            onClick = { onDone(true) }
+                            onClick = { onDone(true) },
+                            modifier = Modifier.heightIn(min = 48.dp)
                         ) {
-                            Text(
-                                text = "Saltar",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = NxBlue,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
-                            )
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)
+                            ) {
+                                Text(
+                                    text = "Saltar",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = NxBlue
+                                )
+                            }
                         }
                     }
                 }
@@ -223,17 +229,23 @@ fun TutorialScreen(onDone: (skipped: Boolean) -> Unit) {
                             shape = CircleShape,
                             color = Color.Transparent,
                             onClick = { page -= 1 },
-                            modifier = Modifier.align(Alignment.CenterHorizontally)
+                            modifier = Modifier
+                                .align(Alignment.CenterHorizontally)
+                                .heightIn(min = 48.dp)
                         ) {
-                            Text(
-                                text = "Atrás",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = TextSecondary,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
-                            )
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)
+                            ) {
+                                Text(
+                                    text = "Atrás",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = TextSecondary
+                                )
+                            }
                         }
                     } else {
-                        Spacer(Modifier.height(40.dp))
+                        Spacer(Modifier.height(48.dp))
                     }
                 }
             }

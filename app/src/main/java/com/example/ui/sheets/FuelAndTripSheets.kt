@@ -39,7 +39,6 @@ import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material.icons.rounded.WaterDrop
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -76,6 +75,7 @@ import com.example.ui.components.NxSegmentedControl
 import com.example.ui.components.NxSheetFooter
 import com.example.ui.components.NxTextField
 import com.example.ui.components.NxToggleCard
+import com.example.ui.components.NxWavyCircularProgressIndicator
 import com.example.ui.components.SheetHeader
 import com.example.ui.components.nxOnColor
 import com.example.ui.theme.NxBlue
@@ -435,10 +435,12 @@ fun FuelLogSheet(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.padding(start = 4.dp)
                     ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(15.dp),
-                            color = NxBlue,
-                            strokeWidth = 2.dp
+                        NxWavyCircularProgressIndicator(
+                            size = 22.dp,
+                            strokeWidth = 2.5.dp,
+                            amplitude = 1.3.dp,
+                            waveCount = 8,
+                            color = NxBlue
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(
@@ -494,14 +496,18 @@ fun FuelLogSheet(
                                 shape = RoundedCornerShape(999.dp),
                                 color = NxBlue,
                                 onClick = { stationName = suggestion.name },
-                                modifier = Modifier.heightIn(min = 42.dp)
+                                modifier = Modifier.heightIn(min = 48.dp)
                             ) {
-                                Text(
-                                    text = "Usar",
-                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                    color = nxOnColor(NxBlue),
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
-                                )
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)
+                                ) {
+                                    Text(
+                                        text = "Usar",
+                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                        color = nxOnColor(NxBlue)
+                                    )
+                                }
                             }
                         }
                     }
@@ -516,9 +522,9 @@ fun FuelLogSheet(
                             Surface(
                                 shape = RoundedCornerShape(999.dp),
                                 color = if (selected) NxBlue else NxSurfaceSubtle,
-                                border = if (selected) null else BorderStroke(1.dp, NxOutline),
+                                border = if (selected) null else BorderStroke(0.75.dp, NxOutline),
                                 onClick = { stationName = station },
-                                modifier = Modifier.heightIn(min = 42.dp)
+                                modifier = Modifier.heightIn(min = 48.dp)
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,

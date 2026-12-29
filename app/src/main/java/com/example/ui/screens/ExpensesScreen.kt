@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -82,65 +83,61 @@ fun ExpensesScreen(
             modifier = Modifier
                 .widthIn(max = 620.dp)
                 .fillMaxSize()
-                .statusBarsPadding(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 40.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .statusBarsPadding()
+                .navigationBarsPadding(),
+            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 44.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(onClick = onBack, modifier = Modifier.testTag("expenses_back_button")) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Volver",
-                            tint = TextPrimary
-                        )
-                    }
-                    Text(
-                        text = "Gastos",
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = TextPrimary
-                    )
-                    Surface(
-                        shape = CircleShape,
-                        color = NxBlue,
-                        onClick = onAddExpense,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("expenses_add_button")
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(Icons.Rounded.Add, contentDescription = "Registrar gasto", tint = nxOnColor(NxBlue))
+                com.example.ui.components.NxTopBar(
+                    title = "Gastos",
+                    onBack = onBack,
+                    backTestTag = "expenses_back_button",
+                    trailing = {
+                        Surface(
+                            shape = CircleShape,
+                            color = NxBlue,
+                            onClick = onAddExpense,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("expenses_add_button")
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(Icons.Rounded.Add, contentDescription = "Registrar gasto", tint = nxOnColor(NxBlue))
+                            }
                         }
                     }
-                }
+                )
             }
 
             // Month Selector
             item {
                 NxCard(
                     modifier = Modifier.fillMaxWidth(),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        IconButton(onClick = onPrevMonth) {
-                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = "Mes anterior", tint = NxBlue)
-                        }
+                        com.example.ui.components.NxRoundAction(
+                            icon = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                            contentDescription = "Mes anterior",
+                            onClick = onPrevMonth,
+                            tint = NxBlue
+                        )
                         Text(
                             text = Formatters.fullMonthYear(monthSummary.year, monthSummary.monthZeroIndexed),
                             style = MaterialTheme.typography.titleMedium,
                             color = TextPrimary
                         )
-                        IconButton(onClick = onNextMonth) {
-                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = "Mes siguiente", tint = NxBlue)
-                        }
+                        com.example.ui.components.NxRoundAction(
+                            icon = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = "Mes siguiente",
+                            onClick = onNextMonth,
+                            tint = NxBlue
+                        )
                     }
                 }
             }

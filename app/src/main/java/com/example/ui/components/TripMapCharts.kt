@@ -145,7 +145,7 @@ fun RouteMapCanvas(
     externalMapView: MapView,
     onClick: (() -> Unit)? = null
 ) {
-    val shape = RoundedCornerShape(20.dp)
+    val shape = RoundedCornerShape(28.dp)
     val context = LocalContext.current
     Box(
         modifier = modifier
@@ -153,7 +153,7 @@ fun RouteMapCanvas(
             .height(240.dp)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .clip(shape)
-            .background(Color(0xFF0A0C10))
+            .background(Color(0xFF0E0E10))
             .border(0.5.dp, NxOutline, shape)
     ) {
         if (points.size < 2) {

@@ -1,7 +1,6 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,20 +9,21 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AttachMoney
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PauseCircleOutline
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Route
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Speed
@@ -31,21 +31,18 @@ import androidx.compose.material.icons.rounded.Terrain
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.TripEntity
@@ -54,18 +51,26 @@ import com.example.gps.PlaceNames
 import com.example.gps.TripMetricsAnalyzer
 import com.example.ui.components.AltitudeProfileChart
 import com.example.ui.components.ExampleBadge
+import com.example.ui.components.FullscreenRouteMap
+import com.example.ui.components.NxCard
+import com.example.ui.components.NxIconBadge
+import com.example.ui.components.NxRoundAction
+import com.example.ui.components.NxTopBar
 import com.example.ui.components.RoadBandBreakdownBar
 import com.example.ui.components.RouteMapCanvas
-import com.example.ui.components.rememberRouteMapView
-import com.example.ui.components.FullscreenRouteMap
-import androidx.compose.foundation.verticalScroll
-import com.example.ui.components.rememberLoggedScrollState
 import com.example.ui.components.SpeedProfileChart
-import com.example.ui.theme.NxOutline
-import com.example.ui.theme.NxSurface
+import com.example.ui.components.nxOnColor
+import com.example.ui.components.rememberLoggedScrollState
+import com.example.ui.components.rememberRouteMapView
 import com.example.ui.theme.GroupDivider
 import com.example.ui.theme.NxBlue
+import com.example.ui.theme.NxBlueSoft
+import com.example.ui.theme.NxMint
+import com.example.ui.theme.NxMintSoft
+import com.example.ui.theme.NxOutlineStrong
 import com.example.ui.theme.NxRed
+import com.example.ui.theme.NxRedSoft
+import com.example.ui.theme.NxSurfaceSubtle
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TextTertiary
@@ -80,16 +85,12 @@ fun TripDetailScreen(
 ) {
     BackHandler { onBack() }
     val points = remember(trip.pointsJson) { TripMetricsAnalyzer.decodePoints(trip.pointsJson) }
-    // Recompute from the same normalized points used by map/charts so old
-    // trips saved with the faulty filter show consistent summary values.
     val metrics = remember(points) { if (points.size >= 2) TripMetricsAnalyzer.analyze(points) else null }
-    // La distancia persistida es la verdad del viaje; recalcular sobre
-    // puntos guardados recortaba viajes reales cuando venían reducidos.
     val displayDistanceKm = trip.distanceKm
     val displayCost = trip.estimatedCost
     val startMs = trip.startTimeMillis.takeIf { it > 0 } ?: trip.dateMillis
     val routeMapView = rememberRouteMapView()
-    var showFullMap by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    var showFullMap by remember { mutableStateOf(false) }
     val endMs = trip.endTimeMillis.takeIf { it > 0 } ?: (startMs + trip.totalTimeSeconds * 1000L)
 
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -99,222 +100,185 @@ fun TripDetailScreen(
                 .widthIn(max = 620.dp)
                 .fillMaxSize()
                 .statusBarsPadding()
+                .navigationBarsPadding()
                 .verticalScroll(rememberLoggedScrollState("detalle_viaje"))
-                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 44.dp),
+                .padding(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 44.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Column {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(onClick = onBack, modifier = Modifier.testTag("trip_detail_back_button")) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Volver", tint = TextPrimary)
-                    }
-                    Text(
-                        text = "Detalle del viaje",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = TextPrimary
+            NxTopBar(
+                title = "Detalle del viaje",
+                onBack = onBack,
+                backTestTag = "trip_detail_back_button",
+                trailing = {
+                    NxRoundAction(
+                        icon = Icons.Rounded.DeleteOutline,
+                        contentDescription = "Eliminar viaje",
+                        onClick = { onDeleteTrip(trip) },
+                        tint = NxRed,
+                        containerColor = NxRedSoft,
+                        testTag = "trip_detail_delete_button"
                     )
-                    IconButton(onClick = { onDeleteTrip(trip) }, modifier = Modifier.testTag("trip_detail_delete_button")) {
-                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "Eliminar viaje", tint = NxRed)
-                    }
                 }
-            }
+            )
 
             // Title & Privacy status
-            Column {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = "${PlaceNames.display(trip.origin, "Inicio del viaje")} → ${PlaceNames.display(trip.destination, "Meta del viaje")}",
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = TextPrimary,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-                        if (trip.isExample) ExampleBadge()
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.Lock, contentDescription = null, tint = TextTertiary, modifier = Modifier.size(13.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(
-                            text = buildString {
-                                append(if (trip.isPrivate) "Privado · " else "Local · ")
-                                append(Formatters.date(startMs))
-                                append(" · ${Formatters.timeOnly(startMs)}–${Formatters.timeOnly(endMs)}")
-                                if (trip.isImportedGpx) append(" · GPX")
-                            },
-                            style = MaterialTheme.typography.labelMedium,
-                            color = TextTertiary
-                        )
-                    }
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "${PlaceNames.display(trip.origin, "Inicio del viaje")} → ${PlaceNames.display(trip.destination, "Meta del viaje")}",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = TextPrimary,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (trip.isExample) ExampleBadge()
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Lock, contentDescription = null, tint = TextTertiary, modifier = Modifier.size(13.dp))
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        text = buildString {
+                            append(if (trip.isPrivate) "Privado · " else "Local · ")
+                            append(Formatters.date(startMs))
+                            append(" · ${Formatters.timeOnly(startMs)}–${Formatters.timeOnly(endMs)}")
+                            if (trip.isImportedGpx) append(" · GPX")
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary
+                    )
                 }
             }
 
-            Column {
-                Surface(shape = RoundedCornerShape(30.dp), color = NxSurface, border = BorderStroke(0.5.dp, NxOutline), modifier = Modifier.fillMaxWidth()) {
-                    Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.PlayArrow, contentDescription = "Inicio", tint = NxBlue, modifier = Modifier.size(22.dp))
-                        Column(modifier = Modifier.weight(1f).padding(horizontal = 8.dp)) {
-                            Text("Inicio", style = MaterialTheme.typography.labelMedium, color = TextTertiary)
-                            Text(PlaceNames.display(trip.origin, "Inicio del viaje"), style = MaterialTheme.typography.titleMedium, color = TextPrimary)
-                        }
-                        Icon(Icons.Rounded.Route, contentDescription = null, tint = TextTertiary, modifier = Modifier.size(20.dp))
-                        Column(modifier = Modifier.weight(1f).padding(horizontal = 8.dp)) {
-                            Text("Meta", style = MaterialTheme.typography.labelMedium, color = TextTertiary)
-                            Text(PlaceNames.display(trip.destination, "Meta del viaje"), style = MaterialTheme.typography.titleMedium, color = TextPrimary)
-                        }
-                        Icon(Icons.Rounded.Flag, contentDescription = "Meta", tint = NxBlue, modifier = Modifier.size(22.dp))
+            // Origin -> Destination card
+            NxCard(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    NxIconBadge(
+                        icon = Icons.Rounded.PlayArrow,
+                        tint = NxMint,
+                        backgroundColor = NxMintSoft,
+                        size = 38.dp,
+                        iconSize = 20.dp
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Inicio", style = MaterialTheme.typography.labelMedium, color = TextTertiary)
+                        Text(PlaceNames.display(trip.origin, "Inicio del viaje"), style = MaterialTheme.typography.titleSmall, color = TextPrimary)
+                    }
+                    NxIconBadge(
+                        icon = Icons.Rounded.Flag,
+                        tint = NxBlue,
+                        backgroundColor = NxBlueSoft,
+                        size = 38.dp,
+                        iconSize = 20.dp
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Meta", style = MaterialTheme.typography.labelMedium, color = TextTertiary)
+                        Text(PlaceNames.display(trip.destination, "Meta del viaje"), style = MaterialTheme.typography.titleSmall, color = TextPrimary)
                     }
                 }
             }
 
             // Offline Vector Route Map
             if (points.size >= 2) {
-                Column {
-                    RouteMapCanvas(points = points, externalMapView = routeMapView, onClick = { showFullMap = true })
-                }
+                RouteMapCanvas(points = points, externalMapView = routeMapView, onClick = { showFullMap = true })
             }
 
             // Primary Stats Grid
-            Column {
-                Surface(
-                    shape = RoundedCornerShape(30.dp),
-                    color = NxSurface,
-                    border = BorderStroke(0.5.dp, NxOutline),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        if (kotlin.math.abs(trip.odometerAdjustmentKm) >= 0.01) {
-                            val sign = if (trip.odometerAdjustmentKm > 0) "+" else ""
-                            Text(
-                                text = "Ajuste de odómetro $sign${Formatters.km(trip.odometerAdjustmentKm)} · la distancia GPS no cambia",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = TextSecondary
-                            )
-                        }
-                        Row(modifier = Modifier.fillMaxWidth()) {
-                            StatCell("Distancia", Formatters.km(displayDistanceKm), Modifier.weight(1f), Icons.Rounded.Route)
-                            StatCell("Costo estimado", Formatters.currency(displayCost), Modifier.weight(1f), Icons.Rounded.AttachMoney)
-                        }
+            NxCard(modifier = Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    if (kotlin.math.abs(trip.odometerAdjustmentKm) >= 0.01) {
+                        val sign = if (trip.odometerAdjustmentKm > 0) "+" else ""
+                        Text(
+                            text = "Ajuste de odómetro $sign${Formatters.km(trip.odometerAdjustmentKm)} · la distancia GPS no cambia",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary
+                        )
+                    }
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        StatCell("Distancia", Formatters.km(displayDistanceKm), Modifier.weight(1f), Icons.Rounded.Route)
+                        StatCell("Costo estimado", Formatters.currency(displayCost), Modifier.weight(1f), Icons.Rounded.AttachMoney)
+                    }
+                    HorizontalDivider(thickness = 0.5.dp, color = GroupDivider)
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        StatCell("Tiempo total", Formatters.durationHoursMinutes(metrics?.totalTimeSeconds ?: trip.totalTimeSeconds), Modifier.weight(1f), Icons.Rounded.Schedule)
+                        StatCell("En movimiento", Formatters.durationHoursMinutes(metrics?.movingTimeSeconds ?: trip.movingTimeSeconds), Modifier.weight(1f), Icons.Rounded.Timer)
+                    }
+                    HorizontalDivider(thickness = 0.5.dp, color = GroupDivider)
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        StatCell("Vel. promedio", Formatters.speed(metrics?.avgSpeedKmh ?: trip.avgSpeedKmh), Modifier.weight(1f), Icons.Rounded.Speed)
+                        StatCell("Vel. máxima", Formatters.speed(metrics?.maxSpeedKmh ?: trip.maxSpeedKmh), Modifier.weight(1f), Icons.Rounded.Speed)
+                    }
+                    HorizontalDivider(thickness = 0.5.dp, color = GroupDivider)
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        StatCell("Paradas", "${metrics?.stopCount ?: trip.stopCount}", Modifier.weight(1f), Icons.Rounded.PauseCircleOutline)
+                        StatCell("Tiempo detenido", Formatters.durationHoursMinutes(metrics?.stoppedTimeSeconds ?: trip.stoppedTimeSeconds), Modifier.weight(1f), Icons.Rounded.PauseCircleOutline)
+                    }
+                    val minAlt = metrics?.minAltitudeM ?: trip.minAltitudeM
+                    val maxAlt = metrics?.maxAltitudeM ?: trip.maxAltitudeM
+                    if (minAlt != null && maxAlt != null) {
                         HorizontalDivider(thickness = 0.5.dp, color = GroupDivider)
                         Row(modifier = Modifier.fillMaxWidth()) {
-                            StatCell("Tiempo total", Formatters.durationHoursMinutes(metrics?.totalTimeSeconds ?: trip.totalTimeSeconds), Modifier.weight(1f), Icons.Rounded.Schedule)
-                            StatCell("En movimiento", Formatters.durationHoursMinutes(metrics?.movingTimeSeconds ?: trip.movingTimeSeconds), Modifier.weight(1f), Icons.Rounded.Timer)
-                        }
-                        HorizontalDivider(thickness = 0.5.dp, color = GroupDivider)
-                        Row(modifier = Modifier.fillMaxWidth()) {
-                            StatCell("Vel. promedio", Formatters.speed(metrics?.avgSpeedKmh ?: trip.avgSpeedKmh), Modifier.weight(1f), Icons.Rounded.Speed)
-                            StatCell("Vel. máxima", Formatters.speed(metrics?.maxSpeedKmh ?: trip.maxSpeedKmh), Modifier.weight(1f), Icons.Rounded.Speed)
-                        }
-                        HorizontalDivider(thickness = 0.5.dp, color = GroupDivider)
-                        Row(modifier = Modifier.fillMaxWidth()) {
-                            StatCell("Paradas", "${metrics?.stopCount ?: trip.stopCount}", Modifier.weight(1f), Icons.Rounded.PauseCircleOutline)
-                            StatCell("Tiempo detenido", Formatters.durationHoursMinutes(metrics?.stoppedTimeSeconds ?: trip.stoppedTimeSeconds), Modifier.weight(1f), Icons.Rounded.PauseCircleOutline)
-                        }
-                        val minAlt = metrics?.minAltitudeM ?: trip.minAltitudeM
-                        val maxAlt = metrics?.maxAltitudeM ?: trip.maxAltitudeM
-                        if (minAlt != null && maxAlt != null) {
-                            HorizontalDivider(thickness = 0.5.dp, color = GroupDivider)
-                            Row(modifier = Modifier.fillMaxWidth()) {
-                                StatCell("Altitud mínima", Formatters.altitude(minAlt), Modifier.weight(1f), Icons.Rounded.Terrain)
-                                StatCell("Altitud máxima", Formatters.altitude(maxAlt), Modifier.weight(1f), Icons.Rounded.Terrain)
-                            }
+                            StatCell("Altitud mínima", Formatters.altitude(minAlt), Modifier.weight(1f), Icons.Rounded.Terrain)
+                            StatCell("Altitud máxima", Formatters.altitude(maxAlt), Modifier.weight(1f), Icons.Rounded.Terrain)
                         }
                     }
                 }
             }
 
-            // Speed Band Breakdown (Urbana, Carretera, Autopista)
+            // Speed Band Breakdown
             val urbanKm = metrics?.urbanDistanceKm ?: trip.urbanDistanceKm
             val highwayKm = metrics?.highwayDistanceKm ?: trip.highwayDistanceKm
             val expressKm = metrics?.expresswayDistanceKm ?: trip.expresswayDistanceKm
             if (urbanKm + highwayKm + expressKm > 0.01) {
-                Column {
-                    Surface(
-                        shape = RoundedCornerShape(30.dp),
-                        color = NxSurface,
-                        border = BorderStroke(0.5.dp, NxOutline),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        RoadBandBreakdownBar(
-                            urbanKm = urbanKm,
-                            urbanSec = metrics?.urbanTimeSeconds ?: trip.urbanTimeSeconds,
-                            highwayKm = highwayKm,
-                            highwaySec = metrics?.highwayTimeSeconds ?: trip.highwayTimeSeconds,
-                            expressKm = expressKm,
-                            expressSec = metrics?.expresswayTimeSeconds ?: trip.expresswayTimeSeconds,
-                            modifier = Modifier.padding(18.dp)
-                        )
-                    }
+                NxCard(modifier = Modifier.fillMaxWidth()) {
+                    RoadBandBreakdownBar(
+                        urbanKm = urbanKm,
+                        urbanSec = metrics?.urbanTimeSeconds ?: trip.urbanTimeSeconds,
+                        highwayKm = highwayKm,
+                        highwaySec = metrics?.highwayTimeSeconds ?: trip.highwayTimeSeconds,
+                        expressKm = expressKm,
+                        expressSec = metrics?.expresswayTimeSeconds ?: trip.expresswayTimeSeconds
+                    )
                 }
             }
 
             // Speed & Altitude Profile Charts
             if (points.size >= 2) {
-                Column {
-                    Surface(
-                        shape = RoundedCornerShape(30.dp),
-                        color = NxSurface,
-                        border = BorderStroke(0.5.dp, NxOutline),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(18.dp),
-                            verticalArrangement = Arrangement.spacedBy(20.dp)
-                        ) {
-                            SpeedProfileChart(points = points)
-                            if (points.count { it.altitudeM != null } >= 2) {
-                                HorizontalDivider(thickness = 0.5.dp, color = GroupDivider)
-                                AltitudeProfileChart(points = points)
-                            }
+                NxCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                        SpeedProfileChart(points = points)
+                        if (points.count { it.altitudeM != null } >= 2) {
+                            AltitudeProfileChart(points = points)
                         }
                     }
                 }
             }
 
             // Context variables for consumption learning
-            Column {
-                Surface(
-                    shape = RoundedCornerShape(30.dp),
-                    color = NxSurface,
-                    border = BorderStroke(0.5.dp, NxOutline),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)) {
-                        Text(
-                            text = "Condiciones para aprender consumo",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = TextTertiary,
-                            modifier = Modifier.padding(vertical = 6.dp)
-                        )
-                        ToggleRow("Pasajero", trip.hasPassenger) { onUpdateTrip(trip.copy(hasPassenger = it)) }
-                        HorizontalDivider(thickness = 0.5.dp, color = GroupDivider)
-                        ToggleRow("Carga extra", trip.hasExtraLoad) { onUpdateTrip(trip.copy(hasExtraLoad = it)) }
-                        HorizontalDivider(thickness = 0.5.dp, color = GroupDivider)
-                        ToggleRow("Mucho tráfico", trip.heavyTraffic) { onUpdateTrip(trip.copy(heavyTraffic = it)) }
-                    }
-                }
+            NxCard(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = "Condiciones para aprender consumo",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = TextSecondary,
+                    modifier = Modifier.padding(bottom = 6.dp)
+                )
+                ToggleRow("Pasajero", trip.hasPassenger) { onUpdateTrip(trip.copy(hasPassenger = it)) }
+                HorizontalDivider(thickness = 0.5.dp, color = GroupDivider)
+                ToggleRow("Carga extra", trip.hasExtraLoad) { onUpdateTrip(trip.copy(hasExtraLoad = it)) }
+                HorizontalDivider(thickness = 0.5.dp, color = GroupDivider)
+                ToggleRow("Mucho tráfico", trip.heavyTraffic) { onUpdateTrip(trip.copy(heavyTraffic = it)) }
             }
 
             if (trip.notes.isNotBlank()) {
-                Column {
-                    Surface(
-                        shape = RoundedCornerShape(30.dp),
-                        color = NxSurface,
-                        border = BorderStroke(0.5.dp, NxOutline),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Text("Notas", style = MaterialTheme.typography.labelMedium, color = TextTertiary)
-                            Spacer(Modifier.height(4.dp))
-                            Text(trip.notes, style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
-                        }
-                    }
+                NxCard(modifier = Modifier.fillMaxWidth()) {
+                    Text("Notas", style = MaterialTheme.typography.labelLarge, color = TextSecondary)
+                    Spacer(Modifier.height(4.dp))
+                    Text(trip.notes, style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
                 }
             }
         }
@@ -332,16 +296,16 @@ private fun StatCell(
     icon: ImageVector? = null
 ) {
     Column(modifier = modifier) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             if (icon != null) {
-                Icon(icon, contentDescription = null, tint = NxBlue, modifier = Modifier.size(14.dp))
+                Icon(icon, contentDescription = null, tint = NxBlue, modifier = Modifier.size(15.dp))
             }
-            Text(label, style = MaterialTheme.typography.labelSmall, color = TextTertiary)
+            Text(label, style = MaterialTheme.typography.labelMedium, color = TextSecondary)
         }
-        Spacer(Modifier.height(2.dp))
+        Spacer(Modifier.height(3.dp))
         Text(
             text = value,
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold).tabular(),
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold).tabular(),
             color = TextPrimary
         )
     }
@@ -352,6 +316,7 @@ private fun ToggleRow(label: String, checked: Boolean, onCheckedChange: (Boolean
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = 52.dp)
             .padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
@@ -360,7 +325,13 @@ private fun ToggleRow(label: String, checked: Boolean, onCheckedChange: (Boolean
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
-            colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = NxBlue)
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = nxOnColor(NxBlue),
+                checkedTrackColor = NxBlue,
+                uncheckedThumbColor = TextTertiary,
+                uncheckedTrackColor = NxSurfaceSubtle,
+                uncheckedBorderColor = NxOutlineStrong
+            )
         )
     }
 }

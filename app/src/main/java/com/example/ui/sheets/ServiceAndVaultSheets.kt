@@ -476,7 +476,7 @@ fun ReminderSheet(
                             Surface(
                                 shape = RoundedCornerShape(999.dp),
                                 color = if (selected) NxBlue else NxSurfaceSubtle,
-                                border = if (selected) null else androidx.compose.foundation.BorderStroke(1.dp, NxOutline),
+                                border = if (selected) null else androidx.compose.foundation.BorderStroke(0.75.dp, NxOutline),
                                 onClick = {
                                     title = preset.label
                                     type = preset.presetType
@@ -496,7 +496,7 @@ fun ReminderSheet(
                                         useDate = true
                                     }
                                 },
-                                modifier = Modifier.heightIn(min = 46.dp)
+                                modifier = Modifier.heightIn(min = 48.dp)
                             ) {
                                 Text(
                                     preset.label,

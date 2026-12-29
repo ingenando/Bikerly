@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -117,27 +118,29 @@ fun ServicesScreen(
             modifier = Modifier
                 .widthIn(max = 620.dp)
                 .fillMaxSize()
-                .statusBarsPadding(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 128.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .statusBarsPadding()
+                .navigationBarsPadding(),
+            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 148.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             item {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 4.dp),
+                        .padding(top = 4.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "Servicios",
-                            style = MaterialTheme.typography.displayLarge,
+                            style = MaterialTheme.typography.displaySmall,
                             color = TextPrimary
                         )
+                        Spacer(Modifier.height(2.dp))
                         Text(
                             text = "Mantenimiento e incidencias",
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = MaterialTheme.typography.bodyLarge,
                             color = TextSecondary
                         )
                     }
@@ -152,7 +155,7 @@ fun ServicesScreen(
                             }
                         },
                         modifier = Modifier
-                            .size(48.dp)
+                            .size(50.dp)
                             .testTag("services_add_button")
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -336,29 +339,32 @@ private fun ReminderGroupHeader(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Row(
-            modifier = Modifier
-                .clip(CircleShape)
-                .background(NxBlueSoft)
-                .padding(horizontal = 12.dp, vertical = 7.dp),
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(6.dp))
+            Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
             Text(
-                text = title,
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = NxBlue
+                text = title.uppercase(java.util.Locale.forLanguageTag("es")),
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.7.sp
+                ),
+                color = TextSecondary
             )
         }
-        Box(
-            modifier = Modifier
-                .heightIn(min = 48.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .clickable(onClick = onAdd)
-                .padding(horizontal = 8.dp),
-            contentAlignment = Alignment.Center
+        Surface(
+            shape = CircleShape,
+            color = NxBlueSoft,
+            onClick = onAdd,
+            modifier = Modifier.heightIn(min = 48.dp)
         ) {
-            Text("+ Agregar", style = MaterialTheme.typography.labelMedium, color = NxBlue)
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.padding(horizontal = 14.dp)
+            ) {
+                Text("+ Agregar", style = MaterialTheme.typography.labelLarge, color = NxBlue)
+            }
         }
     }
 }
@@ -426,21 +432,23 @@ private fun ReminderCard(
                     )
                     if (r.isExample) ExampleBadge()
                 }
-                Spacer(Modifier.height(3.dp))
+                Spacer(Modifier.height(4.dp))
                 Text(
                     text = detailText + (r.nextDueKm?.let { " · Meta ${Formatters.kmInt(it)}" } ?: "") + "\n" + lastDoneText,
                     style = MaterialTheme.typography.bodyMedium,
                     color = TextSecondary
                 )
             }
+            Spacer(Modifier.width(8.dp))
             StatusPill(label = statusLabel, tint = uTint, backgroundColor = uBg)
         }
         if (r.notes.isNotBlank()) {
             Spacer(Modifier.height(4.dp))
             Text(text = r.notes, style = MaterialTheme.typography.labelMedium, color = TextTertiary)
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(10.dp))
         HorizontalDivider(thickness = 0.5.dp, color = GroupDivider)
+        Spacer(Modifier.height(6.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -450,22 +458,22 @@ private fun ReminderCard(
                 shape = CircleShape,
                 color = NxMintSoft,
                 onClick = onDone,
-                modifier = Modifier.heightIn(min = 40.dp)
+                modifier = Modifier.heightIn(min = 48.dp)
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.CheckCircle,
                         contentDescription = null,
                         tint = NxMint,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(18.dp)
                     )
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(7.dp))
                     Text(
                         text = "Ya lo realicé",
-                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
+                        style = MaterialTheme.typography.labelLarge,
                         color = NxMint
                     )
                 }
