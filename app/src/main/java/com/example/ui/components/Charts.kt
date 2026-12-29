@@ -245,7 +245,7 @@ fun MonthlySpendBarChart(
                         maxLines = 1
                     )
                     Text(
-                        text = Formatters.currencyWhole(amount),
+                        text = Formatters.currency(amount),
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp).tabular(),
                         color = TextTertiary,
                         maxLines = 1,
@@ -320,7 +320,7 @@ fun CategoryDonutChart(
                     color = TextTertiary
                 )
                 Text(
-                    text = Formatters.currencyWhole(total),
+                    text = Formatters.currency(total),
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold).tabular(),
                     color = com.example.ui.theme.TextPrimary
                 )

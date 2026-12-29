@@ -450,9 +450,8 @@ fun FuelLogSheet(
                         )
                     }
                     suggestion != null && stationName != suggestion.name -> Surface(
-                        shape = RoundedCornerShape(20.dp),
+                        shape = RoundedCornerShape(22.dp),
                         color = NxCard,
-                        border = BorderStroke(1.dp, NxBlue.copy(alpha = 0.45f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -522,7 +521,6 @@ fun FuelLogSheet(
                             Surface(
                                 shape = RoundedCornerShape(999.dp),
                                 color = if (selected) NxBlue else NxSurfaceSubtle,
-                                border = if (selected) null else BorderStroke(0.75.dp, NxOutline),
                                 onClick = { stationName = station },
                                 modifier = Modifier.heightIn(min = 48.dp)
                             ) {

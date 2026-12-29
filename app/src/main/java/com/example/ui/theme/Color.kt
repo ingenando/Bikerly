@@ -1,51 +1,83 @@
 package com.example.ui.theme
 
+import androidx.compose.material3.ColorScheme
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 
-// Cloud NX / Lector NX Material 3 Expressive surfaces on pure OLED black.
-// Neutral dark surfaces on #000000 so the app never reads blue-graphite.
+/**
+ * Semantic confirmation & alert tones that stay harmonious with both Material You
+ * dynamic palettes and the dark/OLED fallback theme.
+ */
+@Immutable
+data class NxSemanticColors(
+    val successContainer: Color = Color(0xFF183A2A),
+    val onSuccessContainer: Color = Color(0xFF8CE6AF),
+    val errorBannerContainer: Color = Color(0xFF2B1519),
+    val errorPillContainer: Color = Color(0xFF531B1C),
+    val onErrorSoft: Color = Color(0xFFFFB4AB),
+    val errorBadgeFill: Color = Color(0xFFF2B8B5),
+    val onErrorBadge: Color = Color(0xFF491216)
+)
+
+val DarkNxSemanticColors = NxSemanticColors()
+val LightNxSemanticColors = NxSemanticColors(
+    successContainer = Color(0xFFD8F5E3),
+    onSuccessContainer = Color(0xFF0D5229),
+    errorBannerContainer = Color(0xFFFFE5E2),
+    errorPillContainer = Color(0xFFFFDAD6),
+    onErrorSoft = Color(0xFF8C1D18),
+    errorBadgeFill = Color(0xFFFFB4AB),
+    onErrorBadge = Color(0xFF5F1412)
+)
+
+val LocalNxSemanticColors = staticCompositionLocalOf { DarkNxSemanticColors }
+
+// Reactive compatibility tokens synced from MaterialTheme.colorScheme in BikerlyTheme.
+// Redesigned screens read MaterialTheme.colorScheme directly; auxiliary screens and
+// sheets inherit the exact same dynamic/OLED palette automatically through these tokens.
 var OledBlack by mutableStateOf(Color(0xFF000000))
-var NxCard by mutableStateOf(Color(0xFF121214))
-var NxField by mutableStateOf(Color(0xFF1B1B1F))
+var NxCard by mutableStateOf(Color(0xFF181C26))
+var NxField by mutableStateOf(Color(0xFF202533))
 var NxSheet by mutableStateOf(Color(0xFF000000))
-var NxElevated by mutableStateOf(Color(0xFF1B1B1F))
+var NxElevated by mutableStateOf(Color(0xFF202533))
 val NxSurface: Color get() = NxCard
 val NxSurfaceElevated: Color get() = NxElevated
 val NxSurfaceSubtle: Color get() = NxField
-var NxBarFill by mutableStateOf(Color(0xF0121214))         // Floating translucent pill bar
-var NxOutline by mutableStateOf(Color(0xFF25252B))
-var NxOutlineStrong by mutableStateOf(Color(0xFF383840))
-var GroupDivider by mutableStateOf(Color(0xFF232329))
+var NxBarFill by mutableStateOf(Color(0xFF181C26))
+var NxOutline by mutableStateOf(Color(0x14FFFFFF))
+var NxOutlineStrong by mutableStateOf(Color(0x1FFFFFFF))
+var GroupDivider by mutableStateOf(Color(0x14FFFFFF))
 
-// Primary Pixel / Material Blue Accent & Cool Semantic Tones (NO ORANGE)
-var NxBlue by mutableStateOf(Color(0xFFA8C7FA))
-var NxBlueSoft by mutableStateOf(Color(0xFF1B2638))
-var NxBlueBright by mutableStateOf(Color(0xFFD3E3FD))
+// Primary Accent & Cool Semantic Tones (NO ORANGE)
+var NxBlue by mutableStateOf(Color(0xFFB4C5FF))
+var NxBlueSoft by mutableStateOf(Color(0xFF27314D))
+var NxBlueBright by mutableStateOf(Color(0xFFDCE4FF))
 
-var NxMint by mutableStateOf(Color(0xFF30D158))            // Confirmed / Resolved / Optimal
-var NxMintSoft by mutableStateOf(Color(0xFF132619))
+var NxMint by mutableStateOf(Color(0xFF8CE6AF))
+var NxMintSoft by mutableStateOf(Color(0xFF183A2A))
 
-var NxCyan by mutableStateOf(Color(0xFF64D2FF))            // Estimated / Approximate / Reserve info
-var NxCyanSoft by mutableStateOf(Color(0xFF122630))
+var NxCyan by mutableStateOf(Color(0xFF7FD7FF))
+var NxCyanSoft by mutableStateOf(Color(0xFF162C38))
 
-var NxIndigo by mutableStateOf(Color(0xFF9E9BFF))          // Insufficient / Pending / Secondary category
-var NxIndigoSoft by mutableStateOf(Color(0xFF1E1D33))
+var NxIndigo by mutableStateOf(Color(0xFFA9A6FF))
+var NxIndigoSoft by mutableStateOf(Color(0xFF22213B))
 
-val NxTeal = Color(0xFF40CBE0)                             // Secondary chart accent
-val NxPurple = Color(0xFFBF5AF2)                           // Expense category accent
+val NxTeal = Color(0xFF40CBE0)
+val NxPurple = Color(0xFFBF5AF2)
 
-var NxRed by mutableStateOf(Color(0xFFFF5449))             // Destructive / Overdue / High severity
-var NxRedSoft by mutableStateOf(Color(0xFF2D1416))
+var NxRed by mutableStateOf(Color(0xFFFFB4AB))
+var NxRedSoft by mutableStateOf(Color(0xFF531B1C))
 
-// Label Hierarchy (high contrast in both OLED dark and light themes)
-var TextPrimary by mutableStateOf(Color(0xFFF1F0F4))
-var TextSecondary by mutableStateOf(Color(0xFFB9B8BF))
-var TextTertiary by mutableStateOf(Color(0xFF8E8E96))
-var TextQuaternary by mutableStateOf(Color(0xFF6F6F78))
+// Label Hierarchy
+var TextPrimary by mutableStateOf(Color(0xFFECEEF5))
+var TextSecondary by mutableStateOf(Color(0xFFA8AEC0))
+var TextTertiary by mutableStateOf(Color(0xFF858C9E))
+var TextQuaternary by mutableStateOf(Color(0xFF6B7285))
 
 // Motorcycle color swatches (NO orange)
 val BikeSwatchPresets = listOf(
@@ -59,71 +91,45 @@ val BikeSwatchPresets = listOf(
     "Azul cobalto" to "#5E5CE6"
 )
 
-/** Switches the whole token set. Default stays pure Negro OLED. */
-fun applyAppearance(
-    dark: Boolean,
-    dynamicPrimary: Color? = null,
-    dynamicPrimaryContainer: Color? = null
-) {
+/** Synchronizes legacy mutable tokens with the active Material 3 ColorScheme. */
+fun syncThemeTokens(scheme: ColorScheme, dark: Boolean, semantic: NxSemanticColors) {
+    OledBlack = scheme.background
+    NxCard = scheme.surfaceContainer
+    NxField = scheme.surfaceContainerHigh
+    NxSheet = scheme.background
+    NxElevated = scheme.surfaceContainerHigh
+    NxBarFill = scheme.surfaceContainerHigh
+
+    // Very subtle accessibility-only outlines (5-8% alpha, never wireframe borders)
+    NxOutline = scheme.onSurface.copy(alpha = 0.06f)
+    NxOutlineStrong = scheme.onSurface.copy(alpha = 0.10f)
+    GroupDivider = scheme.onSurface.copy(alpha = 0.06f)
+
+    NxBlue = scheme.primary
+    NxBlueSoft = scheme.primaryContainer
+    NxBlueBright = scheme.onPrimaryContainer
+
+    NxMint = semantic.onSuccessContainer
+    NxMintSoft = semantic.successContainer
+    NxRed = semantic.onErrorSoft
+    NxRedSoft = semantic.errorPillContainer
+
     if (dark) {
-        OledBlack = Color(0xFF000000)
-        NxCard = Color(0xFF121214)
-        NxField = Color(0xFF1B1B1F)
-        NxSheet = Color(0xFF000000)
-        NxElevated = Color(0xFF1B1B1F)
-        NxBarFill = Color(0xF0121214)
-        NxOutline = Color(0xFF25252B)
-        NxOutlineStrong = Color(0xFF383840)
-        GroupDivider = Color(0xFF232329)
-
-        val primary = dynamicPrimary ?: Color(0xFFA8C7FA)
-        NxBlue = primary
-        NxBlueSoft = dynamicPrimaryContainer ?: lerp(NxCard, primary, 0.16f)
-        NxBlueBright = lerp(primary, Color.White, 0.35f)
-
-        NxMint = Color(0xFF30D158)
-        NxMintSoft = lerp(NxCard, NxMint, 0.15f)
-        NxCyan = Color(0xFF64D2FF)
-        NxCyanSoft = lerp(NxCard, NxCyan, 0.15f)
-        NxIndigo = Color(0xFF9E9BFF)
-        NxIndigoSoft = lerp(NxCard, NxIndigo, 0.16f)
-        NxRed = Color(0xFFFF5449)
-        NxRedSoft = lerp(NxCard, NxRed, 0.17f)
-
-        TextPrimary = Color(0xFFF1F0F4)
-        TextSecondary = Color(0xFFB9B8BF)
-        TextTertiary = Color(0xFF8E8E96)
-        TextQuaternary = Color(0xFF6F6F78)
+        NxCyan = Color(0xFF7FD7FF)
+        NxCyanSoft = lerp(scheme.surfaceContainer, NxCyan, 0.15f)
+        NxIndigo = Color(0xFFA9A6FF)
+        NxIndigoSoft = lerp(scheme.surfaceContainer, NxIndigo, 0.16f)
     } else {
-        OledBlack = Color(0xFFF4F4F6)
-        NxCard = Color(0xFFFFFFFF)
-        NxField = Color(0xFFECEEF3)
-        NxSheet = Color(0xFFF4F4F6)
-        NxElevated = Color(0xFFFFFFFF)
-        NxBarFill = Color(0xF2FFFFFF)
-        NxOutline = Color(0xFFDCDFE7)
-        NxOutlineStrong = Color(0xFFC2C7D4)
-        GroupDivider = Color(0xFFE5E7EE)
-
-        val primary = dynamicPrimary ?: Color(0xFF2B5EA7)
-        NxBlue = primary
-        NxBlueSoft = dynamicPrimaryContainer ?: lerp(Color.White, primary, 0.14f)
-        NxBlueBright = lerp(primary, Color.Black, 0.25f)
-
-        NxMint = Color(0xFF1E8E3E)
-        NxMintSoft = lerp(Color.White, NxMint, 0.13f)
         NxCyan = Color(0xFF0077B6)
-        NxCyanSoft = lerp(Color.White, NxCyan, 0.13f)
+        NxCyanSoft = lerp(scheme.surfaceContainer, NxCyan, 0.13f)
         NxIndigo = Color(0xFF524FD6)
-        NxIndigoSoft = lerp(Color.White, NxIndigo, 0.13f)
-        NxRed = Color(0xFFD92D20)
-        NxRedSoft = lerp(Color.White, NxRed, 0.12f)
-
-        TextPrimary = Color(0xFF1B1C20)
-        TextSecondary = Color(0xFF50545E)
-        TextTertiary = Color(0xFF6B707C)
-        TextQuaternary = Color(0xFF888D99)
+        NxIndigoSoft = lerp(scheme.surfaceContainer, NxIndigo, 0.13f)
     }
+
+    TextPrimary = scheme.onSurface
+    TextSecondary = scheme.onSurfaceVariant
+    TextTertiary = scheme.onSurfaceVariant.copy(alpha = 0.78f)
+    TextQuaternary = scheme.onSurfaceVariant.copy(alpha = 0.60f)
 }
 
 fun parseHexColor(hex: String, fallback: Color = NxMint): Color {

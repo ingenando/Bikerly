@@ -222,7 +222,7 @@ fun NxDropdownField(
                     .let { if (testTag != null) it.testTag(testTag) else it },
                 shape = RoundedCornerShape(20.dp),
                 color = NxSurfaceSubtle,
-                border = BorderStroke(1.dp, if (expanded) accent else NxOutline),
+                border = if (expanded) BorderStroke(1.dp, accent) else null,
                 onClick = { expanded = true }
             ) {
                 Row(
@@ -405,8 +405,7 @@ fun NxSegmentedControl(
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(999.dp),
-        color = NxSurfaceSubtle,
-        border = BorderStroke(1.dp, NxOutline)
+        color = NxSurfaceSubtle
     ) {
         Row(
             modifier = Modifier.padding(5.dp),
@@ -501,7 +500,6 @@ fun <T> NxChoiceChips(
             Surface(
                 shape = RoundedCornerShape(999.dp),
                 color = container,
-                border = if (isSelected) null else BorderStroke(0.75.dp, NxOutline),
                 onClick = { onSelect(option) },
                 modifier = Modifier.heightIn(min = 48.dp)
             ) {
@@ -553,7 +551,6 @@ fun NxToggleCard(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(26.dp),
         color = container,
-        border = if (checked) BorderStroke(1.dp, accent.copy(alpha = 0.4f)) else null,
         onClick = { onCheckedChange(!checked) }
     ) {
         Row(
@@ -669,7 +666,6 @@ fun NxDateField(
                 .heightIn(min = 56.dp),
             shape = RoundedCornerShape(20.dp),
             color = NxSurfaceSubtle,
-            border = BorderStroke(1.dp, NxOutline),
             onClick = { showPicker = true }
         ) {
             Row(

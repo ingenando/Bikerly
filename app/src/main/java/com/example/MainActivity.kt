@@ -56,7 +56,13 @@ class MainActivity : ComponentActivity() {
                 "sistema", "dinamico" -> isSystemInDarkTheme()
                 else -> true
             }
-            BikerlyTheme(darkTheme = darkTheme, dynamicColor = appearanceMode == "dinamico") {
+            val useDynamic = appearanceMode == "oled" || appearanceMode == "dinamico"
+            val useOledBlack = appearanceMode == "oled"
+            BikerlyTheme(
+                darkTheme = darkTheme,
+                dynamicColor = useDynamic,
+                oledBlack = useOledBlack
+            ) {
                 BikerlyApp(
                     shortcutAction = shortcutAction,
                     onShortcutConsumed = { shortcutAction = null },

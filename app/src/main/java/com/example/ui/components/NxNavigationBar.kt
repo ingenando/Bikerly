@@ -4,7 +4,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -46,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -53,11 +53,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.ui.theme.NxBarFill
-import com.example.ui.theme.NxBlue
-import com.example.ui.theme.NxBlueSoft
-import com.example.ui.theme.NxOutline
-import com.example.ui.theme.TextSecondary
 
 enum class BikerlyTab(
     val label: String,
@@ -74,18 +69,31 @@ enum class BikerlyTab(
     RECORDING("Grabando", Icons.Rounded.RadioButtonChecked, Icons.Outlined.RadioButtonChecked, "tab_recording", inBar = false)
 }
 
-/** Floating expressive pill navigation bar matching Lector NX's MainNavigation. */
+/**
+ * 100% opaque floating Material 3 Expressive dock without wireframe borders.
+ * Sits over a subtle bottom scrim so scrolled content never bleeds through.
+ */
 @Composable
 fun NxNavigationBar(
     selectedTab: BikerlyTab,
     onTabSelected: (BikerlyTab) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val scheme = MaterialTheme.colorScheme
     Box(
         modifier = modifier
             .fillMaxWidth()
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        Color.Transparent,
+                        scheme.background.copy(alpha = 0.86f),
+                        scheme.background
+                    )
+                )
+            )
             .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center
     ) {
         Surface(
@@ -93,40 +101,44 @@ fun NxNavigationBar(
                 .widthIn(max = 520.dp)
                 .fillMaxWidth(),
             shape = RoundedCornerShape(36.dp),
-            color = NxBarFill,
-            border = BorderStroke(0.75.dp, NxOutline.copy(alpha = 0.85f)),
-            shadowElevation = 12.dp
+            color = scheme.surfaceContainerHigh,
+            shadowElevation = 10.dp
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 72.dp)
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                    .heightIn(min = 74.dp)
+                    .padding(horizontal = 8.dp, vertical = 7.dp),
                 horizontalArrangement = Arrangement.SpaceAround,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 BikerlyTab.entries.filter { it.inBar }.forEach { tab ->
                     val selected = tab == selectedTab
-                    val contentTint by animateColorAsState(
-                        targetValue = if (selected) NxBlue else TextSecondary,
-                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                        label = "tabTint"
-                    )
                     val pillBg by animateColorAsState(
-                        targetValue = if (selected) NxBlueSoft else Color.Transparent,
+                        targetValue = if (selected) scheme.primary else Color.Transparent,
                         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                        label = "tabPill"
+                        label = "dockPillBg"
+                    )
+                    val iconTint by animateColorAsState(
+                        targetValue = if (selected) scheme.onPrimary else scheme.onSurfaceVariant,
+                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                        label = "dockIconTint"
+                    )
+                    val labelTint by animateColorAsState(
+                        targetValue = if (selected) scheme.primary else scheme.onSurfaceVariant,
+                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                        label = "dockLabelTint"
                     )
                     val scale by animateFloatAsState(
-                        targetValue = if (selected) 1.06f else 1f,
+                        targetValue = if (selected) 1.05f else 1f,
                         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
-                        label = "tabScale"
+                        label = "dockScale"
                     )
 
                     Column(
                         modifier = Modifier
                             .weight(1f)
-                            .heightIn(min = 56.dp)
+                            .heightIn(min = 58.dp)
                             .testTag(tab.tag)
                             .clip(RoundedCornerShape(26.dp))
                             .clickable(
@@ -134,7 +146,7 @@ fun NxNavigationBar(
                                 indication = null,
                                 onClick = { onTabSelected(tab) }
                             )
-                            .padding(vertical = 4.dp, horizontal = 2.dp),
+                            .padding(vertical = 3.dp, horizontal = 2.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
@@ -142,13 +154,13 @@ fun NxNavigationBar(
                             modifier = Modifier
                                 .clip(CircleShape)
                                 .background(pillBg)
-                                .padding(horizontal = 14.dp, vertical = 5.dp),
+                                .padding(horizontal = 16.dp, vertical = 6.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
                                 contentDescription = tab.label,
-                                tint = contentTint,
+                                tint = iconTint,
                                 modifier = Modifier
                                     .size(22.dp)
                                     .scale(scale)
@@ -162,7 +174,7 @@ fun NxNavigationBar(
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                 letterSpacing = 0.sp
                             ),
-                            color = contentTint,
+                            color = labelTint,
                             maxLines = 1,
                             softWrap = false,
                             overflow = TextOverflow.Ellipsis
