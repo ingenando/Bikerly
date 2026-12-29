@@ -29,10 +29,10 @@ val BikerlyShapes = Shapes(
 )
 
 private fun fallbackDarkColorScheme(oledBlack: Boolean): ColorScheme = darkColorScheme(
-    primary = Color(0xFFB4C5FF),
-    onPrimary = Color(0xFF0E1E40),
-    primaryContainer = Color(0xFF27365E),
-    onPrimaryContainer = Color(0xFFDCE4FF),
+    primary = Color(0xFFA8C7FA),
+    onPrimary = Color(0xFF062E6F),
+    primaryContainer = Color(0xFF1F3760),
+    onPrimaryContainer = Color(0xFFD3E3FD),
     secondary = Color(0xFFBEC6DC),
     onSecondary = Color(0xFF283041),
     secondaryContainer = Color(0xFF272D3D),

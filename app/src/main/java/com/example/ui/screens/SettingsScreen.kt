@@ -69,12 +69,14 @@ import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SettingsBrightness
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.TwoWheeler
@@ -140,6 +142,8 @@ import com.example.ui.components.rememberLoggedLazyListState
 import com.example.ui.state.BikerlyUiState
 import com.example.ui.theme.HomeLayoutStyle
 import com.example.ui.theme.LocalNxSemanticColors
+import com.example.ui.theme.SpeedometerDefaults
+import com.example.ui.theme.SpeedometerStyle
 import com.example.update.ReleaseEntry
 import com.example.update.ReleaseFeedResult
 import com.example.update.ReleaseNotesStore
@@ -176,6 +180,11 @@ fun SettingsScreen(
     onAppearanceChange: (String) -> Unit = {},
     homeLayoutStyle: HomeLayoutStyle = HomeLayoutStyle.DESTACADA,
     onHomeLayoutStyleChange: (HomeLayoutStyle) -> Unit = {},
+    speedometerStyle: SpeedometerStyle = SpeedometerStyle.ARCO,
+    onSpeedometerStyleChange: (SpeedometerStyle) -> Unit = {},
+    speedometerMaxKmh: Int = SpeedometerDefaults.DEFAULT_MAX_SPEED_KMH,
+    speedometerMaxUserSet: Boolean = false,
+    onSpeedometerMaxKmhChange: (Int) -> Unit = {},
     openUpdatesRequest: Boolean = false,
     onOpenUpdatesConsumed: () -> Unit = {},
     openChangelogRequest: Boolean = false,
@@ -204,6 +213,32 @@ fun SettingsScreen(
     var systemSettingsFeedback by remember { mutableStateOf<String?>(null) }
     var confirmDriveRestore by remember { mutableStateOf(false) }
     var confirmDriveDisconnect by remember { mutableStateOf(false) }
+    var cloudBackups by remember { mutableStateOf<List<DriveBackup.CloudBackupEntry>>(emptyList()) }
+    var cloudBackupsLoading by remember { mutableStateOf(false) }
+    var cloudBackupsError by remember { mutableStateOf<String?>(null) }
+    var pendingBackupPreview by remember { mutableStateOf<DriveBackup.BackupPreview?>(null) }
+
+    fun loadCloudBackups() {
+        if (!driveState.connected || cloudBackupsLoading) return
+        cloudBackupsLoading = true
+        cloudBackupsError = null
+        scope.launch {
+            runCatching { DriveBackup.listCloudBackups(context) }
+                .onSuccess { list ->
+                    cloudBackups = list
+                }
+                .onFailure { e ->
+                    cloudBackupsError = DriveBackup.friendlyError(e)
+                }
+            cloudBackupsLoading = false
+        }
+    }
+
+    LaunchedEffect(settingsPage, driveState.connected) {
+        if (settingsPage == "Respaldo" && driveState.connected) {
+            loadCloudBackups()
+        }
+    }
 
     fun refreshDrive() {
         driveState = DriveBackup.state(context)
@@ -1141,12 +1176,140 @@ fun SettingsScreen(
                                     }
                                 }
                             }
+                            item {
+                                Column {
+                                    GroupCaption("ESTILO DE VELOCÍMETRO")
+                                    val styles = SpeedometerStyle.entries
+                                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        styles.forEachIndexed { index, style ->
+                                            val selected = speedometerStyle == style
+                                            SegmentedSettingsRow(
+                                                title = style.label,
+                                                subtitle = style.subtitle,
+                                                subtitleMaxLines = 2,
+                                                index = index,
+                                                count = styles.size,
+                                                leadingIcon = Icons.Rounded.Speed,
+                                                leadingTint = if (selected) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
+                                                leadingBg = if (selected) scheme.primaryContainer else scheme.surfaceContainerHigh,
+                                                showChevron = false,
+                                                onClick = { onSpeedometerStyleChange(style) },
+                                                testTag = "speedometer_style_${style.storageKey}",
+                                                trailingContent = if (selected) {
+                                                    {
+                                                        Icon(
+                                                            imageVector = Icons.Rounded.CheckCircle,
+                                                            contentDescription = "Seleccionado",
+                                                            tint = scheme.primary,
+                                                            modifier = Modifier.size(24.dp)
+                                                        )
+                                                    }
+                                                } else null
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            item {
+                                val suggestedMax = SpeedometerDefaults.suggestedMaxSpeed(
+                                    brand = bike?.brand,
+                                    model = bike?.model,
+                                    displacementCc = bike?.displacementCc
+                                )
+                                Column {
+                                    GroupCaption("VELOCIDAD MÁXIMA DEL VELOCÍMETRO")
+                                    Surface(
+                                        shape = RoundedCornerShape(26.dp),
+                                        color = scheme.surfaceContainer,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(16.dp),
+                                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                SpeedometerDefaults.MAX_SPEED_OPTIONS.forEach { opt ->
+                                                    val selected = speedometerMaxKmh == opt
+                                                    Surface(
+                                                        shape = CircleShape,
+                                                        color = if (selected) scheme.primary else scheme.surfaceContainerHigh,
+                                                        onClick = { onSpeedometerMaxKmhChange(opt) },
+                                                        modifier = Modifier
+                                                            .weight(1f)
+                                                            .heightIn(min = 48.dp)
+                                                            .testTag("speedometer_max_$opt")
+                                                    ) {
+                                                        Box(contentAlignment = Alignment.Center) {
+                                                            Text(
+                                                                text = "$opt",
+                                                                style = MaterialTheme.typography.labelLarge.copy(
+                                                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                                    fontFeatureSettings = "tnum"
+                                                                ),
+                                                                color = if (selected) scheme.onPrimary else scheme.onSurface,
+                                                                maxLines = 1
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                            val bikeHint = if (bike != null) {
+                                                val label = listOf(bike.brand, bike.model)
+                                                    .filter { it.isNotBlank() }
+                                                    .joinToString(" ")
+                                                    .ifBlank { bike.nickname }
+                                                "Sugerencia para $label (${bike.displacementCc} cc): $suggestedMax km/h"
+                                            } else {
+                                                "Sugerencia inicial: $suggestedMax km/h"
+                                            }
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                Text(
+                                                    text = if (speedometerMaxUserSet) "$bikeHint · editable" else "$bikeHint · activa",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = scheme.onSurfaceVariant,
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                                if (speedometerMaxKmh != suggestedMax) {
+                                                    Spacer(Modifier.width(8.dp))
+                                                    Surface(
+                                                        shape = CircleShape,
+                                                        color = scheme.primaryContainer,
+                                                        onClick = { onSpeedometerMaxKmhChange(suggestedMax) },
+                                                        modifier = Modifier.heightIn(min = 40.dp)
+                                                    ) {
+                                                        Box(
+                                                            contentAlignment = Alignment.Center,
+                                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                                        ) {
+                                                            Text(
+                                                                text = "Usar $suggestedMax",
+                                                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                                                color = scheme.onPrimaryContainer
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
 
                         "Respaldo" -> {
+                            // SECCIÓN 1: RESPALDO EN LA NUBE (GOOGLE DRIVE)
                             item {
                                 Column {
-                                    GroupCaption("GOOGLE DRIVE")
+                                    GroupCaption("RESPALDO EN LA NUBE")
                                     val driveRows = if (driveState.connected) 3 else 1
                                     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                         SegmentedSettingsRow(
@@ -1154,7 +1317,7 @@ fun SettingsScreen(
                                             subtitle = when {
                                                 driveBusy -> "Trabajando…"
                                                 driveState.connected -> driveState.email ?: "Carpeta privada de la app"
-                                                else -> "Guarda tu respaldo en tu carpeta privada"
+                                                else -> "Guarda copias por dispositivo en tu carpeta privada"
                                             },
                                             index = 0,
                                             count = driveRows,
@@ -1170,11 +1333,11 @@ fun SettingsScreen(
                                         )
                                         if (driveState.connected) {
                                             SegmentedSettingsRow(
-                                                title = "Respaldar ahora",
+                                                title = "Respaldar este dispositivo",
                                                 subtitle = if (driveState.lastBackupAt > 0) {
-                                                    "Último: " + SimpleDateFormat("d MMM, HH:mm", Locale("es", "MX"))
+                                                    "${DriveBackup.currentDeviceName()} · " + SimpleDateFormat("d MMM, HH:mm", Locale("es", "MX"))
                                                         .format(Date(driveState.lastBackupAt))
-                                                } else "Todavía sin respaldo",
+                                                } else "${DriveBackup.currentDeviceName()} · v${BuildConfig.VERSION_NAME}",
                                                 index = 1,
                                                 count = driveRows,
                                                 leadingIcon = Icons.Rounded.CloudUpload,
@@ -1189,6 +1352,7 @@ fun SettingsScreen(
                                                                 DriveBackup.backupNow(context, onExportBackupJson())
                                                             }.onSuccess {
                                                                 refreshDrive()
+                                                                loadCloudBackups()
                                                                 onShowStatus("Respaldo guardado en Drive")
                                                             }.onFailure { e ->
                                                                 refreshDrive()
@@ -1202,27 +1366,167 @@ fun SettingsScreen(
                                                 testTag = "settings_drive_backup_now_row"
                                             )
                                             SegmentedSettingsRow(
-                                                title = "Restaurar último respaldo",
-                                                subtitle = "Reemplaza datos locales con tu copia de Drive",
+                                                title = "Descargar lo más reciente",
+                                                subtitle = "Muestra vista previa antes de reemplazar datos locales",
                                                 index = 2,
                                                 count = driveRows,
                                                 leadingIcon = Icons.Rounded.FileDownload,
                                                 leadingTint = scheme.onPrimaryContainer,
                                                 leadingBg = scheme.primaryContainer,
-                                                onClick = { if (!driveBusy) confirmDriveRestore = true },
+                                                onClick = {
+                                                    if (!driveBusy) {
+                                                        driveBusy = true
+                                                        processingLabel = "Preparando vista previa…"
+                                                        scope.launch {
+                                                            runCatching {
+                                                                DriveBackup.downloadLatestForPreview(context)
+                                                            }.onSuccess { preview ->
+                                                                pendingBackupPreview = preview
+                                                            }.onFailure { e ->
+                                                                refreshDrive()
+                                                                onShowStatus(driveError(e))
+                                                            }
+                                                            driveBusy = false
+                                                            processingLabel = null
+                                                        }
+                                                    }
+                                                },
                                                 testTag = "settings_drive_restore_row"
                                             )
                                         }
                                     }
                                 }
                             }
+
+                            if (driveState.connected) {
+                                item {
+                                    Column {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            GroupCaption("HISTORIAL EN LA NUBE")
+                                            Surface(
+                                                shape = CircleShape,
+                                                color = scheme.surfaceContainerHigh,
+                                                enabled = !cloudBackupsLoading,
+                                                onClick = { loadCloudBackups() },
+                                                modifier = Modifier.heightIn(min = 40.dp)
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.Refresh,
+                                                        contentDescription = "Actualizar historial",
+                                                        tint = scheme.primary,
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
+                                                    Text(
+                                                        text = "Actualizar",
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        color = scheme.primary
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        when {
+                                            cloudBackupsLoading && cloudBackups.isEmpty() -> {
+                                                NxCard(containerColor = scheme.surfaceContainer) {
+                                                    Row(
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                                    ) {
+                                                        NxWavyCircularProgressIndicator(
+                                                            size = 28.dp,
+                                                            strokeWidth = 3.dp,
+                                                            amplitude = 1.6.dp,
+                                                            waveCount = 8,
+                                                            color = scheme.primary
+                                                        )
+                                                        Text(
+                                                            text = "Cargando historial de respaldos…",
+                                                            style = MaterialTheme.typography.bodyMedium,
+                                                            color = scheme.onSurfaceVariant
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                            cloudBackupsError != null && cloudBackups.isEmpty() -> {
+                                                NxCard(containerColor = scheme.surfaceContainer) {
+                                                    Text(
+                                                        text = cloudBackupsError ?: "No se pudo consultar el historial.",
+                                                        style = MaterialTheme.typography.bodyMedium,
+                                                        color = scheme.onSurfaceVariant
+                                                    )
+                                                }
+                                            }
+                                            cloudBackups.isEmpty() -> {
+                                                NxCard(containerColor = scheme.surfaceContainer) {
+                                                    Text(
+                                                        text = "Aún no hay copias en Google Drive. Toca «Respaldar este dispositivo» para crear la primera.",
+                                                        style = MaterialTheme.typography.bodyMedium,
+                                                        color = scheme.onSurfaceVariant
+                                                    )
+                                                }
+                                            }
+                                            else -> {
+                                                val dateFmt = remember { SimpleDateFormat("d MMM yyyy · HH:mm", Locale.forLanguageTag("es-MX")) }
+                                                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                    cloudBackups.forEachIndexed { idx, entry ->
+                                                        val whenText = if (entry.modifiedTimeMillis > 0L) {
+                                                            dateFmt.format(Date(entry.modifiedTimeMillis))
+                                                        } else {
+                                                            "Fecha desconocida"
+                                                        }
+                                                        val verText = if (entry.appVersion != "—") "v${entry.appVersion}" else "Sin versión"
+                                                        SegmentedSettingsRow(
+                                                            title = entry.deviceName,
+                                                            subtitle = "$whenText · $verText",
+                                                            index = idx,
+                                                            count = cloudBackups.size,
+                                                            leadingIcon = Icons.Rounded.PhoneAndroid,
+                                                            leadingTint = if (entry.isCurrentDevice) semantic.onSuccessContainer else scheme.onPrimaryContainer,
+                                                            leadingBg = if (entry.isCurrentDevice) semantic.successContainer else scheme.primaryContainer,
+                                                            trailingContent = if (entry.isCurrentDevice) {
+                                                                { StatusPill("Este", semantic.onSuccessContainer, semantic.successContainer) }
+                                                            } else null,
+                                                            onClick = {
+                                                                if (!driveBusy) {
+                                                                    driveBusy = true
+                                                                    processingLabel = "Descargando vista previa…"
+                                                                    scope.launch {
+                                                                        runCatching {
+                                                                            DriveBackup.downloadBackupForPreview(context, entry)
+                                                                        }.onSuccess { preview ->
+                                                                            pendingBackupPreview = preview
+                                                                        }.onFailure { e ->
+                                                                            onShowStatus(driveError(e))
+                                                                        }
+                                                                        driveBusy = false
+                                                                        processingLabel = null
+                                                                    }
+                                                                }
+                                                            }
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
                             item {
                                 NxToggleCard(
-                                    title = "Respaldo diario automático",
+                                    title = "Subida diaria automática",
                                     subtitle = if (driveState.connected) {
-                                        "Se guarda en segundo plano en tu Drive privado"
+                                        "Solo sube copias a Drive · nunca pisa tus datos locales"
                                     } else {
-                                        "Conecta Google Drive primero para activarlo"
+                                        "Conecta Google Drive primero para activarla"
                                     },
                                     icon = Icons.Rounded.AutoAwesome,
                                     checked = autoDrive && driveState.connected,
@@ -1245,18 +1549,20 @@ fun SettingsScreen(
                                     )
                                 }
                             }
+
+                            // SECCIÓN 2: RESPALDO LOCAL (ARCHIVO JSON)
                             item {
                                 Column {
-                                    GroupCaption("ARCHIVO LOCAL")
+                                    GroupCaption("RESPALDO LOCAL")
                                     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                         SegmentedSettingsRow(
                                             title = "Guardar respaldo en archivo",
-                                            subtitle = "Exporta un archivo JSON a tu teléfono",
+                                            subtitle = "Exporta un archivo JSON en tu teléfono",
                                             index = 0,
                                             count = 2,
                                             leadingIcon = Icons.Rounded.CloudUpload,
-                                            leadingTint = scheme.onPrimaryContainer,
-                                            leadingBg = scheme.primaryContainer,
+                                            leadingTint = scheme.onSecondaryContainer,
+                                            leadingBg = scheme.secondaryContainer,
                                             onClick = { exportLauncher.launch("copiloto-nx-respaldo.json") },
                                             testTag = "settings_export_backup_row"
                                         )
@@ -1266,8 +1572,8 @@ fun SettingsScreen(
                                             index = 1,
                                             count = 2,
                                             leadingIcon = Icons.Rounded.FileDownload,
-                                            leadingTint = scheme.onPrimaryContainer,
-                                            leadingBg = scheme.primaryContainer,
+                                            leadingTint = scheme.onSecondaryContainer,
+                                            leadingBg = scheme.secondaryContainer,
                                             onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
                                             testTag = "settings_import_backup_row"
                                         )
@@ -1278,7 +1584,7 @@ fun SettingsScreen(
                                 item {
                                     SegmentedSettingsRow(
                                         title = "Desconectar Google Drive",
-                                        subtitle = "Apaga el respaldo diario y revoca el permiso",
+                                        subtitle = "Apaga la subida diaria y desconecta esta cuenta",
                                         index = 0,
                                         count = 1,
                                         leadingIcon = Icons.Rounded.Lock,
@@ -2107,6 +2413,142 @@ fun SettingsScreen(
             dismissButton = {
                 TextButton(onClick = { confirmDownload = false }) {
                     Text("Ahora no", color = scheme.onSurfaceVariant)
+                }
+            }
+        )
+    }
+
+    pendingBackupPreview?.let { preview ->
+        val entry = preview.entry
+        val dateText = remember(preview.exportedAtMillis, entry?.modifiedTimeMillis) {
+            val ms = entry?.modifiedTimeMillis?.takeIf { it > 0L } ?: preview.exportedAtMillis
+            if (ms > 0L) {
+                SimpleDateFormat("d MMM yyyy · HH:mm", Locale.forLanguageTag("es-MX")).format(Date(ms))
+            } else {
+                "Fecha desconocida"
+            }
+        }
+        AlertDialog(
+            onDismissRequest = { if (!driveBusy) pendingBackupPreview = null },
+            containerColor = scheme.surfaceContainerHigh,
+            shape = RoundedCornerShape(28.dp),
+            icon = {
+                NxIconBadge(
+                    icon = Icons.Rounded.FileDownload,
+                    tint = scheme.onPrimaryContainer,
+                    backgroundColor = scheme.primaryContainer,
+                    size = 48.dp,
+                    iconSize = 24.dp
+                )
+            },
+            title = {
+                Text(
+                    text = "Vista previa del respaldo",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = scheme.onSurface
+                )
+            },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = scheme.surfaceContainer,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = entry?.deviceName ?: "Respaldo de Drive",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = scheme.onSurface
+                            )
+                            Text(
+                                text = "$dateText · ${if (!entry?.appVersion.isNullOrBlank() && entry?.appVersion != "—") "v${entry?.appVersion}" else "Versión no registrada"}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = scheme.onSurfaceVariant
+                            )
+                            preview.primaryBikeName?.let { bName ->
+                                val odoPart = preview.odometerKm?.let { " · ${Formatters.km(it)}" }.orEmpty()
+                                Text(
+                                    text = "Moto principal: $bName$odoPart",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = scheme.primary
+                                )
+                            }
+                        }
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = scheme.surfaceContainer,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = "Contenido de esta copia",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = scheme.onSurface
+                            )
+                            Text(
+                                text = "• Motos: ${preview.bikeCount}\n" +
+                                    "• Viajes: ${preview.tripCount}\n" +
+                                    "• Cargas de gasolina: ${preview.fuelCount}\n" +
+                                    "• Servicios y recordatorios: ${preview.serviceCount} / ${preview.reminderCount}\n" +
+                                    "• Gastos y documentos: ${preview.expenseCount} / ${preview.documentCount}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = scheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = "Al confirmar, se reemplazarán los datos locales actuales de este teléfono por los de esta copia. Ningún dato se sobrescribe hasta que confirmes.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = semantic.onErrorSoft
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !driveBusy,
+                    onClick = {
+                        val chosen = preview
+                        pendingBackupPreview = null
+                        driveBusy = true
+                        processingLabel = "Restaurando copia…"
+                        scope.launch {
+                            runCatching {
+                                onImportBackupJson(chosen.rawJson)
+                                DriveBackup.markRestored(context, chosen.entry?.deviceName)
+                            }.onSuccess {
+                                refreshDrive()
+                                onShowStatus("Respaldo restaurado correctamente")
+                            }.onFailure { e ->
+                                refreshDrive()
+                                onShowStatus(driveError(e))
+                            }
+                            driveBusy = false
+                            processingLabel = null
+                        }
+                    }
+                ) {
+                    Text("Confirmar y restaurar", color = semantic.onErrorSoft, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !driveBusy,
+                    onClick = { pendingBackupPreview = null }
+                ) {
+                    Text("Cancelar", color = scheme.onSurfaceVariant)
                 }
             }
         )

@@ -2,6 +2,7 @@ package com.example.backup
 
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -9,6 +10,7 @@ import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import com.example.BuildConfig
 import com.example.data.BikerlyDatabase
 import com.example.data.BikerlyRepository
 import com.example.data.PreferencesManager
@@ -23,25 +25,31 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.TimeZone
+import java.util.UUID
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
+import org.json.JSONObject
 
 /**
  * Respaldo real en Google Drive, carpeta privada de la app (appDataFolder).
  *
- * Autorización moderna con AuthorizationClient y un solo alcance:
- * https://www.googleapis.com/auth/drive.appdata
- * El cliente OAuth Android se reconoce por paquete + SHA-1 de firma; no hay
- * client secret en la app ni en el repositorio. El JSON es el mismo formato
- * del respaldo manual. Las fotos de documentos/recibos no viajan en el JSON.
+ * - Guarda respaldos por dispositivo con metadatos (`deviceName`, `deviceId`, `appVersion`)
+ *   sin sobrescribir copias de otros dispositivos.
+ * - Mantiene compatibilidad total con respaldos heredados (`copiloto-nx-respaldo.json`).
+ * - Permite listar el historial en la nube y descargar cualquier respaldo (o el más reciente)
+ *   para mostrar vista previa antes de reemplazar datos locales. Nunca restaura en silencio.
  */
 object DriveBackup {
     const val SCOPE = "https://www.googleapis.com/auth/drive.appdata"
-    private const val FILE_NAME = "copiloto-nx-respaldo.json"
+    private const val LEGACY_FILE_NAME = "copiloto-nx-respaldo.json"
+    private const val FILE_PREFIX = "copiloto-nx-backup-"
     private const val PREFS = "drive_backup"
     private const val KEY_AUTO = "auto_daily"
     private const val KEY_CONNECTED = "connected"
@@ -49,6 +57,7 @@ object DriveBackup {
     private const val KEY_LAST_BACKUP = "last_backup_at"
     private const val KEY_LAST_RESTORE = "last_restore_at"
     private const val KEY_LAST_STATUS = "last_status"
+    private const val KEY_DEVICE_ID = "device_uuid"
     private const val WORK_NAME = "copiloto-drive-daily-backup"
 
     class AuthRequiredException : Exception("Conecta Google Drive para continuar")
@@ -87,8 +96,54 @@ object DriveBackup {
         val lastStatus: String?
     )
 
+    data class CloudBackupEntry(
+        val fileId: String,
+        val name: String,
+        val modifiedTimeMillis: Long,
+        val sizeBytes: Long,
+        val deviceName: String,
+        val deviceId: String,
+        val appVersion: String,
+        val isCurrentDevice: Boolean
+    )
+
+    data class BackupPreview(
+        val entry: CloudBackupEntry?,
+        val rawJson: String,
+        val bikeCount: Int,
+        val primaryBikeName: String?,
+        val odometerKm: Double?,
+        val fuelCount: Int,
+        val tripCount: Int,
+        val serviceCount: Int,
+        val reminderCount: Int,
+        val expenseCount: Int,
+        val documentCount: Int,
+        val exportedAtMillis: Long
+    )
+
     private fun prefs(context: Context) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    fun currentDeviceName(): String {
+        val mfg = Build.MANUFACTURER.orEmpty().trim()
+        val model = Build.MODEL.orEmpty().trim()
+        val combined = when {
+            model.startsWith(mfg, ignoreCase = true) -> model
+            mfg.isNotBlank() && model.isNotBlank() -> "$mfg $model"
+            else -> model.ifBlank { mfg }.ifBlank { "Dispositivo Android" }
+        }
+        return combined.replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.getDefault()) else it.toString() }
+    }
+
+    fun deviceId(context: Context): String {
+        val p = prefs(context)
+        val existing = p.getString(KEY_DEVICE_ID, null)
+        if (!existing.isNullOrBlank()) return existing
+        val generated = UUID.randomUUID().toString().take(12)
+        p.edit().putString(KEY_DEVICE_ID, generated).apply()
+        return generated
+    }
 
     fun state(context: Context): DriveState {
         val p = prefs(context)
@@ -152,10 +207,6 @@ object DriveBackup {
     }
 
     suspend fun disconnect(context: Context): DriveState {
-        // La versión de Play Services usada no expone una API de revocación
-        // compatible en AuthorizationClient. Desconectar limpia el estado
-        // local y cancela el respaldo diario; el permiso puede revocarse
-        // manualmente desde la cuenta de Google si el usuario lo desea.
         setAutoEnabled(context, false)
         prefs(context).edit()
             .putBoolean(KEY_CONNECTED, false)
@@ -166,13 +217,19 @@ object DriveBackup {
         return state(context)
     }
 
+    /**
+     * Sube un respaldo nuevo identificado por dispositivo, fecha y versión de la app.
+     * No borra ni sobrescribe respaldos de otros teléfonos.
+     */
     suspend fun backupNow(context: Context, json: String): DriveState {
         return try {
             val token = accessToken(context)
-            upload(token, json)
+            val devId = deviceId(context)
+            val devName = currentDeviceName()
+            uploadDeviceSnapshot(token, json, devId, devName, BuildConfig.VERSION_NAME)
             prefs(context).edit()
                 .putLong(KEY_LAST_BACKUP, System.currentTimeMillis())
-                .putString(KEY_LAST_STATUS, "Respaldo guardado en Drive")
+                .putString(KEY_LAST_STATUS, "Respaldo guardado en Drive ($devName)")
                 .apply()
             AppLog.log("drive", "respaldo subido bytes=${json.toByteArray(Charsets.UTF_8).size}")
             state(context)
@@ -182,22 +239,97 @@ object DriveBackup {
         }
     }
 
-    suspend fun downloadLatest(context: Context): String {
+    /** Lista el historial de respaldos en la nube (por dispositivo y heredados), más reciente primero. */
+    suspend fun listCloudBackups(context: Context): List<CloudBackupEntry> {
         return try {
             val token = accessToken(context)
-            val file = findBackupFile(token)
-                ?: throw DriveException("Todavía no hay respaldo en Drive")
-            val text = download(token, file.id)
-            prefs(context).edit()
-                .putLong(KEY_LAST_RESTORE, System.currentTimeMillis())
-                .putString(KEY_LAST_STATUS, "Último respaldo descargado")
-                .apply()
-            AppLog.log("drive", "respaldo descargado bytes=${text.toByteArray(Charsets.UTF_8).size}")
-            text
+            val currentDevId = deviceId(context)
+            fetchCloudBackups(token, currentDevId)
         } catch (e: Exception) {
-            recordError(context, "restauración", e)
+            recordError(context, "historial", e)
             throw e
         }
+    }
+
+    /** Descarga un respaldo específico y construye su vista previa sin sobrescribir datos locales. */
+    suspend fun downloadBackupForPreview(context: Context, entry: CloudBackupEntry): BackupPreview {
+        return try {
+            val token = accessToken(context)
+            val text = download(token, entry.fileId)
+            parseBackupPreview(text, entry)
+        } catch (e: Exception) {
+            recordError(context, "vista previa", e)
+            throw e
+        }
+    }
+
+    /** Descarga el respaldo más reciente disponible en Drive para mostrar vista previa antes de restaurar. */
+    suspend fun downloadLatestForPreview(context: Context): BackupPreview {
+        return try {
+            val token = accessToken(context)
+            val currentDevId = deviceId(context)
+            val list = fetchCloudBackups(token, currentDevId)
+            val latest = list.firstOrNull()
+                ?: throw DriveException("Todavía no hay respaldos guardados en Drive")
+            val text = download(token, latest.fileId)
+            parseBackupPreview(text, latest)
+        } catch (e: Exception) {
+            recordError(context, "descarga", e)
+            throw e
+        }
+    }
+
+    /** Marca localmente la fecha de restauración tras confirmación explícita del usuario. */
+    fun markRestored(context: Context, deviceLabel: String? = null) {
+        prefs(context).edit()
+            .putLong(KEY_LAST_RESTORE, System.currentTimeMillis())
+            .putString(
+                KEY_LAST_STATUS,
+                if (!deviceLabel.isNullOrBlank()) "Restaurado desde $deviceLabel" else "Respaldo de Drive restaurado"
+            )
+            .apply()
+    }
+
+    /** Mantiene compatibilidad directa con llamadas anteriores. */
+    suspend fun downloadLatest(context: Context): String {
+        val preview = downloadLatestForPreview(context)
+        markRestored(context, preview.entry?.deviceName)
+        return preview.rawJson
+    }
+
+    /** Parsea un JSON de respaldo para construir una vista previa legible antes de restaurar. */
+    fun parseBackupPreview(rawJson: String, entry: CloudBackupEntry? = null): BackupPreview {
+        val root = JSONObject(rawJson)
+        val bikesArr = root.optJSONArray("bikes")
+        val primaryBike = root.optJSONObject("bike") ?: bikesArr?.optJSONObject(0)
+        val bikeCount = when {
+            bikesArr != null && bikesArr.length() > 0 -> bikesArr.length()
+            primaryBike != null -> 1
+            else -> 0
+        }
+        val bikeName = primaryBike?.let { b ->
+            val nick = b.optString("nickname").trim()
+            val brandModel = listOf(b.optString("brand"), b.optString("model"))
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .joinToString(" ")
+            nick.ifBlank { brandModel }.ifBlank { null }
+        }
+        val odometer = primaryBike?.optDouble("odometerKm")?.takeIf { !it.isNaN() && it >= 0.0 }
+        return BackupPreview(
+            entry = entry,
+            rawJson = rawJson,
+            bikeCount = bikeCount,
+            primaryBikeName = bikeName,
+            odometerKm = odometer,
+            fuelCount = root.optJSONArray("fuelLogs")?.length() ?: 0,
+            tripCount = root.optJSONArray("trips")?.length() ?: 0,
+            serviceCount = root.optJSONArray("serviceLogs")?.length() ?: 0,
+            reminderCount = root.optJSONArray("reminders")?.length() ?: 0,
+            expenseCount = root.optJSONArray("expenses")?.length() ?: 0,
+            documentCount = root.optJSONArray("documents")?.length() ?: 0,
+            exportedAtMillis = root.optLong("exportedAtMillis", entry?.modifiedTimeMillis ?: 0L)
+        )
     }
 
     private suspend fun accessToken(context: Context): String {
@@ -219,8 +351,6 @@ object DriveBackup {
         )
     }
 
-    private data class DriveFile(val id: String)
-
     private suspend fun fetchAccountEmail(token: String): String? = withContext(Dispatchers.IO) {
         runCatching {
             val body = http(
@@ -228,57 +358,96 @@ object DriveBackup {
                 url = "https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)",
                 token = token
             )
-            Regex("\"emailAddress\"\\s*:\\s*\"([^\"]+)\"").find(body)?.groupValues?.getOrNull(1)
+            JSONObject(body).optJSONObject("user")?.optString("emailAddress")?.takeIf { it.isNotBlank() }
         }.getOrNull()
     }
 
-    private suspend fun findBackupFile(token: String): DriveFile? = withContext(Dispatchers.IO) {
+    private suspend fun fetchCloudBackups(
+        token: String,
+        currentDeviceId: String
+    ): List<CloudBackupEntry> = withContext(Dispatchers.IO) {
         val query = URLEncoder.encode(
-            "name = '$FILE_NAME' and 'appDataFolder' in parents and trashed = false",
+            "'appDataFolder' in parents and trashed = false",
             "UTF-8"
         )
         val body = http(
             method = "GET",
             url = "https://www.googleapis.com/drive/v3/files?q=$query&spaces=appDataFolder" +
-                "&fields=files(id,name,modifiedTime,size)&orderBy=modifiedTime%20desc&pageSize=1",
+                "&fields=files(id,name,modifiedTime,size,appProperties)&orderBy=modifiedTime%20desc&pageSize=20",
             token = token
         )
-        val id = Regex("\"id\"\\s*:\\s*\"([^\"]+)\"").find(body)?.groupValues?.getOrNull(1)
-        id?.let { DriveFile(it) }
+        val files = JSONObject(body).optJSONArray("files") ?: return@withContext emptyList()
+        val list = mutableListOf<CloudBackupEntry>()
+        for (i in 0 until files.length()) {
+            val f = files.optJSONObject(i) ?: continue
+            val id = f.optString("id").trim()
+            val name = f.optString("name").trim()
+            if (id.isBlank() || (!name.endsWith(".json", ignoreCase = true) && name != LEGACY_FILE_NAME)) continue
+            val props = f.optJSONObject("appProperties")
+            val devName = props?.optString("deviceName")?.takeIf { it.isNotBlank() }
+                ?: if (name == LEGACY_FILE_NAME) "Respaldo anterior" else "Dispositivo Android"
+            val devId = props?.optString("deviceId").orEmpty()
+            val appVer = props?.optString("appVersion")?.takeIf { it.isNotBlank() } ?: "—"
+            val modifiedMs = parseDriveIsoMillis(f.optString("modifiedTime"))
+            val sizeBytes = f.optString("size").toLongOrNull() ?: f.optLong("size", 0L)
+            list += CloudBackupEntry(
+                fileId = id,
+                name = name,
+                modifiedTimeMillis = modifiedMs,
+                sizeBytes = sizeBytes,
+                deviceName = devName,
+                deviceId = devId,
+                appVersion = appVer,
+                isCurrentDevice = devId.isNotBlank() && devId == currentDeviceId
+            )
+        }
+        list
     }
 
-    private suspend fun upload(token: String, json: String) {
-        val existing = findBackupFile(token)
-        withContext(Dispatchers.IO) {
-            if (existing != null) {
-                http(
-                    method = "PATCH",
-                    url = "https://www.googleapis.com/upload/drive/v3/files/${existing.id}?uploadType=media",
-                    token = token,
-                    body = json.toByteArray(Charsets.UTF_8),
-                    contentType = "application/json; charset=UTF-8"
-                )
-            } else {
-                val boundary = "copiloto-nx-${System.currentTimeMillis()}"
-                val metadata = "{\"name\":\"$FILE_NAME\",\"parents\":[\"appDataFolder\"],\"mimeType\":\"application/json\"}"
-                val payload = buildString {
-                    append("--$boundary\r\n")
-                    append("Content-Type: application/json; charset=UTF-8\r\n\r\n")
-                    append(metadata)
-                    append("\r\n--$boundary\r\n")
-                    append("Content-Type: application/json; charset=UTF-8\r\n\r\n")
-                    append(json)
-                    append("\r\n--$boundary--\r\n")
+    private suspend fun uploadDeviceSnapshot(
+        token: String,
+        json: String,
+        deviceId: String,
+        deviceName: String,
+        appVersion: String
+    ) = withContext(Dispatchers.IO) {
+        val slug = deviceName.lowercase(Locale.US)
+            .replace(Regex("[^a-z0-9]+"), "-")
+            .trim('-')
+            .take(24)
+            .ifBlank { "android" }
+        val fileName = "${FILE_PREFIX}${slug}-${System.currentTimeMillis()}.json"
+        val boundary = "copiloto-nx-${System.currentTimeMillis()}"
+        val metadata = JSONObject().apply {
+            put("name", fileName)
+            put("parents", org.json.JSONArray().put("appDataFolder"))
+            put("mimeType", "application/json")
+            put(
+                "appProperties",
+                JSONObject().apply {
+                    put("deviceId", deviceId)
+                    put("deviceName", deviceName.take(64))
+                    put("appVersion", appVersion.take(24))
+                    put("backupFormat", "copiloto_nx_device")
                 }
-                http(
-                    method = "POST",
-                    url = "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,modifiedTime",
-                    token = token,
-                    body = payload.toByteArray(Charsets.UTF_8),
-                    contentType = "multipart/related; boundary=$boundary"
-                )
-            }
+            )
+        }.toString()
+        val payload = buildString {
+            append("--$boundary\r\n")
+            append("Content-Type: application/json; charset=UTF-8\r\n\r\n")
+            append(metadata)
+            append("\r\n--$boundary\r\n")
+            append("Content-Type: application/json; charset=UTF-8\r\n\r\n")
+            append(json)
+            append("\r\n--$boundary--\r\n")
         }
+        http(
+            method = "POST",
+            url = "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,modifiedTime",
+            token = token,
+            body = payload.toByteArray(Charsets.UTF_8),
+            contentType = "multipart/related; boundary=$boundary"
+        )
     }
 
     private suspend fun download(token: String, fileId: String): String = withContext(Dispatchers.IO) {
@@ -287,6 +456,16 @@ object DriveBackup {
             url = "https://www.googleapis.com/drive/v3/files/$fileId?alt=media",
             token = token
         )
+    }
+
+    private fun parseDriveIsoMillis(iso: String): Long {
+        if (iso.isBlank()) return 0L
+        return runCatching {
+            val parser = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US).apply {
+                timeZone = TimeZone.getTimeZone("UTC")
+            }
+            parser.parse(iso.take(19))?.time ?: 0L
+        }.getOrDefault(0L)
     }
 
     private fun http(
