@@ -27,7 +27,16 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 
-data class UpdateInfo(val version: String, val apkUrl: String, val notes: String, val sizeBytes: Long = 0L)
+data class UpdateInfo(
+    val version: String,
+    val apkUrl: String,
+    val notes: String,
+    val sizeBytes: Long = 0L,
+    val title: String = "",
+    val publishedAt: String = "",
+    val htmlUrl: String = "",
+    val isPrerelease: Boolean = false
+)
 
 data class DownloadProgress(val percent: Int?, val downloadedBytes: Long, val totalBytes: Long)
 data class DownloadedUpdate(val version: String, val filePath: String, val sizeBytes: Long)
@@ -86,25 +95,44 @@ object UpdateManager {
         _downloadState.value = UpdateDownloadUiState(error = "Descarga cancelada. Puedes intentarlo cuando quieras.")
     }
 
+    const val GITHUB_OWNER = "ingenando"
+    const val GITHUB_REPO = "Bikerly"
     private const val LATEST_RELEASE_URL =
-        "https://api.github.com/repos/ingenando/Bikerly/releases/latest"
+        "https://api.github.com/repos/$GITHUB_OWNER/$GITHUB_REPO/releases/latest"
 
     suspend fun check(): Result<UpdateInfo?> = withContext(Dispatchers.IO) {
         AppLog.log("actualizaciones", "buscando última Release (actual ${BuildConfig.VERSION_NAME})")
         runCatching {
-            val conn = (URL(LATEST_RELEASE_URL).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 12000; readTimeout = 12000
-                setRequestProperty("Accept", "application/vnd.github+json")
-                setRequestProperty("User-Agent", "CopilotoNX/${BuildConfig.VERSION_NAME}")
+            val conn = try {
+                (URL(LATEST_RELEASE_URL).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 12000; readTimeout = 12000
+                    setRequestProperty("Accept", "application/vnd.github+json")
+                    setRequestProperty("User-Agent", "CopilotoNX/${BuildConfig.VERSION_NAME}")
+                }
+            } catch (e: java.io.IOException) {
+                throw IllegalStateException("Sin conexión a internet. Conéctate para buscar actualizaciones.", e)
             }
-            if (conn.responseCode == 404) {
-                throw IllegalStateException(
+            val code = try {
+                conn.responseCode
+            } catch (e: java.io.IOException) {
+                throw IllegalStateException("Sin conexión a internet. Revisa tu red e inténtalo de nuevo.", e)
+            }
+            when (code) {
+                404 -> throw IllegalStateException(
                     "Todavía no hay una Release pública con APK publicado."
                 )
+                403, 429 -> throw IllegalStateException(
+                    "GitHub alcanzó el límite temporal de consultas. Intenta de nuevo en unos minutos."
+                )
             }
-            if (conn.responseCode !in 200..299) throw IllegalStateException("GitHub respondió ${conn.responseCode}")
+            if (code !in 200..299) throw IllegalStateException("GitHub respondió $code")
             val json = JSONObject(conn.inputStream.bufferedReader().readText())
             val tag = json.optString("tag_name").removePrefix("v")
+            val releaseTitle = json.optString("name").trim()
+            val releaseBody = json.optString("body").trim()
+            val publishedAt = json.optString("published_at").trim()
+            val htmlUrl = json.optString("html_url").trim()
+            val isPrerelease = json.optBoolean("prerelease", false)
             val assets = json.optJSONArray("assets")
             var apkUrl: String? = null
             var apkSize = 0L
@@ -132,7 +160,16 @@ object UpdateManager {
                 return@runCatching null
             }
             AppLog.log("actualizaciones", "nueva versión disponible=$tag")
-            UpdateInfo(tag, apkUrl, json.optString("body"), apkSize)
+            UpdateInfo(
+                version = tag,
+                apkUrl = apkUrl,
+                notes = releaseBody,
+                sizeBytes = apkSize,
+                title = releaseTitle,
+                publishedAt = publishedAt,
+                htmlUrl = htmlUrl,
+                isPrerelease = isPrerelease
+            )
         }
     }
 

@@ -18,6 +18,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import com.example.ui.BikerlyApp
 import com.example.ui.theme.BikerlyTheme
+import com.example.ui.theme.HomeLayoutStyle
 import com.example.update.UpdateCheckScheduler
 import com.example.update.UpdateCheckWorker
 
@@ -51,6 +52,11 @@ class MainActivity : ComponentActivity() {
             var appearanceMode by rememberSaveable { mutableStateOf(
                 prefs.getString("appearance_mode", "oled") ?: "oled"
             ) }
+            var homeLayoutKey by rememberSaveable { mutableStateOf(
+                prefs.getString("home_layout_style", HomeLayoutStyle.DESTACADA.storageKey)
+                    ?: HomeLayoutStyle.DESTACADA.storageKey
+            ) }
+            val homeLayoutStyle = HomeLayoutStyle.fromStorageKey(homeLayoutKey)
             val darkTheme = when (appearanceMode) {
                 "blanco" -> false
                 "sistema", "dinamico" -> isSystemInDarkTheme()
@@ -73,6 +79,12 @@ class MainActivity : ComponentActivity() {
                         appearanceMode = mode
                         prefs.edit().putString("appearance_mode", mode).apply()
                         AppLog.log("apariencia", "modo=$mode")
+                    },
+                    homeLayoutStyle = homeLayoutStyle,
+                    onHomeLayoutStyleChange = { style ->
+                        homeLayoutKey = style.storageKey
+                        prefs.edit().putString("home_layout_style", style.storageKey).apply()
+                        AppLog.log("apariencia", "inicio=${style.storageKey}")
                     }
                 )
             }
