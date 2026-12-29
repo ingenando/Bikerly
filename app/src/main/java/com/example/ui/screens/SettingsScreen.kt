@@ -12,6 +12,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -39,9 +40,12 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
@@ -55,8 +59,11 @@ import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.FolderShared
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.LocationOn
@@ -119,6 +126,8 @@ import com.example.ui.components.GroupCaption
 import com.example.ui.components.NxCard
 import com.example.ui.components.NxConfirmDialog
 import com.example.ui.components.NxIconBadge
+import com.example.ui.components.NxMarkdownText
+import com.example.ui.components.NxRoundAction
 import com.example.ui.components.NxToggleCard
 import com.example.ui.components.NxTopBar
 import com.example.ui.components.NxWavyCircularProgressIndicator
@@ -129,7 +138,11 @@ import com.example.ui.components.StatusPill
 import com.example.ui.components.nxSegmentedItemShape
 import com.example.ui.components.rememberLoggedLazyListState
 import com.example.ui.state.BikerlyUiState
+import com.example.ui.theme.HomeLayoutStyle
 import com.example.ui.theme.LocalNxSemanticColors
+import com.example.update.ReleaseEntry
+import com.example.update.ReleaseFeedResult
+import com.example.update.ReleaseNotesStore
 import com.example.update.UpdateInfo
 import com.example.update.UpdateManager
 import java.io.File
@@ -161,13 +174,18 @@ fun SettingsScreen(
     onShowStatus: (String) -> Unit = {},
     appearanceMode: String = "oled",
     onAppearanceChange: (String) -> Unit = {},
+    homeLayoutStyle: HomeLayoutStyle = HomeLayoutStyle.DESTACADA,
+    onHomeLayoutStyleChange: (HomeLayoutStyle) -> Unit = {},
     openUpdatesRequest: Boolean = false,
-    onOpenUpdatesConsumed: () -> Unit = {}
+    onOpenUpdatesConsumed: () -> Unit = {},
+    openChangelogRequest: Boolean = false,
+    onOpenChangelogConsumed: () -> Unit = {}
 ) {
     @Suppress("UNUSED_EXPRESSION")
     onClearExampleData
     var confirmResetAll by remember { mutableStateOf(false) }
     var settingsPage by rememberSaveable { mutableStateOf<String?>(null) }
+    var changelogOriginPage by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingImportUri by remember { mutableStateOf<Uri?>(null) }
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
@@ -559,7 +577,7 @@ fun SettingsScreen(
             checkingUpdate = false
             result.onSuccess { info ->
                 availableUpdate = info
-                updateStatus = if (info == null) "Tu Copiloto NX está actualizado" else "Hay una versión nueva lista para ti"
+                updateStatus = if (info == null) "Ya estás en la última versión" else "Hay una versión nueva lista para ti"
                 AppLog.log("actualizaciones", updateStatus.orEmpty())
             }.onFailure { e ->
                 availableUpdate = null
@@ -568,6 +586,38 @@ fun SettingsScreen(
                 AppLog.warn("actualizaciones", "búsqueda falló tipo=${e.javaClass.simpleName}")
             }
         }
+    }
+
+    var changelogFeed by remember { mutableStateOf<ReleaseFeedResult?>(null) }
+    var changelogLoading by remember { mutableStateOf(false) }
+    var expandedReleaseTags by remember { mutableStateOf<Set<String>>(emptySet()) }
+
+    fun loadChangelog(forceRefresh: Boolean = false) {
+        if (changelogLoading) return
+        if (changelogFeed == null) {
+            changelogFeed = ReleaseNotesStore.loadCached(context)
+        }
+        changelogLoading = true
+        scope.launch {
+            val result = ReleaseNotesStore.getReleases(context, forceRefresh = forceRefresh)
+            changelogFeed = result
+            if (expandedReleaseTags.isEmpty() && result.releases.isNotEmpty()) {
+                val defaults = buildSet {
+                    result.releases.firstOrNull()?.let { add(it.tagName) }
+                    result.releases.firstOrNull {
+                        ReleaseNotesStore.compareVersions(it.version, BuildConfig.VERSION_NAME) == 0
+                    }?.let { add(it.tagName) }
+                }
+                expandedReleaseTags = defaults
+            }
+            changelogLoading = false
+        }
+    }
+
+    fun openChangelogFrom(origin: String?) {
+        changelogOriginPage = origin
+        settingsPage = "Registro de cambios"
+        loadChangelog(forceRefresh = false)
     }
 
     fun cancelCheckForUpdates() {
@@ -611,9 +661,25 @@ fun SettingsScreen(
         }
     }
 
-    BackHandler(enabled = settingsPage != null && !showBatteryGuide && !confirmDownload && !confirmResetAll) {
+    LaunchedEffect(openChangelogRequest) {
+        if (openChangelogRequest) {
+            onOpenChangelogConsumed()
+            openChangelogFrom(null)
+        }
+    }
+
+    fun handleSettingsBack() {
         if (settingsPage == "Actualizaciones" && checkingUpdate) cancelCheckForUpdates()
-        settingsPage = null
+        if (settingsPage == "Registro de cambios") {
+            settingsPage = changelogOriginPage
+            changelogOriginPage = null
+        } else {
+            settingsPage = null
+        }
+    }
+
+    BackHandler(enabled = settingsPage != null && !showBatteryGuide && !confirmDownload && !confirmResetAll) {
+        handleSettingsBack()
     }
 
     val scheme = MaterialTheme.colorScheme
@@ -936,9 +1002,19 @@ fun SettingsScreen(
                     item {
                         NxTopBar(
                             title = activePage,
-                            onBack = {
-                                if (activePage == "Actualizaciones" && checkingUpdate) cancelCheckForUpdates()
-                                settingsPage = null
+                            onBack = { handleSettingsBack() },
+                            trailing = {
+                                if (activePage == "Registro de cambios") {
+                                    NxRoundAction(
+                                        icon = Icons.Rounded.Refresh,
+                                        contentDescription = "Recargar registro de cambios",
+                                        enabled = !changelogLoading,
+                                        tint = scheme.onSurface,
+                                        containerColor = scheme.surfaceContainerHigh,
+                                        onClick = { loadChangelog(forceRefresh = true) },
+                                        testTag = "changelog_refresh_button"
+                                    )
+                                }
                             }
                         )
                     }
@@ -969,46 +1045,99 @@ fun SettingsScreen(
                     when (activePage) {
                         "Apariencia" -> {
                             item {
-                                Text(
-                                    text = "Elige cómo se ve Copiloto NX. En Negro OLED usamos fondo negro puro con superficies tintadas desde tu fondo de pantalla.",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = scheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 4.dp)
-                                )
+                                Column {
+                                    GroupCaption("TEMA Y COLOR")
+                                    val themeOptions = listOf(
+                                        Triple("oled", Icons.Rounded.DarkMode, "Negro OLED" to "Negro puro con superficies tintadas por tu wallpaper."),
+                                        Triple("dinamico", Icons.Rounded.Wallpaper, "Color dinámico" to "Fondo y superficies generados con Material You."),
+                                        Triple("sistema", Icons.Rounded.SettingsBrightness, "Sistema" to "Sigue automáticamente el tema claro u oscuro de Android."),
+                                        Triple("blanco", Icons.Rounded.LightMode, "Claro" to "Superficies claras de alto contraste para el día.")
+                                    )
+                                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        themeOptions.forEachIndexed { index, (mode, icon, labels) ->
+                                            val selected = appearanceMode == mode
+                                            SegmentedSettingsRow(
+                                                title = labels.first,
+                                                subtitle = labels.second,
+                                                subtitleMaxLines = 2,
+                                                index = index,
+                                                count = themeOptions.size,
+                                                leadingIcon = icon,
+                                                leadingTint = if (selected) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
+                                                leadingBg = if (selected) scheme.primaryContainer else scheme.surfaceContainerHigh,
+                                                showChevron = false,
+                                                onClick = { onAppearanceChange(mode) },
+                                                testTag = "appearance_option_$mode",
+                                                trailingContent = if (selected) {
+                                                    {
+                                                        Icon(
+                                                            imageVector = Icons.Rounded.CheckCircle,
+                                                            contentDescription = "Seleccionado",
+                                                            tint = scheme.primary,
+                                                            modifier = Modifier.size(24.dp)
+                                                        )
+                                                    }
+                                                } else null
+                                            )
+                                        }
+                                    }
+                                }
                             }
                             item {
-                                val themeOptions = listOf(
-                                    Triple("oled", Icons.Rounded.DarkMode, "Negro OLED" to "Negro puro con superficies tintadas por tu wallpaper."),
-                                    Triple("dinamico", Icons.Rounded.Wallpaper, "Color dinámico" to "Fondo y superficies generados con Material You."),
-                                    Triple("sistema", Icons.Rounded.SettingsBrightness, "Sistema" to "Sigue automáticamente el tema claro u oscuro de Android."),
-                                    Triple("blanco", Icons.Rounded.LightMode, "Claro" to "Superficies claras de alto contraste para el día.")
-                                )
-                                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    themeOptions.forEachIndexed { index, (mode, icon, labels) ->
-                                        val selected = appearanceMode == mode
-                                        SegmentedSettingsRow(
-                                            title = labels.first,
-                                            subtitle = labels.second,
-                                            subtitleMaxLines = 2,
-                                            index = index,
-                                            count = themeOptions.size,
-                                            leadingIcon = icon,
-                                            leadingTint = if (selected) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
-                                            leadingBg = if (selected) scheme.primaryContainer else scheme.surfaceContainerHigh,
-                                            showChevron = false,
-                                            onClick = { onAppearanceChange(mode) },
-                                            testTag = "appearance_option_$mode",
-                                            trailingContent = if (selected) {
-                                                {
-                                                    Icon(
-                                                        imageVector = Icons.Rounded.CheckCircle,
-                                                        contentDescription = "Seleccionado",
-                                                        tint = scheme.primary,
-                                                        modifier = Modifier.size(24.dp)
+                                Column {
+                                    GroupCaption("PANTALLA PRINCIPAL")
+                                    val layouts = HomeLayoutStyle.entries
+                                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        layouts.forEachIndexed { index, style ->
+                                            val selected = homeLayoutStyle == style
+                                            Surface(
+                                                onClick = { onHomeLayoutStyleChange(style) },
+                                                shape = nxSegmentedItemShape(index, layouts.size),
+                                                color = if (selected) scheme.surfaceContainerHigh else scheme.surfaceContainer,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .testTag("home_layout_option_${style.storageKey}")
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .heightIn(min = 76.dp)
+                                                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    HomeLayoutMiniPreview(
+                                                        style = style,
+                                                        selected = selected
                                                     )
+                                                    Spacer(Modifier.width(14.dp))
+                                                    Column(modifier = Modifier.weight(1f)) {
+                                                        Text(
+                                                            text = style.label,
+                                                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                                            color = scheme.onSurface,
+                                                            maxLines = 1
+                                                        )
+                                                        Spacer(Modifier.height(2.dp))
+                                                        Text(
+                                                            text = style.subtitle,
+                                                            style = MaterialTheme.typography.bodySmall,
+                                                            color = scheme.onSurfaceVariant,
+                                                            maxLines = 2,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                    }
+                                                    if (selected) {
+                                                        Spacer(Modifier.width(10.dp))
+                                                        Icon(
+                                                            imageVector = Icons.Rounded.CheckCircle,
+                                                            contentDescription = "Seleccionado",
+                                                            tint = scheme.primary,
+                                                            modifier = Modifier.size(24.dp)
+                                                        )
+                                                    }
                                                 }
-                                            } else null
-                                        )
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -1367,7 +1496,7 @@ fun SettingsScreen(
                                                 downloadingUpdate -> "Descargando actualización"
                                                 updateError -> "No se pudo comprobar"
                                                 availableUpdate != null -> "Actualización disponible"
-                                                else -> "Todo actualizado"
+                                                else -> "Ya estás en la última versión"
                                             },
                                             style = MaterialTheme.typography.headlineMedium,
                                             color = scheme.onSurface,
@@ -1379,7 +1508,14 @@ fun SettingsScreen(
                                                 checkingUpdate -> "Revisando si hay una versión nueva de Copiloto NX."
                                                 downloadedUpdate != null -> "Copiloto NX ${downloadedUpdate.version} ya está en tu teléfono. Tú decides cuándo instalarla."
                                                 downloadingUpdate -> "Android muestra el avance en Descargas. Puedes salir de esta pantalla; si cambia tu red, la descarga sigue o se reintenta."
-                                                availableUpdate != null -> "Copiloto NX ${availableUpdate!!.version} está lista. Tú decides cuándo instalarla."
+                                                availableUpdate != null -> {
+                                                    val pubDate = ReleaseNotesStore.formatReleaseDateEs(availableUpdate!!.publishedAt)
+                                                    val subtitleParts = buildList {
+                                                        add("Versión ${availableUpdate!!.version}")
+                                                        if (pubDate.isNotBlank()) add(pubDate)
+                                                    }.joinToString(" · ")
+                                                    subtitleParts
+                                                }
                                                 else -> updateStatus ?: "Revisa si hay una versión nueva de Copiloto NX."
                                             },
                                             style = MaterialTheme.typography.bodyMedium,
@@ -1392,6 +1528,30 @@ fun SettingsScreen(
                                             tint = scheme.onPrimaryContainer,
                                             backgroundColor = scheme.primaryContainer
                                         )
+                                        if (availableUpdate != null && availableUpdate!!.notes.isNotBlank()) {
+                                            Spacer(Modifier.height(18.dp))
+                                            Surface(
+                                                shape = RoundedCornerShape(22.dp),
+                                                color = scheme.surfaceContainerHigh,
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                Column(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(16.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                                ) {
+                                                    Text(
+                                                        text = availableUpdate!!.title.ifBlank {
+                                                            "Novedades de v${availableUpdate!!.version}"
+                                                        },
+                                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                                        color = scheme.onSurface
+                                                    )
+                                                    NxMarkdownText(markdown = availableUpdate!!.notes)
+                                                }
+                                            }
+                                        }
                                         Spacer(Modifier.height(24.dp))
                                         when {
                                             checkingUpdate -> {
@@ -1499,6 +1659,19 @@ fun SettingsScreen(
                                 }
                             }
                             item {
+                                SegmentedSettingsRow(
+                                    title = "Registro de cambios",
+                                    subtitle = "Historial de versiones y novedades",
+                                    index = 0,
+                                    count = 1,
+                                    leadingIcon = Icons.Rounded.History,
+                                    leadingTint = scheme.onPrimaryContainer,
+                                    leadingBg = scheme.primaryContainer,
+                                    onClick = { openChangelogFrom("Actualizaciones") },
+                                    testTag = "settings_changelog_row"
+                                )
+                            }
+                            item {
                                 Text(
                                     text = "Copiloto NX revisa una vez al día y te avisa solo si hay una versión nueva.",
                                     color = scheme.onSurfaceVariant,
@@ -1506,6 +1679,144 @@ fun SettingsScreen(
                                     textAlign = TextAlign.Center,
                                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)
                                 )
+                            }
+                        }
+
+                        "Registro de cambios" -> {
+                            val feed = changelogFeed
+                            val releases = feed?.releases.orEmpty()
+
+                            if (changelogLoading && releases.isNotEmpty()) {
+                                item {
+                                    NxWavyLinearProgressIndicator(
+                                        color = scheme.primary,
+                                        trackColor = scheme.primaryContainer
+                                    )
+                                }
+                            }
+
+                            if (feed?.errorMessage != null) {
+                                item {
+                                    Surface(
+                                        shape = RoundedCornerShape(22.dp),
+                                        color = scheme.surfaceContainerHigh,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.ErrorOutline,
+                                                contentDescription = null,
+                                                tint = scheme.primary,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                            Text(
+                                                text = feed.errorMessage,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = scheme.onSurfaceVariant,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (changelogLoading && releases.isEmpty()) {
+                                item {
+                                    NxCard(
+                                        containerColor = scheme.surfaceContainer,
+                                        contentPadding = PaddingValues(vertical = 36.dp, horizontal = 24.dp)
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(16.dp)
+                                        ) {
+                                            NxWavyCircularProgressIndicator(
+                                                size = 56.dp,
+                                                strokeWidth = 5.dp,
+                                                amplitude = 3.dp,
+                                                color = scheme.primary,
+                                                ambientGlow = true
+                                            )
+                                            Text(
+                                                text = "Cargando historial de versiones…",
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = scheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                }
+                            } else if (releases.isEmpty()) {
+                                item {
+                                    NxCard(
+                                        containerColor = scheme.surfaceContainer,
+                                        contentPadding = PaddingValues(vertical = 28.dp, horizontal = 22.dp)
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                                        ) {
+                                            NxIconBadge(
+                                                icon = Icons.Rounded.History,
+                                                tint = scheme.onPrimaryContainer,
+                                                backgroundColor = scheme.primaryContainer,
+                                                size = 52.dp,
+                                                iconSize = 26.dp
+                                            )
+                                            Text(
+                                                text = "Sin historial disponible",
+                                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                                color = scheme.onSurface
+                                            )
+                                            Text(
+                                                text = "Conéctate a internet y toca Recargar para consultar GitHub Releases.",
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = scheme.onSurfaceVariant,
+                                                textAlign = TextAlign.Center
+                                            )
+                                            PrimaryNxButton(
+                                                text = "Reintentar",
+                                                icon = Icons.Rounded.Refresh,
+                                                onClick = { loadChangelog(forceRefresh = true) }
+                                            )
+                                        }
+                                    }
+                                }
+                            } else {
+                                if (feed != null && feed.fetchedAtMillis > 0L) {
+                                    item {
+                                        val stamp = ReleaseNotesStore.formatCacheTimestampEs(feed.fetchedAtMillis)
+                                        Text(
+                                            text = if (feed.fromCache) {
+                                                "Copia local · actualizada $stamp"
+                                            } else {
+                                                "Actualizado $stamp"
+                                            },
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = scheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(horizontal = 4.dp)
+                                        )
+                                    }
+                                }
+                                itemsIndexed(releases, key = { _, item -> item.tagName }) { _, entry ->
+                                    val expanded = entry.tagName in expandedReleaseTags
+                                    ChangelogReleaseCard(
+                                        entry = entry,
+                                        expanded = expanded,
+                                        onToggleExpand = {
+                                            expandedReleaseTags = if (expanded) {
+                                                expandedReleaseTags - entry.tagName
+                                            } else {
+                                                expandedReleaseTags + entry.tagName
+                                            }
+                                        }
+                                    )
+                                }
                             }
                         }
 
@@ -1586,7 +1897,7 @@ fun SettingsScreen(
                             item {
                                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                     Surface(
-                                        shape = nxSegmentedItemShape(0, 2),
+                                        shape = nxSegmentedItemShape(0, 3),
                                         color = scheme.surfaceContainer,
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
@@ -1629,11 +1940,21 @@ fun SettingsScreen(
                                         subtitle = "Tus viajes, gasolina y documentos se guardan solo en tu teléfono. Nada se sube sin tu permiso.",
                                         subtitleMaxLines = 3,
                                         index = 1,
-                                        count = 2,
+                                        count = 3,
                                         leadingIcon = Icons.Rounded.PrivacyTip,
                                         leadingTint = semantic.onSuccessContainer,
                                         leadingBg = semantic.successContainer,
                                         showChevron = false
+                                    )
+                                    SegmentedSettingsRow(
+                                        title = "Registro de cambios",
+                                        subtitle = "Historial de versiones y mejoras",
+                                        index = 2,
+                                        count = 3,
+                                        leadingIcon = Icons.Rounded.History,
+                                        leadingTint = scheme.onSurfaceVariant,
+                                        leadingBg = scheme.surfaceContainerHigh,
+                                        onClick = { openChangelogFrom("Acerca de") }
                                     )
                                 }
                             }
@@ -1754,11 +2075,29 @@ fun SettingsScreen(
                 )
             },
             text = {
-                Text(
-                    "Son unos ${if (info.sizeBytes > 0) (info.sizeBytes / 1024 / 1024).coerceAtLeast(1) else 18} MB. Android mostrará el avance en Descargas y la barra de estado, seguirá si cambia tu red y podrás cancelarla. Al terminar te pediremos confirmar la instalación.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = scheme.onSurfaceVariant
-                )
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        "Son unos ${if (info.sizeBytes > 0) (info.sizeBytes / 1024 / 1024).coerceAtLeast(1) else 18} MB. Android mostrará el avance en Descargas y la barra de estado, seguirá si cambia tu red y podrás cancelarla. Al terminar te pediremos confirmar la instalación.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = scheme.onSurfaceVariant
+                    )
+                    if (info.notes.isNotBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = scheme.surfaceContainer,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            NxMarkdownText(
+                                markdown = info.notes,
+                                maxBlocks = 8,
+                                modifier = Modifier.padding(12.dp)
+                            )
+                        }
+                    }
+                }
             },
             confirmButton = {
                 TextButton(onClick = { downloadAvailableUpdate() }) {
@@ -2128,6 +2467,288 @@ private fun SegmentedSettingsRow(
             modifier = baseMod,
             content = content
         )
+    }
+}
+
+/** Miniatura esquemática tonal para distinguir visualmente cada diseño de Inicio. */
+@Composable
+private fun HomeLayoutMiniPreview(
+    style: HomeLayoutStyle,
+    selected: Boolean
+) {
+    val scheme = MaterialTheme.colorScheme
+    val frameBg = if (selected) scheme.primaryContainer.copy(alpha = 0.45f) else scheme.surfaceContainerHighest
+    val blockPrimary = if (selected) scheme.primary else scheme.onSurfaceVariant.copy(alpha = 0.55f)
+    val blockSoft = if (selected) scheme.primary.copy(alpha = 0.28f) else scheme.onSurfaceVariant.copy(alpha = 0.22f)
+
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = frameBg,
+        modifier = Modifier.size(width = 48.dp, height = 58.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(5.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            when (style) {
+                HomeLayoutStyle.DESTACADA -> {
+                    // Big hero photo card
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(21.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(blockPrimary)
+                    )
+                    // 2 pill quick actions
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(8.dp)
+                                .clip(CircleShape)
+                                .background(blockSoft)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(8.dp)
+                                .clip(CircleShape)
+                                .background(blockPrimary)
+                        )
+                    }
+                    // 2 metric tiles
+                    Row(
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxSize()
+                                .clip(RoundedCornerShape(5.dp))
+                                .background(blockSoft)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxSize()
+                                .clip(RoundedCornerShape(5.dp))
+                                .background(blockSoft)
+                        )
+                    }
+                }
+
+                HomeLayoutStyle.COMPACTA -> {
+                    // Compact horizontal strip
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(10.dp)
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(blockSoft)
+                    )
+                    // 2 pill quick actions
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(8.dp)
+                                .clip(CircleShape)
+                                .background(blockSoft)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(8.dp)
+                                .clip(CircleShape)
+                                .background(blockPrimary)
+                        )
+                    }
+                    // Alert strip
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(8.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(blockSoft)
+                    )
+                    // 2 metric tiles
+                    Row(
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxSize()
+                                .clip(RoundedCornerShape(5.dp))
+                                .background(blockSoft)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxSize()
+                                .clip(RoundedCornerShape(5.dp))
+                                .background(blockSoft)
+                        )
+                    }
+                }
+
+                HomeLayoutStyle.CLASICA -> {
+                    // Classic hero photo
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(18.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(blockPrimary)
+                    )
+                    // Uniform 2x2 grid
+                    repeat(2) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().weight(1f),
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxSize()
+                                    .clip(RoundedCornerShape(5.dp))
+                                    .background(blockSoft)
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxSize()
+                                    .clip(RoundedCornerShape(5.dp))
+                                    .background(blockSoft)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Tarjeta tonal M3 Expressive sin bordes para cada release en Registro de cambios. */
+@Composable
+private fun ChangelogReleaseCard(
+    entry: ReleaseEntry,
+    expanded: Boolean,
+    onToggleExpand: () -> Unit
+) {
+    val scheme = MaterialTheme.colorScheme
+    val semantic = LocalNxSemanticColors.current
+    val versionCmp = ReleaseNotesStore.compareVersions(entry.version, BuildConfig.VERSION_NAME)
+    val dateLabel = ReleaseNotesStore.formatReleaseDateEs(entry.publishedAt)
+    val isLongBody = entry.body.length > 220 || entry.body.count { it == '\n' } >= 4
+
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = scheme.surfaceContainer,
+        onClick = if (isLongBody) onToggleExpand else ({}),
+        enabled = isLongBody,
+        modifier = Modifier
+            .fillMaxWidth()
+            .animateContentSize()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "v${entry.version}",
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            color = scheme.onSurface
+                        )
+                        when {
+                            versionCmp > 0 -> StatusPill(
+                                label = "Nueva",
+                                tint = scheme.onPrimaryContainer,
+                                backgroundColor = scheme.primaryContainer
+                            )
+                            versionCmp == 0 -> StatusPill(
+                                label = "Instalada",
+                                tint = semantic.onSuccessContainer,
+                                backgroundColor = semantic.successContainer
+                            )
+                        }
+                        if (entry.isPrerelease) {
+                            StatusPill(
+                                label = "Pre-release",
+                                tint = scheme.onSecondaryContainer,
+                                backgroundColor = scheme.secondaryContainer
+                            )
+                        }
+                    }
+                    if (entry.title.isNotBlank()) {
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            text = entry.title,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = scheme.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    if (dateLabel.isNotBlank()) {
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = dateLabel,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onSurfaceVariant
+                        )
+                    }
+                }
+                if (isLongBody) {
+                    Icon(
+                        imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                        contentDescription = if (expanded) "Contraer" else "Ver más",
+                        tint = scheme.onSurfaceVariant,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+            }
+
+            if (entry.body.isNotBlank()) {
+                NxMarkdownText(
+                    markdown = entry.body,
+                    maxBlocks = if (!isLongBody || expanded) Int.MAX_VALUE else 3
+                )
+                if (isLongBody && !expanded) {
+                    Text(
+                        text = "Toca para ver todos los cambios",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = scheme.primary
+                    )
+                }
+            }
+        }
     }
 }
 

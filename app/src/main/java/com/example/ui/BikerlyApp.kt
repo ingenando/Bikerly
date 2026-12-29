@@ -36,13 +36,17 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -55,10 +59,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.BuildConfig
 import com.example.data.DocumentEntity
 import com.example.data.ExpenseEntity
 import com.example.data.FuelLogEntity
@@ -75,6 +81,7 @@ import com.example.ui.components.BikerlyTab
 import com.example.ui.components.NxConfirmDialog
 import com.example.ui.components.NxHeroNumberField
 import com.example.ui.components.NxIconBadge
+import com.example.ui.components.NxMarkdownText
 import com.example.ui.components.NxNavigationBar
 import com.example.ui.components.NxWavyCircularProgressIndicator
 import com.example.ui.components.PrimaryNxButton
@@ -102,6 +109,7 @@ import com.example.ui.sheets.ReminderSheet
 import com.example.ui.sheets.ServiceLogSheet
 import com.example.ui.sheets.TripSheet
 import com.example.ui.state.BikerlyViewModel
+import com.example.ui.theme.HomeLayoutStyle
 import com.example.ui.theme.NxBlue
 import com.example.ui.theme.NxBlueSoft
 import com.example.ui.theme.NxMint
@@ -111,6 +119,8 @@ import com.example.ui.theme.OledBlack
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TextTertiary
+import com.example.update.ReleaseEntry
+import com.example.update.ReleaseNotesStore
 import kotlinx.coroutines.delay
 
 private sealed interface SubScreen {
@@ -168,6 +178,7 @@ private val subScreenSaver = Saver<SubScreen, String>(
     }
 )
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BikerlyApp(
     vm: BikerlyViewModel = viewModel(),
@@ -176,7 +187,9 @@ fun BikerlyApp(
     openUpdates: Boolean = false,
     onOpenUpdatesConsumed: () -> Unit = {},
     appearanceMode: String = "oled",
-    onAppearanceChange: (String) -> Unit = {}
+    onAppearanceChange: (String) -> Unit = {},
+    homeLayoutStyle: HomeLayoutStyle = HomeLayoutStyle.DESTACADA,
+    onHomeLayoutStyleChange: (HomeLayoutStyle) -> Unit = {}
 ) {
     val state by vm.uiState.collectAsStateWithLifecycle()
     val recordingState by TripRecordingStateHolder.state.collectAsStateWithLifecycle()
@@ -186,9 +199,29 @@ fun BikerlyApp(
     var activeSheet by remember { mutableStateOf<ActiveSheet>(ActiveSheet.None) }
     var viewerImagePath by rememberSaveable { mutableStateOf<String?>(null) }
     var deleteConfirm by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
+    var openChangelogRequest by rememberSaveable { mutableStateOf(false) }
+    var whatsNewRelease by remember { mutableStateOf<ReleaseEntry?>(null) }
     val context = LocalContext.current
     val tutorialPrefs = remember { context.getSharedPreferences("copiloto_nx", Context.MODE_PRIVATE) }
     var tutorialSeen by remember { mutableStateOf(tutorialPrefs.getBoolean("tutorial_seen", false)) }
+
+    // One-time "Novedades de esta versión" sheet when user upgrades to a newer version
+    LaunchedEffect(state.onboardingComplete, tutorialSeen) {
+        if (!state.onboardingComplete || !tutorialSeen) return@LaunchedEffect
+        val currentVersion = BuildConfig.VERSION_NAME
+        val lastSeen = tutorialPrefs.getString("last_seen_version", null)
+        if (lastSeen.isNullOrBlank()) {
+            tutorialPrefs.edit().putString("last_seen_version", currentVersion).apply()
+            return@LaunchedEffect
+        }
+        if (ReleaseNotesStore.compareVersions(currentVersion, lastSeen) > 0) {
+            val release = ReleaseNotesStore.findReleaseForVersion(context, currentVersion)
+            if (release != null && release.body.isNotBlank()) {
+                whatsNewRelease = release
+            }
+            tutorialPrefs.edit().putString("last_seen_version", currentVersion).apply()
+        }
+    }
 
     // Continuous finish-trip flow: Saving (pure OLED black) -> Odometer Confirmation -> Trips summary
     val finishOverlayStep: FinishTripOverlayStep? = when {
@@ -402,7 +435,8 @@ fun BikerlyApp(
                                     onOpenProfile = { subScreen = SubScreen.BikeProfile },
                                     onClearExamples = {
                                         deleteConfirm = "Borrar solo los datos marcados como Ejemplo" to vm::clearExampleData
-                                    }
+                                    },
+                                    layoutStyle = homeLayoutStyle
                                 )
                                 BikerlyTab.FUEL -> FuelScreen(
                                     state = state,
@@ -470,8 +504,12 @@ fun BikerlyApp(
                                     onShowStatus = vm::showStatus,
                                     appearanceMode = appearanceMode,
                                     onAppearanceChange = onAppearanceChange,
+                                    homeLayoutStyle = homeLayoutStyle,
+                                    onHomeLayoutStyleChange = onHomeLayoutStyleChange,
                                     openUpdatesRequest = openUpdates,
-                                    onOpenUpdatesConsumed = onOpenUpdatesConsumed
+                                    onOpenUpdatesConsumed = onOpenUpdatesConsumed,
+                                    openChangelogRequest = openChangelogRequest,
+                                    onOpenChangelogConsumed = { openChangelogRequest = false }
                                 )
                             }
                         }
@@ -786,5 +824,86 @@ fun BikerlyApp(
             },
             onDismiss = { deleteConfirm = null }
         )
+    }
+
+    whatsNewRelease?.let { entry ->
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val scheme = MaterialTheme.colorScheme
+        val dateText = ReleaseNotesStore.formatReleaseDateEs(entry.publishedAt)
+        ModalBottomSheet(
+            onDismissRequest = { whatsNewRelease = null },
+            sheetState = sheetState,
+            containerColor = scheme.surfaceContainerHigh,
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 22.dp, end = 22.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    NxIconBadge(
+                        icon = Icons.Rounded.AutoAwesome,
+                        tint = scheme.onPrimaryContainer,
+                        backgroundColor = scheme.primaryContainer,
+                        size = 46.dp,
+                        iconSize = 22.dp
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Novedades de esta versión",
+                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                            color = scheme.onSurface
+                        )
+                        val meta = buildList {
+                            add("v${entry.version}")
+                            if (dateText.isNotBlank()) add(dateText)
+                        }.joinToString(" · ")
+                        Text(
+                            text = meta,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onSurfaceVariant
+                        )
+                    }
+                }
+                if (entry.title.isNotBlank()) {
+                    Text(
+                        text = entry.title,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = scheme.onSurface
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(22.dp),
+                    color = scheme.surfaceContainer,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    NxMarkdownText(
+                        markdown = entry.body,
+                        modifier = Modifier.padding(16.dp)
+                    )
+                }
+                PrimaryNxButton(
+                    text = "Entendido",
+                    onClick = { whatsNewRelease = null }
+                )
+                SecondaryNxButton(
+                    text = "Ver historial",
+                    tint = scheme.primary,
+                    onClick = {
+                        whatsNewRelease = null
+                        subScreen = SubScreen.None
+                        selectedTab = BikerlyTab.SETTINGS
+                        openChangelogRequest = true
+                    }
+                )
+            }
+        }
     }
 }
