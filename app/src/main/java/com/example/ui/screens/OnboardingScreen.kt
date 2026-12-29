@@ -588,32 +588,13 @@ private fun FirstFuelStep(
                         modifier = Modifier.weight(1f)
                     )
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Tanque lleno",
-                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
-                            color = TextPrimary
-                        )
-                        Text(
-                            text = "Necesario para cálculo lleno a lleno",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = TextTertiary
-                        )
-                    }
-                    Switch(
-                        checked = isFullTank,
-                        onCheckedChange = onFullTank,
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = NxBlue
-                        )
-                    )
-                }
+                com.example.ui.components.NxToggleCard(
+                    title = "Tanque lleno",
+                    subtitle = "Necesario para cálculo lleno a lleno",
+                    icon = Icons.Rounded.LocalGasStation,
+                    checked = isFullTank,
+                    onCheckedChange = onFullTank
+                )
             }
         }
 

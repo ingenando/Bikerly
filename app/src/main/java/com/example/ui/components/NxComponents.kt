@@ -5,6 +5,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,6 +29,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -39,22 +42,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.ui.theme.NxOutline
-import com.example.ui.theme.NxOutlineStrong
-import com.example.ui.theme.NxSurface
-import com.example.ui.theme.NxSurfaceSubtle
 import com.example.ui.theme.GroupDivider
 import com.example.ui.theme.NxBlue
 import com.example.ui.theme.NxBlueSoft
@@ -64,46 +67,152 @@ import com.example.ui.theme.NxIndigo
 import com.example.ui.theme.NxIndigoSoft
 import com.example.ui.theme.NxMint
 import com.example.ui.theme.NxMintSoft
+import com.example.ui.theme.NxOutline
+import com.example.ui.theme.NxOutlineStrong
 import com.example.ui.theme.NxRed
 import com.example.ui.theme.NxRedSoft
+import com.example.ui.theme.NxSurface
+import com.example.ui.theme.NxSurfaceSubtle
 import com.example.ui.theme.OledBlack
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TextTertiary
+import java.util.Locale
 
-/** OLED canvas with a very soft Cloud NX LED glow behind the content. */
+/** Pure OLED black canvas (or clean light surface in light mode) — zero blue-graphite wash. */
 @Composable
 fun AmbientOledBackdrop(
     modifier: Modifier = Modifier,
     accentGlow: Color = NxBlue,
     content: @Composable BoxScope.() -> Unit
 ) {
+    @Suppress("UNUSED_EXPRESSION")
+    accentGlow
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(OledBlack)
-            .drawBehind {
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(accentGlow.copy(alpha = 0.11f), Color.Transparent),
-                        center = Offset(size.width / 2f, 0f),
-                        radius = size.width * 0.78f
-                    ),
-                    radius = size.width * 0.78f,
-                    center = Offset(size.width / 2f, 0f)
-                )
-            },
+            .background(OledBlack),
         content = content
     )
+}
+
+/** Circular tonal icon button matching Lector NX's RoundAction (48dp touch target). */
+@Composable
+fun NxRoundAction(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    selected: Boolean = false,
+    enabled: Boolean = true,
+    tint: Color? = null,
+    containerColor: Color? = null,
+    testTag: String? = null
+) {
+    val bg = containerColor ?: if (selected) NxBlueSoft else NxSurfaceSubtle
+    val fg = tint ?: if (selected) NxBlue else TextPrimary
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        shape = CircleShape,
+        color = bg,
+        modifier = modifier
+            .size(48.dp)
+            .let { if (testTag != null) it.testTag(testTag) else it }
+            .alpha(if (enabled) 1f else 0.45f)
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = fg,
+                modifier = Modifier.size(22.dp)
+            )
+        }
+    }
+}
+
+/** Circular soft-tinted icon badge matching Lector NX's IconBadge(round = true). */
+@Composable
+fun NxIconBadge(
+    icon: ImageVector,
+    modifier: Modifier = Modifier,
+    tint: Color = NxBlue,
+    backgroundColor: Color = NxBlueSoft,
+    size: Dp = 44.dp,
+    iconSize: Dp = 22.dp
+) {
+    Surface(
+        modifier = modifier.size(size),
+        shape = CircleShape,
+        color = backgroundColor
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier.size(iconSize)
+            )
+        }
+    }
+}
+
+/** Top heading bar matching Lector NX's TopHeading with 48dp circular back button. */
+@Composable
+fun NxTopBar(
+    title: String,
+    onBack: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    backTestTag: String? = null,
+    trailing: @Composable RowScope.() -> Unit = {}
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 64.dp)
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        if (onBack != null) {
+            NxRoundAction(
+                icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                contentDescription = "Volver",
+                onClick = onBack,
+                testTag = backTestTag
+            )
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                color = TextPrimary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        trailing()
+    }
 }
 
 @Composable
 fun NxCard(
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(34.dp),
+    shape: Shape = RoundedCornerShape(28.dp),
     containerColor: Color = NxSurface,
-    borderColor: Color = NxOutline,
-    contentPadding: PaddingValues = PaddingValues(16.dp),
+    borderColor: Color = Color.Transparent,
+    contentPadding: PaddingValues = PaddingValues(18.dp),
     onClick: (() -> Unit)? = null,
     enabled: Boolean = true,
     testTag: String? = null,
@@ -113,7 +222,7 @@ fun NxCard(
         .let { if (testTag != null) it.testTag(testTag) else it }
         .clip(shape)
         .background(containerColor)
-        .border(0.7.dp, borderColor, shape)
+        .let { if (borderColor != Color.Transparent) it.border(0.75.dp, borderColor, shape) else it }
         .alpha(if (enabled) 1f else 0.55f)
         .let { if (onClick != null) it.clickable(enabled = enabled, onClick = onClick) else it }
 
@@ -121,6 +230,23 @@ fun NxCard(
         modifier = baseMod.padding(contentPadding),
         content = content
     )
+}
+
+/** Grouped tonal container matching Lector NX's SectionCard(outlined = false). */
+@Composable
+fun NxGroupedCard(
+    modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(28.dp),
+    containerColor: Color = NxSurface,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = shape,
+        color = containerColor
+    ) {
+        Column(content = content)
+    }
 }
 
 @Composable
@@ -133,31 +259,37 @@ fun SectionHeader(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(28.dp))
-            .background(NxBlueSoft)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(horizontal = 4.dp, vertical = 2.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             text = title,
-            style = MaterialTheme.typography.titleMedium,
-            color = TextPrimary
+            style = MaterialTheme.typography.titleLarge,
+            color = TextPrimary,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
         )
         if (actionLabel != null && onAction != null) {
-            Box(
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable(onClick = onAction)
-                    .padding(horizontal = 8.dp),
-                contentAlignment = Alignment.Center
+            Spacer(Modifier.width(8.dp))
+            Surface(
+                shape = CircleShape,
+                color = NxBlueSoft,
+                onClick = onAction,
+                modifier = Modifier.heightIn(min = 48.dp)
             ) {
-                Text(
-                    text = actionLabel,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = NxBlue
-                )
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                ) {
+                    Text(
+                        text = actionLabel,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = NxBlue,
+                        maxLines = 1
+                    )
+                }
             }
         }
     }
@@ -165,11 +297,16 @@ fun SectionHeader(
 
 @Composable
 fun GroupCaption(text: String, modifier: Modifier = Modifier) {
-    Box(
-        modifier = modifier.padding(start = 4.dp, bottom = 2.dp).clip(CircleShape).background(NxBlueSoft).padding(horizontal = 12.dp, vertical = 6.dp)
-    ) {
-        Text(text = text, style = MaterialTheme.typography.labelMedium, color = NxBlue)
-    }
+    Text(
+        text = text.uppercase(Locale.forLanguageTag("es")),
+        style = MaterialTheme.typography.labelLarge.copy(
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.8.sp
+        ),
+        color = TextSecondary,
+        modifier = modifier.padding(start = 6.dp, top = 4.dp, bottom = 6.dp)
+    )
 }
 
 @Composable
@@ -187,9 +324,9 @@ fun NxSettingsSection(
         if (footer != null) {
             Text(
                 text = footer,
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.bodySmall,
                 color = TextTertiary,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp)
+                modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 2.dp)
             )
         }
     }
@@ -208,49 +345,49 @@ fun GroupedRow(
     showChevron: Boolean = false,
     showDivider: Boolean = true,
     enabled: Boolean = true,
+    standalone: Boolean = true,
     onClick: (() -> Unit)? = null,
-    testTag: String? = null
+    testTag: String? = null,
+    trailingContent: (@Composable () -> Unit)? = null
 ) {
-    Column(
-        modifier = modifier
+    val containerMod = if (standalone) {
+        modifier
             .fillMaxWidth()
             .alpha(if (enabled) 1f else 0.55f)
-            .clip(RoundedCornerShape(30.dp))
+            .clip(RoundedCornerShape(26.dp))
             .background(NxSurface)
-            .border(0.7.dp, NxOutline, RoundedCornerShape(30.dp))
-    ) {
+    } else {
+        modifier
+            .fillMaxWidth()
+            .alpha(if (enabled) 1f else 0.55f)
+    }
+
+    Column(modifier = containerMod) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 72.dp)
+                .heightIn(min = 68.dp)
                 .let { if (testTag != null) it.testTag(testTag) else it }
-                .let { if (onClick != null) it.clickable(onClick = onClick) else it }
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .let { if (onClick != null) it.clickable(enabled = enabled, onClick = onClick) else it }
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (leadingIcon != null) {
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .background(leadingBg),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = leadingIcon,
-                        contentDescription = null,
-                        tint = leadingTint,
-                        modifier = Modifier.size(24.dp)
-                    )
-                }
-                Spacer(Modifier.width(12.dp))
+                NxIconBadge(
+                    icon = leadingIcon,
+                    tint = leadingTint,
+                    backgroundColor = leadingBg,
+                    size = 44.dp,
+                    iconSize = 22.dp
+                )
+                Spacer(Modifier.width(14.dp))
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    style = MaterialTheme.typography.titleMedium,
                     color = TextPrimary,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
                 if (!subtitle.isNullOrBlank()) {
@@ -259,30 +396,41 @@ fun GroupedRow(
                         text = subtitle,
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextSecondary,
-                        maxLines = 2,
+                        maxLines = 3,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
             }
             if (!trailingText.isNullOrBlank()) {
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(10.dp))
                 Text(
                     text = trailingText,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                    color = trailingTint
+                    style = MaterialTheme.typography.labelLarge,
+                    color = trailingTint,
+                    maxLines = 1
                 )
             }
+            if (trailingContent != null) {
+                Spacer(Modifier.width(10.dp))
+                trailingContent()
+            }
             if (showChevron) {
-                Spacer(Modifier.width(4.dp))
+                Spacer(Modifier.width(6.dp))
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                     contentDescription = null,
                     tint = TextTertiary,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(20.dp)
                 )
             }
         }
-        // Tarjetas separadas estilo Lector NX: sin divisores internos.
+        if (!standalone && showDivider) {
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 18.dp),
+                thickness = 0.5.dp,
+                color = GroupDivider
+            )
+        }
     }
 }
 
@@ -296,19 +444,17 @@ fun StatusPill(
     Surface(
         modifier = modifier,
         color = backgroundColor,
-        shape = CircleShape,
-        border = BorderStroke(0.5.dp, tint.copy(alpha = 0.28f))
+        shape = CircleShape
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.labelSmall.copy(
-                fontSize = 11.sp,
+            style = MaterialTheme.typography.labelMedium.copy(
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = 0.1.sp
             ),
             color = tint,
             maxLines = 1,
-            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+            modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
         )
     }
 }
@@ -343,7 +489,7 @@ fun EstimatedFuelGauge(
             .fillMaxWidth()
             .height(height)
             .clip(CircleShape)
-            .background(TextPrimary.copy(alpha = 0.08f))
+            .background(TextPrimary.copy(alpha = 0.09f))
     ) {
         if (percent != null) {
             Box(
@@ -353,12 +499,11 @@ fun EstimatedFuelGauge(
                     .clip(CircleShape)
                     .background(
                         Brush.horizontalGradient(
-                            colors = listOf(barColor.copy(alpha = 0.75f), barColor)
+                            colors = listOf(barColor.copy(alpha = 0.78f), barColor)
                         )
                     )
             )
         }
-        // Subtle reserve threshold tick
         Box(
             modifier = Modifier
                 .fillMaxHeight()
@@ -386,15 +531,16 @@ fun SegmentedPillBar(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .height(48.dp),
-        color = NxSurfaceSubtle,
-        shape = RoundedCornerShape(28.dp),
-            ) {
+            .heightIn(min = 52.dp),
+        color = NxSurface,
+        shape = CircleShape
+    ) {
         Row(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                .fillMaxWidth()
+                .padding(5.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
             options.forEachIndexed { idx, label ->
                 val isSelected = idx == selectedIndex
@@ -410,18 +556,18 @@ fun SegmentedPillBar(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxHeight()
+                        .heightIn(min = 44.dp)
                         .testTag("${tagPrefix}_$idx")
-                        .clip(RoundedCornerShape(24.dp))
+                        .clip(CircleShape)
                         .background(bgColor)
-                        .clickable { onSelect(idx) },
+                        .clickable { onSelect(idx) }
+                        .padding(horizontal = 8.dp, vertical = 10.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = label,
                         style = MaterialTheme.typography.labelLarge.copy(
-                            fontSize = 13.sp,
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                         ),
                         color = txtColor,
                         maxLines = 1,
@@ -447,34 +593,37 @@ fun PrimaryNxButton(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 52.dp)
+            .heightIn(min = 54.dp)
             .let { if (testTag != null) it.testTag(testTag) else it },
         shape = RoundedCornerShape(28.dp),
-        color = if (enabled) containerColor else containerColor.copy(alpha = 0.35f),
+        color = if (enabled) containerColor else NxSurfaceSubtle,
         onClick = onClick,
         enabled = enabled
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 15.dp),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
         ) {
+            val fg = if (enabled) contentColor else TextTertiary
             if (icon != null) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = contentColor,
-                    modifier = Modifier.size(19.dp)
+                    tint = fg,
+                    modifier = Modifier.size(20.dp)
                 )
                 Spacer(Modifier.width(8.dp))
             }
             Text(
                 text = text,
                 style = MaterialTheme.typography.labelLarge.copy(
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold
+                    fontSize = 15.5.sp,
+                    fontWeight = FontWeight.Bold
                 ),
-                color = if (enabled) contentColor else contentColor.copy(alpha = 0.55f)
+                color = fg,
+                maxLines = 2,
+                textAlign = TextAlign.Center
             )
         }
     }
@@ -492,15 +641,14 @@ fun SecondaryNxButton(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 50.dp)
+            .heightIn(min = 52.dp)
             .let { if (testTag != null) it.testTag(testTag) else it },
         shape = RoundedCornerShape(28.dp),
         color = NxSurfaceSubtle,
-        border = BorderStroke(0.75.dp, NxOutlineStrong),
         onClick = onClick
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 13.dp),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -509,19 +657,22 @@ fun SecondaryNxButton(
                     imageVector = icon,
                     contentDescription = null,
                     tint = tint,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(19.dp)
                 )
                 Spacer(Modifier.width(8.dp))
             }
             Text(
                 text = text,
                 style = MaterialTheme.typography.labelLarge.copy(fontSize = 15.sp),
-                color = tint
+                color = tint,
+                maxLines = 2,
+                textAlign = TextAlign.Center
             )
         }
     }
 }
 
+/** Dashed-outline expressive empty state matching Lector NX's EmptyLibraryCard. */
 @Composable
 fun EmptyNxState(
     icon: ImageVector,
@@ -531,48 +682,61 @@ fun EmptyNxState(
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null
 ) {
-    NxCard(
+    val outline = NxOutlineStrong
+    Surface(
         modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(24.dp)
+        shape = RoundedCornerShape(32.dp),
+        color = NxSurface
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(56.dp)
-                    .clip(CircleShape)
-                    .background(NxBlueSoft),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = NxBlue,
-                    modifier = Modifier.size(28.dp)
+        Box {
+            Canvas(Modifier.matchParentSize()) {
+                val inset = 1.dp.toPx()
+                drawRoundRect(
+                    color = outline,
+                    topLeft = Offset(inset, inset),
+                    size = Size(size.width - 2 * inset, size.height - 2 * inset),
+                    cornerRadius = CornerRadius(31.dp.toPx()),
+                    style = Stroke(
+                        width = 1.4.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))
+                    )
                 )
             }
-            Spacer(Modifier.height(14.dp))
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                color = TextPrimary
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = message,
-                style = MaterialTheme.typography.bodyMedium,
-                color = TextSecondary,
-                modifier = Modifier.padding(horizontal = 8.dp)
-            )
-            if (actionLabel != null && onAction != null) {
-                Spacer(Modifier.height(16.dp))
-                PrimaryNxButton(
-                    text = actionLabel,
-                    onClick = onAction,
-                    modifier = Modifier.fillMaxWidth(0.75f)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 28.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                NxIconBadge(
+                    icon = icon,
+                    tint = NxBlue,
+                    backgroundColor = NxBlueSoft,
+                    size = 56.dp,
+                    iconSize = 28.dp
                 )
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = TextPrimary,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextSecondary,
+                    textAlign = TextAlign.Center
+                )
+                if (actionLabel != null && onAction != null) {
+                    Spacer(Modifier.height(18.dp))
+                    PrimaryNxButton(
+                        text = actionLabel,
+                        onClick = onAction,
+                        modifier = Modifier.fillMaxWidth(0.82f)
+                    )
+                }
             }
         }
     }
@@ -585,10 +749,9 @@ fun ExampleBanner(
 ) {
     NxCard(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(24.dp),
         containerColor = NxIndigoSoft,
-        borderColor = NxIndigo.copy(alpha = 0.35f),
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -598,18 +761,19 @@ fun ExampleBanner(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "Datos de ejemplo visibles",
-                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
+                    style = MaterialTheme.typography.labelLarge,
                     color = NxIndigo
                 )
                 Text(
                     text = "Separados de tus registros reales",
-                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
+                    style = MaterialTheme.typography.bodySmall,
                     color = TextSecondary
                 )
             }
+            Spacer(Modifier.width(10.dp))
             Surface(
                 shape = CircleShape,
-                color = TextPrimary.copy(alpha = 0.12f),
+                color = NxSurfaceSubtle,
                 onClick = onClearExamples,
                 modifier = Modifier
                     .heightIn(min = 48.dp)
@@ -617,11 +781,11 @@ fun ExampleBanner(
             ) {
                 Box(
                     contentAlignment = Alignment.Center,
-                    modifier = Modifier.padding(horizontal = 12.dp)
+                    modifier = Modifier.padding(horizontal = 16.dp)
                 ) {
                     Text(
                         text = "Borrar",
-                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
+                        style = MaterialTheme.typography.labelLarge,
                         color = TextPrimary
                     )
                 }

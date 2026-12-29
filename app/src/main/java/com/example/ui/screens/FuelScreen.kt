@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -91,27 +92,29 @@ fun FuelScreen(
             modifier = Modifier
                 .widthIn(max = 620.dp)
                 .fillMaxSize()
-                .statusBarsPadding(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 128.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .statusBarsPadding()
+                .navigationBarsPadding(),
+            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 148.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             item {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 4.dp),
+                        .padding(top = 4.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "Gasolina",
-                            style = MaterialTheme.typography.displayLarge,
+                            style = MaterialTheme.typography.displaySmall,
                             color = TextPrimary
                         )
+                        Spacer(Modifier.height(2.dp))
                         Text(
                             text = "Método lleno a lleno",
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = MaterialTheme.typography.bodyLarge,
                             color = TextSecondary
                         )
                     }
@@ -120,7 +123,7 @@ fun FuelScreen(
                         color = NxBlue,
                         onClick = onAddFuel,
                         modifier = Modifier
-                            .size(48.dp)
+                            .size(50.dp)
                             .testTag("fuel_add_button")
                     ) {
                         Box(contentAlignment = Alignment.Center) {

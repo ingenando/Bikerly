@@ -4,47 +4,48 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 
-// Cloud NX / Passly Material Expressive surfaces on pure OLED black. Cards and sheets are opaque
-// so text behind them never shows through; only the floating tab bar is
-// translucent, and even there the fill is dense enough to stay legible.
+// Cloud NX / Lector NX Material 3 Expressive surfaces on pure OLED black.
+// Neutral dark surfaces on #000000 so the app never reads blue-graphite.
 var OledBlack by mutableStateOf(Color(0xFF000000))
-var NxCard by mutableStateOf(Color(0xFF14181F))
-var NxField by mutableStateOf(Color(0xFF202633))
-var NxSheet by mutableStateOf(Color(0xFF0B0E14))
+var NxCard by mutableStateOf(Color(0xFF121214))
+var NxField by mutableStateOf(Color(0xFF1B1B1F))
+var NxSheet by mutableStateOf(Color(0xFF000000))
+var NxElevated by mutableStateOf(Color(0xFF1B1B1F))
 val NxSurface: Color get() = NxCard
-val NxSurfaceElevated: Color get() = NxSheet
+val NxSurfaceElevated: Color get() = NxElevated
 val NxSurfaceSubtle: Color get() = NxField
-var NxBarFill by mutableStateOf(Color(0xE6141820))         // Floating translucent bottom bar
-var NxOutline by mutableStateOf(Color(0xFF2A3342))
-var NxOutlineStrong by mutableStateOf(Color(0xFF3A465C))
-var GroupDivider by mutableStateOf(Color(0xFF2A3342))
+var NxBarFill by mutableStateOf(Color(0xF0121214))         // Floating translucent pill bar
+var NxOutline by mutableStateOf(Color(0xFF25252B))
+var NxOutlineStrong by mutableStateOf(Color(0xFF383840))
+var GroupDivider by mutableStateOf(Color(0xFF232329))
 
-// Primary Accent & Cool Semantic Tones (NO ORANGE)
+// Primary Pixel / Material Blue Accent & Cool Semantic Tones (NO ORANGE)
 var NxBlue by mutableStateOf(Color(0xFFA8C7FA))
-val NxBlueSoft = Color(0x332563EB)
-val NxBlueBright = Color(0xFFD3E3FD)
+var NxBlueSoft by mutableStateOf(Color(0xFF1B2638))
+var NxBlueBright by mutableStateOf(Color(0xFFD3E3FD))
 
-val NxMint = Color(0xFF30D158)              // Confirmed / Resolved / Optimal
-val NxMintSoft = Color(0x2630D158)
+var NxMint by mutableStateOf(Color(0xFF30D158))            // Confirmed / Resolved / Optimal
+var NxMintSoft by mutableStateOf(Color(0xFF132619))
 
-val NxCyan = Color(0xFF64D2FF)              // Estimated / Approximate / Reserve info
-val NxCyanSoft = Color(0x2464D2FF)
+var NxCyan by mutableStateOf(Color(0xFF64D2FF))            // Estimated / Approximate / Reserve info
+var NxCyanSoft by mutableStateOf(Color(0xFF122630))
 
-val NxIndigo = Color(0xFF7D7AFF)            // Insufficient / Pending / Secondary category
-val NxIndigoSoft = Color(0x267D7AFF)
+var NxIndigo by mutableStateOf(Color(0xFF9E9BFF))          // Insufficient / Pending / Secondary category
+var NxIndigoSoft by mutableStateOf(Color(0xFF1E1D33))
 
-val NxTeal = Color(0xFF40CBE0)              // Secondary chart accent
-val NxPurple = Color(0xFFBF5AF2)            // Expense category accent
+val NxTeal = Color(0xFF40CBE0)                             // Secondary chart accent
+val NxPurple = Color(0xFFBF5AF2)                           // Expense category accent
 
-val NxRed = Color(0xFFFF453A)               // Destructive / Overdue / High severity
-val NxRedSoft = Color(0x26FF453A)
+var NxRed by mutableStateOf(Color(0xFFFF5449))             // Destructive / Overdue / High severity
+var NxRedSoft by mutableStateOf(Color(0xFF2D1416))
 
-// Label Hierarchy
-var TextPrimary by mutableStateOf(Color(0xFFFFFFFF))
-var TextSecondary by mutableStateOf(Color(0x99EBEBF5))        // 60% iOS secondary label
-var TextTertiary by mutableStateOf(Color(0x8CEBEBF5))         // ~55% tertiary, readable outdoors
-var TextQuaternary by mutableStateOf(Color(0x73EBEBF5))       // ~45% subtle captions
+// Label Hierarchy (high contrast in both OLED dark and light themes)
+var TextPrimary by mutableStateOf(Color(0xFFF1F0F4))
+var TextSecondary by mutableStateOf(Color(0xFFB9B8BF))
+var TextTertiary by mutableStateOf(Color(0xFF8E8E96))
+var TextQuaternary by mutableStateOf(Color(0xFF6F6F78))
 
 // Motorcycle color swatches (NO orange)
 val BikeSwatchPresets = listOf(
@@ -58,24 +59,70 @@ val BikeSwatchPresets = listOf(
     "Azul cobalto" to "#5E5CE6"
 )
 
-/** Switches the whole token set. Default stays Negro OLED. */
-fun applyAppearance(dark: Boolean) {
+/** Switches the whole token set. Default stays pure Negro OLED. */
+fun applyAppearance(
+    dark: Boolean,
+    dynamicPrimary: Color? = null,
+    dynamicPrimaryContainer: Color? = null
+) {
     if (dark) {
-        OledBlack = Color(0xFF000000); NxCard = Color(0xFF14181F)
-        NxField = Color(0xFF202633); NxSheet = Color(0xFF0B0E14)
-        NxBarFill = Color(0xE6141820); NxOutline = Color(0xFF2A3342)
-        NxOutlineStrong = Color(0xFF3A465C); GroupDivider = Color(0xFF2A3342)
-        NxBlue = Color(0xFFA8C7FA); TextPrimary = Color(0xFFFFFFFF)
-        TextSecondary = Color(0x99EBEBF5); TextTertiary = Color(0x8CEBEBF5)
-        TextQuaternary = Color(0x73EBEBF5)
+        OledBlack = Color(0xFF000000)
+        NxCard = Color(0xFF121214)
+        NxField = Color(0xFF1B1B1F)
+        NxSheet = Color(0xFF000000)
+        NxElevated = Color(0xFF1B1B1F)
+        NxBarFill = Color(0xF0121214)
+        NxOutline = Color(0xFF25252B)
+        NxOutlineStrong = Color(0xFF383840)
+        GroupDivider = Color(0xFF232329)
+
+        val primary = dynamicPrimary ?: Color(0xFFA8C7FA)
+        NxBlue = primary
+        NxBlueSoft = dynamicPrimaryContainer ?: lerp(NxCard, primary, 0.16f)
+        NxBlueBright = lerp(primary, Color.White, 0.35f)
+
+        NxMint = Color(0xFF30D158)
+        NxMintSoft = lerp(NxCard, NxMint, 0.15f)
+        NxCyan = Color(0xFF64D2FF)
+        NxCyanSoft = lerp(NxCard, NxCyan, 0.15f)
+        NxIndigo = Color(0xFF9E9BFF)
+        NxIndigoSoft = lerp(NxCard, NxIndigo, 0.16f)
+        NxRed = Color(0xFFFF5449)
+        NxRedSoft = lerp(NxCard, NxRed, 0.17f)
+
+        TextPrimary = Color(0xFFF1F0F4)
+        TextSecondary = Color(0xFFB9B8BF)
+        TextTertiary = Color(0xFF8E8E96)
+        TextQuaternary = Color(0xFF6F6F78)
     } else {
-        OledBlack = Color(0xFFF4F6FB); NxCard = Color(0xFFFFFFFF)
-        NxField = Color(0xFFE8EDF6); NxSheet = Color(0xFFFFFFFF)
-        NxBarFill = Color(0xE6FFFFFF); NxOutline = Color(0xFFD7DEEA)
-        NxOutlineStrong = Color(0xFFB9C4D6); GroupDivider = Color(0xFFD7DEEA)
-        NxBlue = Color(0xFF2563EB); TextPrimary = Color(0xFF101828)
-        TextSecondary = Color(0xB3101828); TextTertiary = Color(0x99101828)
-        TextQuaternary = Color(0x80101828)
+        OledBlack = Color(0xFFF4F4F6)
+        NxCard = Color(0xFFFFFFFF)
+        NxField = Color(0xFFECEEF3)
+        NxSheet = Color(0xFFF4F4F6)
+        NxElevated = Color(0xFFFFFFFF)
+        NxBarFill = Color(0xF2FFFFFF)
+        NxOutline = Color(0xFFDCDFE7)
+        NxOutlineStrong = Color(0xFFC2C7D4)
+        GroupDivider = Color(0xFFE5E7EE)
+
+        val primary = dynamicPrimary ?: Color(0xFF2B5EA7)
+        NxBlue = primary
+        NxBlueSoft = dynamicPrimaryContainer ?: lerp(Color.White, primary, 0.14f)
+        NxBlueBright = lerp(primary, Color.Black, 0.25f)
+
+        NxMint = Color(0xFF1E8E3E)
+        NxMintSoft = lerp(Color.White, NxMint, 0.13f)
+        NxCyan = Color(0xFF0077B6)
+        NxCyanSoft = lerp(Color.White, NxCyan, 0.13f)
+        NxIndigo = Color(0xFF524FD6)
+        NxIndigoSoft = lerp(Color.White, NxIndigo, 0.13f)
+        NxRed = Color(0xFFD92D20)
+        NxRedSoft = lerp(Color.White, NxRed, 0.12f)
+
+        TextPrimary = Color(0xFF1B1C20)
+        TextSecondary = Color(0xFF50545E)
+        TextTertiary = Color(0xFF6B707C)
+        TextQuaternary = Color(0xFF888D99)
     }
 }
 

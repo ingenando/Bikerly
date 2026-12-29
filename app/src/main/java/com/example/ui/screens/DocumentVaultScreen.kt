@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -89,49 +90,48 @@ fun DocumentVaultScreen(
             modifier = Modifier
                 .widthIn(max = 620.dp)
                 .fillMaxSize()
-                .statusBarsPadding(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 40.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .statusBarsPadding()
+                .navigationBarsPadding(),
+            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 44.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(onClick = onBack, modifier = Modifier.testTag("vault_back_button")) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Volver", tint = TextPrimary)
-                    }
-                    Text(
-                        text = "Bóveda privada",
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = TextPrimary
-                    )
-                    Surface(
-                        shape = CircleShape,
-                        color = NxBlue,
-                        onClick = onAddDocument,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("vault_add_button")
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(Icons.Rounded.Add, contentDescription = "Agregar documento", tint = nxOnColor(NxBlue))
+                com.example.ui.components.NxTopBar(
+                    title = "Bóveda privada",
+                    onBack = onBack,
+                    backTestTag = "vault_back_button",
+                    trailing = {
+                        Surface(
+                            shape = CircleShape,
+                            color = NxBlue,
+                            onClick = onAddDocument,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("vault_add_button")
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(Icons.Rounded.Add, contentDescription = "Agregar documento", tint = nxOnColor(NxBlue))
+                            }
                         }
                     }
-                }
+                )
             }
 
             item {
                 NxCard(
                     modifier = Modifier.fillMaxWidth(),
                     containerColor = NxMintSoft,
-                    borderColor = NxMint.copy(alpha = 0.3f),
-                    contentPadding = PaddingValues(14.dp)
+                    contentPadding = PaddingValues(16.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.Lock, contentDescription = null, tint = NxMint, modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.width(10.dp))
+                        com.example.ui.components.NxIconBadge(
+                            icon = Icons.Rounded.Lock,
+                            tint = NxMint,
+                            backgroundColor = NxMint.copy(alpha = 0.18f),
+                            size = 40.dp,
+                            iconSize = 20.dp
+                        )
+                        Spacer(Modifier.width(12.dp))
                         Text(
                             text = "Tus documentos se guardan de forma local y privada dentro de la app. No se suben a la nube ni requieren permisos de galería.",
                             style = MaterialTheme.typography.bodyMedium,
@@ -170,16 +170,14 @@ fun DocumentVaultScreen(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(bg),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
-                            }
-                            Spacer(Modifier.width(12.dp))
+                            com.example.ui.components.NxIconBadge(
+                                icon = icon,
+                                tint = tint,
+                                backgroundColor = bg,
+                                size = 44.dp,
+                                iconSize = 22.dp
+                            )
+                            Spacer(Modifier.width(14.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
@@ -189,7 +187,7 @@ fun DocumentVaultScreen(
                                         text = doc.title,
                                         style = MaterialTheme.typography.titleMedium,
                                         color = TextPrimary,
-                                        maxLines = 1,
+                                        maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f, fill = false)
                                     )

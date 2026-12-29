@@ -1,5 +1,7 @@
 package com.example.ui
 
+import android.content.Context
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
@@ -18,21 +20,26 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.Icon
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -41,10 +48,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -61,13 +67,19 @@ import com.example.data.MaintenanceReminderEntity
 import com.example.data.ReminderType
 import com.example.data.ServiceLogEntity
 import com.example.data.TripEntity
-import android.content.Context
+import com.example.domain.Formatters
 import com.example.gps.TripRecordingStateHolder
 import com.example.logging.AppLog
 import com.example.ui.components.AmbientOledBackdrop
 import com.example.ui.components.BikerlyTab
-import com.example.ui.components.NxNavigationBar
 import com.example.ui.components.NxConfirmDialog
+import com.example.ui.components.NxHeroNumberField
+import com.example.ui.components.NxIconBadge
+import com.example.ui.components.NxNavigationBar
+import com.example.ui.components.NxWavyCircularProgressIndicator
+import com.example.ui.components.PrimaryNxButton
+import com.example.ui.components.SecondaryNxButton
+import com.example.ui.components.StatusPill
 import com.example.ui.screens.BikeProfileScreen
 import com.example.ui.screens.DocumentVaultScreen
 import com.example.ui.screens.ExpensesScreen
@@ -90,10 +102,15 @@ import com.example.ui.sheets.ReminderSheet
 import com.example.ui.sheets.ServiceLogSheet
 import com.example.ui.sheets.TripSheet
 import com.example.ui.state.BikerlyViewModel
-import com.example.ui.theme.NxSurfaceElevated
 import com.example.ui.theme.NxBlue
+import com.example.ui.theme.NxBlueSoft
+import com.example.ui.theme.NxMint
+import com.example.ui.theme.NxMintSoft
+import com.example.ui.theme.NxSurfaceElevated
 import com.example.ui.theme.OledBlack
 import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.TextTertiary
 import kotlinx.coroutines.delay
 
 private sealed interface SubScreen {
@@ -117,23 +134,50 @@ private sealed interface ActiveSheet {
     data class Document(val existing: DocumentEntity?) : ActiveSheet
 }
 
+private sealed interface FinishTripOverlayStep {
+    data object Saving : FinishTripOverlayStep
+    data class ConfirmOdometer(
+        val tripId: Long,
+        val suggestedOdometerKm: Double,
+        val gpsDistanceKm: Double
+    ) : FinishTripOverlayStep
+}
 
-private val tabSaver = Saver<BikerlyTab, String>(save = { it.name }, restore = { name -> runCatching { BikerlyTab.valueOf(name) }.getOrDefault(BikerlyTab.HOME) })
+private val tabSaver = Saver<BikerlyTab, String>(
+    save = { it.name },
+    restore = { name -> runCatching { BikerlyTab.valueOf(name) }.getOrDefault(BikerlyTab.HOME) }
+)
 private val subScreenSaver = Saver<SubScreen, String>(
-    save = { screen -> when (screen) {
-        SubScreen.None -> "none"; SubScreen.Expenses -> "expenses"; SubScreen.DocumentVault -> "vault"; SubScreen.BikeProfile -> "profile"; is SubScreen.TripDetail -> "trip:${screen.tripId}"
-    } },
-    restore = { value -> when {
-        value == "expenses" -> SubScreen.Expenses
-        value == "vault" -> SubScreen.DocumentVault
-        value == "profile" -> SubScreen.BikeProfile
-        value.startsWith("trip:") -> value.removePrefix("trip:").toLongOrNull()?.let { SubScreen.TripDetail(it) } ?: SubScreen.None
-        else -> SubScreen.None
-    } }
+    save = { screen ->
+        when (screen) {
+            SubScreen.None -> "none"
+            SubScreen.Expenses -> "expenses"
+            SubScreen.DocumentVault -> "vault"
+            SubScreen.BikeProfile -> "profile"
+            is SubScreen.TripDetail -> "trip:${screen.tripId}"
+        }
+    },
+    restore = { value ->
+        when {
+            value == "expenses" -> SubScreen.Expenses
+            value == "vault" -> SubScreen.DocumentVault
+            value == "profile" -> SubScreen.BikeProfile
+            value.startsWith("trip:") -> value.removePrefix("trip:").toLongOrNull()?.let { SubScreen.TripDetail(it) } ?: SubScreen.None
+            else -> SubScreen.None
+        }
+    }
 )
 
 @Composable
-fun BikerlyApp(vm: BikerlyViewModel = viewModel(), shortcutAction: String? = null, onShortcutConsumed: () -> Unit = {}, openUpdates: Boolean = false, onOpenUpdatesConsumed: () -> Unit = {}, appearanceMode: String = "oled", onAppearanceChange: (String) -> Unit = {}) {
+fun BikerlyApp(
+    vm: BikerlyViewModel = viewModel(),
+    shortcutAction: String? = null,
+    onShortcutConsumed: () -> Unit = {},
+    openUpdates: Boolean = false,
+    onOpenUpdatesConsumed: () -> Unit = {},
+    appearanceMode: String = "oled",
+    onAppearanceChange: (String) -> Unit = {}
+) {
     val state by vm.uiState.collectAsStateWithLifecycle()
     val recordingState by TripRecordingStateHolder.state.collectAsStateWithLifecycle()
 
@@ -146,10 +190,42 @@ fun BikerlyApp(vm: BikerlyViewModel = viewModel(), shortcutAction: String? = nul
     val tutorialPrefs = remember { context.getSharedPreferences("copiloto_nx", Context.MODE_PRIVATE) }
     var tutorialSeen by remember { mutableStateOf(tutorialPrefs.getBoolean("tutorial_seen", false)) }
 
+    // Continuous finish-trip flow: Saving (pure OLED black) -> Odometer Confirmation -> Trips summary
+    val finishOverlayStep: FinishTripOverlayStep? = when {
+        recordingState.isSavingTrip -> FinishTripOverlayStep.Saving
+        recordingState.pendingOdometerTripId != null && recordingState.pendingSuggestedOdometerKm != null ->
+            FinishTripOverlayStep.ConfirmOdometer(
+                tripId = recordingState.pendingOdometerTripId!!,
+                suggestedOdometerKm = recordingState.pendingSuggestedOdometerKm!!,
+                gpsDistanceKm = recordingState.pendingGpsDistanceKm
+            )
+        else -> null
+    }
+
+    // Track whether we entered the saving overlay so if saving finishes without
+    // a bike profile (no odometer step), we still land cleanly on the Trips tab.
+    var wasSavingTrip by remember { mutableStateOf(false) }
+    LaunchedEffect(recordingState.isSavingTrip, finishOverlayStep) {
+        if (recordingState.isSavingTrip) {
+            wasSavingTrip = true
+        } else if (wasSavingTrip && finishOverlayStep == null) {
+            wasSavingTrip = false
+            subScreen = SubScreen.None
+            selectedTab = BikerlyTab.TRIPS
+        }
+    }
+
+    // Back during saving/odometer overlay is handled deliberately so the rider
+    // never loses odometer confirmation accidentally.
+    BackHandler(enabled = finishOverlayStep != null) {
+        // Intentional no-op while saving or confirming odometer: the rider taps
+        // either "Confirmar odómetro" or "Saltar / dejar GPS" explicitly.
+    }
+
     // Back always pops the innermost visible layer first; only Inicio with
     // nothing open lets Android close the app.
     BackHandler(
-        enabled = state.onboardingComplete && tutorialSeen &&
+        enabled = finishOverlayStep == null && state.onboardingComplete && tutorialSeen &&
             (viewerImagePath != null || deleteConfirm != null || activeSheet != ActiveSheet.None ||
                 subScreen != SubScreen.None || selectedTab != BikerlyTab.HOME)
     ) {
@@ -209,7 +285,13 @@ fun BikerlyApp(vm: BikerlyViewModel = viewModel(), shortcutAction: String? = nul
                 .background(OledBlack),
             contentAlignment = Alignment.Center
         ) {
-            CircularProgressIndicator(color = NxBlue)
+            NxWavyCircularProgressIndicator(
+                size = 64.dp,
+                strokeWidth = 5.dp,
+                amplitude = 3.dp,
+                color = NxBlue,
+                ambientGlow = true
+            )
         }
         return
     }
@@ -298,10 +380,10 @@ fun BikerlyApp(vm: BikerlyViewModel = viewModel(), shortcutAction: String? = nul
                             targetState = selectedTab,
                             transitionSpec = {
                                 val direction = if (targetState.ordinal >= initialState.ordinal) 1 else -1
-                                (slideInHorizontally(animationSpec = tween(260)) { width -> direction * width / 5 } +
-                                    fadeIn(animationSpec = tween(220))) togetherWith
-                                    (slideOutHorizontally(animationSpec = tween(220)) { width -> -direction * width / 5 } +
-                                        fadeOut(animationSpec = tween(180)))
+                                (slideInHorizontally(animationSpec = tween(240)) { width -> direction * width / 5 } +
+                                    fadeIn(animationSpec = tween(200))) togetherWith
+                                    (slideOutHorizontally(animationSpec = tween(200)) { width -> -direction * width / 5 } +
+                                        fadeOut(animationSpec = tween(160)))
                             },
                             label = "tabTransition"
                         ) { tab ->
@@ -379,7 +461,6 @@ fun BikerlyApp(vm: BikerlyViewModel = viewModel(), shortcutAction: String? = nul
                                     onOpenBikeProfile = { subScreen = SubScreen.BikeProfile },
                                     onOpenDocumentVault = { subScreen = SubScreen.DocumentVault },
                                     onOpenExpenses = { subScreen = SubScreen.Expenses },
-
                                     onClearExampleData = vm::clearExampleData,
                                     onResetAllData = vm::resetAllData,
                                     onExportBackup = vm::exportBackup,
@@ -405,8 +486,9 @@ fun BikerlyApp(vm: BikerlyViewModel = viewModel(), shortcutAction: String? = nul
             }
         }
 
+        // Floating status pill above navigation bar
         AnimatedVisibility(
-            visible = state.statusMessage != null,
+            visible = state.statusMessage != null && finishOverlayStep == null,
             enter = slideInVertically(
                 initialOffsetY = { it },
                 animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy)
@@ -415,14 +497,16 @@ fun BikerlyApp(vm: BikerlyViewModel = viewModel(), shortcutAction: String? = nul
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(bottom = if (subScreen == SubScreen.None) 92.dp else 28.dp)
+                .padding(bottom = if (subScreen == SubScreen.None) 104.dp else 28.dp)
         ) {
             state.statusMessage?.let { msg ->
                 Surface(
-                    shape = RoundedCornerShape(20.dp),
+                    shape = RoundedCornerShape(24.dp),
                     color = NxSurfaceElevated,
                     shadowElevation = 10.dp,
-                    modifier = Modifier.padding(horizontal = 20.dp).widthIn(max = 520.dp)
+                    modifier = Modifier
+                        .padding(horizontal = 20.dp)
+                        .widthIn(max = 520.dp)
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -444,48 +528,179 @@ fun BikerlyApp(vm: BikerlyViewModel = viewModel(), shortcutAction: String? = nul
             }
         }
 
+        // Continuous full-screen pure OLED black flow when finishing a trip:
+        // 1) "Guardando viaje…" -> 2) Odometer confirmation -> 3) Trips list/summary
         AnimatedVisibility(
-            visible = recordingState.isSavingTrip,
+            visible = finishOverlayStep != null,
             enter = fadeIn(animationSpec = tween(180)),
-            exit = fadeOut(animationSpec = tween(180)),
+            exit = fadeOut(animationSpec = tween(220)),
             modifier = Modifier.fillMaxSize()
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(OledBlack.copy(alpha = 0.94f))
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = {}
-                    )
-                    .testTag("trip_saving_overlay"),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(
-                    modifier = Modifier.padding(horizontal = 32.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
+            finishOverlayStep?.let { step ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(OledBlack)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = {}
+                        )
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
+                        .imePadding(),
+                    contentAlignment = Alignment.Center
                 ) {
-                    CircularProgressIndicator(
-                        color = NxBlue,
-                        strokeWidth = 5.dp,
-                        modifier = Modifier.size(64.dp)
-                    )
-                    Spacer(Modifier.height(22.dp))
-                    Text(
-                        text = "Guardando viaje…",
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = TextPrimary,
-                        textAlign = TextAlign.Center
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = "Estamos calculando la ruta y la distancia. No cierres la app; en un momento te confirmamos que quedó guardado.",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = TextPrimary.copy(alpha = 0.72f),
-                        textAlign = TextAlign.Center
-                    )
+                    AnimatedContent(
+                        targetState = step,
+                        transitionSpec = { fadeIn(tween(240)) togetherWith fadeOut(tween(180)) },
+                        label = "finishTripFlowStep"
+                    ) { currentStep ->
+                        when (currentStep) {
+                            FinishTripOverlayStep.Saving -> {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(horizontal = 32.dp)
+                                        .testTag("trip_saving_overlay"),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center
+                                ) {
+                                    NxWavyCircularProgressIndicator(
+                                        size = 86.dp,
+                                        strokeWidth = 6.dp,
+                                        amplitude = 3.8.dp,
+                                        waveCount = 10,
+                                        color = NxBlue,
+                                        ambientGlow = true
+                                    )
+                                    Spacer(Modifier.height(26.dp))
+                                    Text(
+                                        text = "Guardando viaje…",
+                                        style = MaterialTheme.typography.headlineMedium,
+                                        color = TextPrimary,
+                                        textAlign = TextAlign.Center
+                                    )
+                                    Spacer(Modifier.height(10.dp))
+                                    Text(
+                                        text = "Estamos calculando la ruta y la distancia. No cierres la app; enseguida confirmamos tu odómetro.",
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = TextSecondary,
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
+                            }
+                            is FinishTripOverlayStep.ConfirmOdometer -> {
+                                var odometerText by remember(currentStep.tripId) {
+                                    mutableStateOf(Formatters.plainNumber(currentStep.suggestedOdometerKm))
+                                }
+                                val parsedOdometer = Formatters.parseNumber(odometerText)
+                                val isOdometerValid = parsedOdometer != null && parsedOdometer > 0.0
+
+                                Column(
+                                    modifier = Modifier
+                                        .widthIn(max = 520.dp)
+                                        .fillMaxSize()
+                                        .verticalScroll(rememberScrollState())
+                                        .padding(horizontal = 24.dp, vertical = 24.dp)
+                                        .testTag("trip_odometer_confirmation_overlay"),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Spacer(Modifier.height(12.dp))
+
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                                    ) {
+                                        NxIconBadge(
+                                            icon = Icons.Rounded.CheckCircle,
+                                            tint = NxMint,
+                                            backgroundColor = NxMintSoft,
+                                            size = 68.dp,
+                                            iconSize = 36.dp
+                                        )
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Text(
+                                                text = "Viaje guardado",
+                                                style = MaterialTheme.typography.displaySmall,
+                                                color = TextPrimary,
+                                                textAlign = TextAlign.Center
+                                            )
+                                            StatusPill(
+                                                label = "Recorriste ${Formatters.km(currentStep.gpsDistanceKm)} por GPS",
+                                                tint = NxBlue,
+                                                backgroundColor = NxBlueSoft
+                                            )
+                                        }
+                                        Text(
+                                            text = "Confirma el odómetro de tu tablero ahora para mantener tus cálculos al día.",
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            color = TextSecondary,
+                                            textAlign = TextAlign.Center
+                                        )
+                                        Spacer(Modifier.height(4.dp))
+                                        NxHeroNumberField(
+                                            value = odometerText,
+                                            onValueChange = { odometerText = it },
+                                            label = "Odómetro del tablero",
+                                            suffix = "km",
+                                            placeholder = "0",
+                                            icon = Icons.Rounded.Speed,
+                                            testTag = "odometer_confirm_input"
+                                        )
+                                        Text(
+                                            text = "Puedes aceptar el valor sugerido (${Formatters.km(currentStep.suggestedOdometerKm)}) o corregirlo. La distancia del viaje GPS no cambia; cualquier diferencia se guarda aparte.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = TextTertiary,
+                                            textAlign = TextAlign.Center,
+                                            modifier = Modifier.padding(horizontal = 8.dp)
+                                        )
+                                    }
+
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(top = 24.dp),
+                                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        PrimaryNxButton(
+                                            text = "Confirmar odómetro",
+                                            icon = Icons.Rounded.Check,
+                                            enabled = isOdometerValid,
+                                            onClick = {
+                                                val corrected = parsedOdometer ?: return@PrimaryNxButton
+                                                wasSavingTrip = false
+                                                vm.confirmTripOdometer(
+                                                    currentStep.tripId,
+                                                    corrected,
+                                                    currentStep.suggestedOdometerKm
+                                                )
+                                                subScreen = SubScreen.None
+                                                selectedTab = BikerlyTab.TRIPS
+                                            },
+                                            testTag = "odometer_confirm_button"
+                                        )
+                                        SecondaryNxButton(
+                                            text = "Saltar y dejar sugerido (GPS)",
+                                            tint = TextSecondary,
+                                            onClick = {
+                                                wasSavingTrip = false
+                                                vm.dismissTripOdometerConfirmation()
+                                                subScreen = SubScreen.None
+                                                selectedTab = BikerlyTab.TRIPS
+                                            },
+                                            testTag = "odometer_skip_button"
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

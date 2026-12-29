@@ -305,12 +305,11 @@ fun NxHeroNumberField(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(28.dp),
-        color = NxCard,
-        border = BorderStroke(1.dp, NxOutline)
+        shape = RoundedCornerShape(30.dp),
+        color = NxCard
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+            modifier = Modifier.padding(horizontal = 22.dp, vertical = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -502,22 +501,22 @@ fun <T> NxChoiceChips(
             Surface(
                 shape = RoundedCornerShape(999.dp),
                 color = container,
-                border = if (isSelected) null else BorderStroke(1.dp, NxOutline),
+                border = if (isSelected) null else BorderStroke(0.75.dp, NxOutline),
                 onClick = { onSelect(option) },
-                modifier = Modifier.heightIn(min = 46.dp)
+                modifier = Modifier.heightIn(min = 48.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = 15.dp, vertical = 11.dp)
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
                 ) {
                     val optionIcon = icon(option)
                     when {
                         isSelected -> {
-                            Icon(Icons.Rounded.Check, contentDescription = null, tint = content, modifier = Modifier.size(17.dp))
+                            Icon(Icons.Rounded.Check, contentDescription = null, tint = content, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                         }
                         optionIcon != null -> {
-                            Icon(optionIcon, contentDescription = null, tint = content, modifier = Modifier.size(17.dp))
+                            Icon(optionIcon, contentDescription = null, tint = content, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                         }
                     }
@@ -552,14 +551,16 @@ fun NxToggleCard(
     )
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(26.dp),
         color = container,
-        border = BorderStroke(1.dp, if (checked) accent.copy(alpha = 0.45f) else NxOutline),
+        border = if (checked) BorderStroke(1.dp, accent.copy(alpha = 0.4f)) else null,
         onClick = { onCheckedChange(!checked) }
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
+            modifier = Modifier
+                .heightIn(min = 68.dp)
+                .padding(horizontal = 16.dp, vertical = 14.dp)
         ) {
             if (icon != null) {
                 Box(
@@ -888,49 +889,38 @@ fun SheetHeader(
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (icon != null) {
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(accent.copy(alpha = 0.16f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(25.dp))
-            }
+            NxIconBadge(
+                icon = icon,
+                tint = accent,
+                backgroundColor = if (accent == NxBlue) NxBlueSoft else accent.copy(alpha = 0.16f),
+                size = 48.dp,
+                iconSize = 24.dp
+            )
             Spacer(Modifier.width(14.dp))
         }
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.headlineMedium.copy(fontSize = 23.sp),
-                color = TextPrimary
+                style = MaterialTheme.typography.headlineMedium,
+                color = TextPrimary,
+                maxLines = 2
             )
             if (subtitle != null) {
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.height(3.dp))
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = TextTertiary
+                    color = TextSecondary
                 )
             }
         }
         Spacer(Modifier.width(10.dp))
-        Box(
-            modifier = Modifier
-                .size(42.dp)
-                .clip(CircleShape)
-                .background(NxSurfaceSubtle)
-                .border(1.dp, NxOutline, CircleShape)
-                .clickable { onCancel() },
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                Icons.Rounded.Close,
-                contentDescription = "Cancelar",
-                tint = TextSecondary,
-                modifier = Modifier.size(20.dp)
-            )
-        }
+        NxRoundAction(
+            icon = Icons.Rounded.Close,
+            contentDescription = "Cancelar",
+            onClick = onCancel,
+            tint = TextSecondary
+        )
     }
 }
 
@@ -980,11 +970,10 @@ fun NxSheetFooter(
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 60.dp)
+                .heightIn(min = 58.dp)
                 .testTag("sheet_save_button"),
-            shape = RoundedCornerShape(20.dp),
+            shape = RoundedCornerShape(29.dp),
             color = container,
-            border = if (confirmEnabled) null else BorderStroke(1.dp, NxOutline),
             onClick = onConfirm,
             enabled = confirmEnabled
         ) {
@@ -1003,7 +992,7 @@ fun NxSheetFooter(
                 Text(
                     text = confirmLabel,
                     style = MaterialTheme.typography.labelLarge.copy(
-                        fontSize = 17.sp,
+                        fontSize = 16.5.sp,
                         fontWeight = FontWeight.Bold
                     ),
                     color = if (confirmEnabled) nxOnColor(accent) else TextTertiary
