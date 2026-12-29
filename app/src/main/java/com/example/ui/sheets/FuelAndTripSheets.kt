@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.AttachMoney
 import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Handyman
@@ -32,6 +33,7 @@ import androidx.compose.material.icons.rounded.LocalGasStation
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Receipt
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Route
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Shield
@@ -47,6 +49,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,6 +62,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import com.example.BuildConfig
 import com.example.data.ExpenseCategory
 import com.example.data.ExpenseEntity
 import com.example.data.FuelLogEntity
@@ -87,6 +91,8 @@ import com.example.ui.theme.NxSurfaceSubtle
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextTertiary
 import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.Priority
+import com.google.android.gms.tasks.CancellationTokenSource
 import com.google.android.gms.tasks.Tasks
 import java.net.HttpURLConnection
 import java.net.URL
@@ -151,50 +157,63 @@ fun OdometerSheet(
 
 private data class StationSuggestion(val name: String, val distanceMeters: Int)
 
+private fun formatStationDistance(meters: Int): String =
+    if (meters < 1000) "$meters m" else String.format(java.util.Locale.US, "%.1f km", meters / 1000.0)
+
 /**
- * Best-effort nearby fuel station from OpenStreetMap (Overpass), reusing the
- * location permission and INTERNET access the app already has — no API key,
- * no new permission prompt. Returns null on any failure (no permission, stale
- * fix, offline, nothing mapped nearby) and never blocks saving: the manual
- * field and favorites below always remain available.
+ * Solicita una ubicación FRESCA al abrir registrar gasolina (`getCurrentLocation`),
+ * con respaldo a `lastLocation` reciente si el GPS tarda en fijar, y devuelve varias
+ * estaciones cercanas ordenadas por distancia. Nunca bloquea guardar si falta GPS o red.
  */
-private fun fetchNearbyStation(context: Context): StationSuggestion? = runCatching {
+private fun fetchNearbyStations(context: Context): List<StationSuggestion> = runCatching {
     val fine = ContextCompat.checkSelfPermission(
         context, Manifest.permission.ACCESS_FINE_LOCATION
     ) == PackageManager.PERMISSION_GRANTED
     val coarse = ContextCompat.checkSelfPermission(
         context, Manifest.permission.ACCESS_COARSE_LOCATION
     ) == PackageManager.PERMISSION_GRANTED
-    if (!fine && !coarse) return null
+    if (!fine && !coarse) return emptyList()
 
-    val location = Tasks.await(
-        LocationServices.getFusedLocationProviderClient(context).lastLocation,
-        4, TimeUnit.SECONDS
-    ) ?: return null
-    // A stale fix would suggest the station near home, not this one.
-    if (System.currentTimeMillis() - location.time > 15 * 60_000L) return null
-    if (location.hasAccuracy() && location.accuracy > 250f) return null
+    val fused = LocationServices.getFusedLocationProviderClient(context)
+    val cts = CancellationTokenSource()
+    val freshLocation = runCatching {
+        Tasks.await(
+            fused.getCurrentLocation(
+                if (fine) Priority.PRIORITY_HIGH_ACCURACY else Priority.PRIORITY_BALANCED_POWER_ACCURACY,
+                cts.token
+            ),
+            6, TimeUnit.SECONDS
+        )
+    }.getOrNull()
+    cts.cancel()
+
+    val location = freshLocation ?: runCatching {
+        Tasks.await(fused.lastLocation, 3, TimeUnit.SECONDS)?.takeIf { loc ->
+            System.currentTimeMillis() - loc.time <= 30 * 60_000L &&
+                (!loc.hasAccuracy() || loc.accuracy <= 500f)
+        }
+    }.getOrNull() ?: return emptyList()
 
     val query = "[out:json][timeout:8];" +
-        "(node[\"amenity\"=\"fuel\"](around:900,${location.latitude},${location.longitude});" +
-        "way[\"amenity\"=\"fuel\"](around:900,${location.latitude},${location.longitude}););" +
-        "out center tags 12;"
+        "(node[\"amenity\"=\"fuel\"](around:1800,${location.latitude},${location.longitude});" +
+        "way[\"amenity\"=\"fuel\"](around:1800,${location.latitude},${location.longitude}););" +
+        "out center tags 30;"
     val connection = (URL("https://overpass-api.de/api/interpreter").openConnection() as HttpURLConnection).apply {
         requestMethod = "POST"
         doOutput = true
         connectTimeout = 5_000
         readTimeout = 9_000
-        setRequestProperty("User-Agent", "CopilotoNX/1.6.1 (Android)")
+        setRequestProperty("User-Agent", "CopilotoNX/${BuildConfig.VERSION_NAME} (Android)")
         setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
     }
     try {
         connection.outputStream.use { out ->
             out.write(("data=" + URLEncoder.encode(query, "UTF-8")).toByteArray(Charsets.UTF_8))
         }
-        if (connection.responseCode != HttpURLConnection.HTTP_OK) return null
+        if (connection.responseCode != HttpURLConnection.HTTP_OK) return emptyList()
         val body = connection.inputStream.bufferedReader().use { it.readText() }
-        val elements = JSONObject(body).optJSONArray("elements") ?: return null
-        var best: StationSuggestion? = null
+        val elements = JSONObject(body).optJSONArray("elements") ?: return emptyList()
+        val byName = LinkedHashMap<String, StationSuggestion>()
         for (i in 0 until elements.length()) {
             val element = elements.optJSONObject(i) ?: continue
             val center = element.optJSONObject("center")
@@ -205,16 +224,20 @@ private fun fetchNearbyStation(context: Context): StationSuggestion? = runCatchi
             val name = listOf("name", "brand", "operator")
                 .firstNotNullOfOrNull { key -> tags.optString(key).trim().takeIf { it.isNotEmpty() } }
                 ?: continue
-            val distance = haversineMeters(location.latitude, location.longitude, lat, lon)
-            if (distance <= 1_000.0 && (best == null || distance < best.distanceMeters)) {
-                best = StationSuggestion(name, distance.toInt())
+            val distance = haversineMeters(location.latitude, location.longitude, lat, lon).toInt()
+            if (distance <= 2_000) {
+                val key = name.lowercase(java.util.Locale.getDefault())
+                val prev = byName[key]
+                if (prev == null || distance < prev.distanceMeters) {
+                    byName[key] = StationSuggestion(name, distance)
+                }
             }
         }
-        best
+        byName.values.sortedBy { it.distanceMeters }.take(6)
     } finally {
         connection.disconnect()
     }
-}.getOrNull()
+}.getOrDefault(emptyList())
 
 private fun haversineMeters(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
     val earthRadius = 6_371_000.0
@@ -252,28 +275,25 @@ fun FuelLogSheet(
         )
     }
 
-    // Nearby-station suggestion: only for a new load, only if the GPS
-    // permission was already granted elsewhere; silent otherwise.
+    // Ubicación fresca al abrir registrar gasolina; nunca bloquea guardar si no hay GPS o red.
     val context = LocalContext.current
-    var stationSuggestion by remember { mutableStateOf<StationSuggestion?>(null) }
+    var nearbyStations by remember { mutableStateOf<List<StationSuggestion>>(emptyList()) }
     var searchingStation by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        if (existing == null && stationName.isBlank()) {
-            val granted = ContextCompat.checkSelfPermission(
-                context, Manifest.permission.ACCESS_FINE_LOCATION
-            ) == PackageManager.PERMISSION_GRANTED || ContextCompat.checkSelfPermission(
-                context, Manifest.permission.ACCESS_COARSE_LOCATION
-            ) == PackageManager.PERMISSION_GRANTED
-            if (granted) {
-                searchingStation = true
-                stationSuggestion = withContext(Dispatchers.IO) { fetchNearbyStation(context) }
-                searchingStation = false
-                AppLog.init(context)
-                AppLog.log(
-                    "gasolinera",
-                    if (stationSuggestion != null) "sugerencia cercana encontrada" else "sin sugerencia cercana"
-                )
-            }
+    var stationSearchAttempt by remember { mutableIntStateOf(0) }
+    val hasLocationPermission = remember(context) {
+        ContextCompat.checkSelfPermission(
+            context, Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED || ContextCompat.checkSelfPermission(
+            context, Manifest.permission.ACCESS_COARSE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+    }
+    LaunchedEffect(stationSearchAttempt) {
+        if ((existing == null || stationSearchAttempt > 0) && hasLocationPermission) {
+            searchingStation = true
+            nearbyStations = withContext(Dispatchers.IO) { fetchNearbyStations(context) }
+            searchingStation = false
+            AppLog.init(context)
+            AppLog.log("gasolinera", "estaciones cercanas encontradas=${nearbyStations.size}")
         }
     }
 
@@ -420,107 +440,194 @@ fun FuelLogSheet(
                     icon = Icons.Rounded.Schedule
                 )
             }
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                val scheme = MaterialTheme.colorScheme
                 NxTextField(
                     value = stationName,
                     onValueChange = { stationName = it },
                     label = "Gasolinera (opcional)",
-                    placeholder = "Ej. Pemex Tenango",
+                    placeholder = "Buscar o escribir ej. Pemex Tenango",
                     testTag = "fuel_station_input",
                     icon = Icons.Rounded.LocationOn
                 )
-                val suggestion = stationSuggestion
-                when {
-                    searchingStation -> Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(start = 4.dp)
+
+                val trimmedInput = stationName.trim()
+                val filteredNearby = remember(nearbyStations, trimmedInput) {
+                    if (trimmedInput.isBlank()) nearbyStations
+                    else nearbyStations.filter { it.name.contains(trimmedInput, ignoreCase = true) }
+                }
+                val filteredFavorites = remember(favoriteStations, trimmedInput) {
+                    if (trimmedInput.isBlank()) favoriteStations
+                    else favoriteStations.filter { it.contains(trimmedInput, ignoreCase = true) }
+                }
+                val exactMatchExists = remember(nearbyStations, favoriteStations, trimmedInput) {
+                    trimmedInput.isNotBlank() && (
+                        nearbyStations.any { it.name.equals(trimmedInput, ignoreCase = true) } ||
+                            favoriteStations.any { it.equals(trimmedInput, ignoreCase = true) }
+                        )
+                }
+
+                // Confirmación explícita para selección manual cuando el usuario escribe un nombre nuevo
+                if (trimmedInput.isNotBlank() && !exactMatchExists) {
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = scheme.primaryContainer,
+                        onClick = { stationName = trimmedInput },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
                     ) {
-                        NxWavyCircularProgressIndicator(
-                            size = 22.dp,
-                            strokeWidth = 2.5.dp,
-                            amplitude = 1.3.dp,
-                            waveCount = 8,
-                            color = NxBlue
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = "Buscando gasolinera cercana…",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = TextTertiary
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = null,
+                                tint = scheme.onPrimaryContainer,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "Seleccionada: \"$trimmedInput\"",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                color = scheme.onPrimaryContainer,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                     }
-                    suggestion != null && stationName != suggestion.name -> Surface(
-                        shape = RoundedCornerShape(22.dp),
-                        color = NxCard,
-                        modifier = Modifier.fillMaxWidth()
+                }
+
+                if (hasLocationPermission) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .clip(CircleShape)
-                                    .background(NxBlue.copy(alpha = 0.16f)),
-                                contentAlignment = Alignment.Center
+                            if (searchingStation) {
+                                NxWavyCircularProgressIndicator(
+                                    size = 20.dp,
+                                    strokeWidth = 2.5.dp,
+                                    amplitude = 1.2.dp,
+                                    waveCount = 8,
+                                    color = scheme.primary
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Rounded.MyLocation,
+                                    contentDescription = null,
+                                    tint = scheme.primary,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                            }
+                            Text(
+                                text = when {
+                                    searchingStation -> "Buscando gasolineras cercanas…"
+                                    nearbyStations.isNotEmpty() -> "Cerca de ti (${nearbyStations.size})"
+                                    else -> "Sin estaciones cercanas detectadas"
+                                },
+                                style = MaterialTheme.typography.labelLarge,
+                                color = scheme.onSurfaceVariant
+                            )
+                        }
+                        Surface(
+                            shape = CircleShape,
+                            color = scheme.surfaceContainerHigh,
+                            enabled = !searchingStation,
+                            onClick = { stationSearchAttempt++ },
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
                                 Icon(
-                                    Icons.Rounded.MyLocation,
-                                    contentDescription = null,
-                                    tint = NxBlue,
-                                    modifier = Modifier.size(19.dp)
-                                )
-                            }
-                            Spacer(Modifier.width(11.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Cerca de ti · a ${suggestion.distanceMeters} m",
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = NxBlue
+                                    imageVector = Icons.Rounded.Refresh,
+                                    contentDescription = "Actualizar ubicación",
+                                    tint = scheme.primary,
+                                    modifier = Modifier.size(16.dp)
                                 )
                                 Text(
-                                    text = suggestion.name,
-                                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
-                                    color = TextPrimary
-                                )
-                                Text(
-                                    text = "Sugerencia de OpenStreetMap con tu ubicación reciente.",
+                                    text = "Actualizar",
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = TextTertiary
+                                    color = scheme.primary
                                 )
                             }
-                            Spacer(Modifier.width(10.dp))
+                        }
+                    }
+                }
+
+                if (filteredNearby.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        filteredNearby.forEach { suggestion ->
+                            val selected = stationName.trim().equals(suggestion.name, ignoreCase = true)
                             Surface(
-                                shape = RoundedCornerShape(999.dp),
-                                color = NxBlue,
+                                shape = RoundedCornerShape(20.dp),
+                                color = if (selected) scheme.primaryContainer else scheme.surfaceContainer,
                                 onClick = { stationName = suggestion.name },
-                                modifier = Modifier.heightIn(min = 48.dp)
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 54.dp)
                             ) {
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
                                 ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(36.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                if (selected) scheme.primary else scheme.surfaceContainerHigh
+                                            ),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = if (selected) Icons.Rounded.Check else Icons.Rounded.LocalGasStation,
+                                            contentDescription = null,
+                                            tint = if (selected) scheme.onPrimary else scheme.primary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                    Spacer(Modifier.width(12.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = suggestion.name,
+                                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                                            color = if (selected) scheme.onPrimaryContainer else scheme.onSurface
+                                        )
+                                        Text(
+                                            text = "A ${formatStationDistance(suggestion.distanceMeters)}",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = if (selected) scheme.onPrimaryContainer.copy(alpha = 0.8f) else scheme.onSurfaceVariant
+                                        )
+                                    }
                                     Text(
-                                        text = "Usar",
+                                        text = if (selected) "Elegida" else "Elegir",
                                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                        color = nxOnColor(NxBlue)
+                                        color = if (selected) scheme.onPrimaryContainer else scheme.primary
                                     )
                                 }
                             }
                         }
                     }
                 }
-                if (favoriteStations.isNotEmpty()) {
+
+                if (filteredFavorites.isNotEmpty()) {
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        favoriteStations.take(6).forEach { station ->
-                            val selected = stationName == station
+                        filteredFavorites.take(6).forEach { station ->
+                            val selected = stationName.trim().equals(station, ignoreCase = true)
                             Surface(
                                 shape = RoundedCornerShape(999.dp),
-                                color = if (selected) NxBlue else NxSurfaceSubtle,
+                                color = if (selected) scheme.primary else scheme.surfaceContainerHigh,
                                 onClick = { stationName = station },
                                 modifier = Modifier.heightIn(min = 48.dp)
                             ) {
@@ -531,14 +638,14 @@ fun FuelLogSheet(
                                     Icon(
                                         Icons.Rounded.Star,
                                         contentDescription = null,
-                                        tint = if (selected) nxOnColor(NxBlue) else TextTertiary,
+                                        tint = if (selected) scheme.onPrimary else scheme.onSurfaceVariant,
                                         modifier = Modifier.size(15.dp)
                                     )
                                     Spacer(Modifier.width(6.dp))
                                     Text(
                                         station,
                                         style = MaterialTheme.typography.labelLarge,
-                                        color = if (selected) nxOnColor(NxBlue) else TextPrimary
+                                        color = if (selected) scheme.onPrimary else scheme.onSurface
                                     )
                                 }
                             }

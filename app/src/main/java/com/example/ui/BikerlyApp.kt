@@ -109,6 +109,8 @@ import com.example.ui.sheets.ReminderSheet
 import com.example.ui.sheets.ServiceLogSheet
 import com.example.ui.sheets.TripSheet
 import com.example.ui.state.BikerlyViewModel
+import com.example.ui.theme.HomeCardConfig
+import com.example.ui.theme.HomeCustomizationStore
 import com.example.ui.theme.HomeLayoutStyle
 import com.example.ui.theme.NxBlue
 import com.example.ui.theme.NxBlueSoft
@@ -116,6 +118,8 @@ import com.example.ui.theme.NxMint
 import com.example.ui.theme.NxMintSoft
 import com.example.ui.theme.NxSurfaceElevated
 import com.example.ui.theme.OledBlack
+import com.example.ui.theme.SpeedometerDefaults
+import com.example.ui.theme.SpeedometerStyle
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TextTertiary
@@ -186,13 +190,33 @@ fun BikerlyApp(
     onShortcutConsumed: () -> Unit = {},
     openUpdates: Boolean = false,
     onOpenUpdatesConsumed: () -> Unit = {},
+    openRecording: Boolean = false,
+    onOpenRecordingConsumed: () -> Unit = {},
     appearanceMode: String = "oled",
     onAppearanceChange: (String) -> Unit = {},
     homeLayoutStyle: HomeLayoutStyle = HomeLayoutStyle.DESTACADA,
-    onHomeLayoutStyleChange: (HomeLayoutStyle) -> Unit = {}
+    onHomeLayoutStyleChange: (HomeLayoutStyle) -> Unit = {},
+    homeCardConfigs: List<HomeCardConfig> = HomeCustomizationStore.defaultCardsFor(homeLayoutStyle),
+    onHomeCardConfigsChange: (List<HomeCardConfig>) -> Unit = {},
+    onResetHomeCardConfigs: () -> Unit = {},
+    speedometerStyle: SpeedometerStyle = SpeedometerStyle.ARCO,
+    onSpeedometerStyleChange: (SpeedometerStyle) -> Unit = {},
+    speedometerMaxKmh: Int = SpeedometerDefaults.DEFAULT_MAX_SPEED_KMH,
+    speedometerMaxUserSet: Boolean = false,
+    onSpeedometerMaxKmhChange: (Int) -> Unit = {}
 ) {
     val state by vm.uiState.collectAsStateWithLifecycle()
     val recordingState by TripRecordingStateHolder.state.collectAsStateWithLifecycle()
+
+    val effectiveSpeedometerMaxKmh = if (speedometerMaxUserSet) {
+        SpeedometerDefaults.sanitizeMaxSpeed(speedometerMaxKmh)
+    } else {
+        SpeedometerDefaults.suggestedMaxSpeed(
+            brand = state.bike?.brand,
+            model = state.bike?.model,
+            displacementCc = state.bike?.displacementCc
+        )
+    }
 
     var selectedTab by rememberSaveable(stateSaver = tabSaver) { mutableStateOf(BikerlyTab.HOME) }
     var subScreen by rememberSaveable(stateSaver = subScreenSaver) { mutableStateOf<SubScreen>(SubScreen.None) }
@@ -295,6 +319,14 @@ fun BikerlyApp(
         if (openUpdates && state.onboardingComplete && tutorialSeen) {
             subScreen = SubScreen.None
             selectedTab = BikerlyTab.SETTINGS
+        }
+    }
+
+    LaunchedEffect(openRecording, state.onboardingComplete, tutorialSeen) {
+        if (openRecording && state.onboardingComplete && tutorialSeen) {
+            subScreen = SubScreen.None
+            selectedTab = BikerlyTab.RECORDING
+            onOpenRecordingConsumed()
         }
     }
 
@@ -436,7 +468,10 @@ fun BikerlyApp(
                                     onClearExamples = {
                                         deleteConfirm = "Borrar solo los datos marcados como Ejemplo" to vm::clearExampleData
                                     },
-                                    layoutStyle = homeLayoutStyle
+                                    layoutStyle = homeLayoutStyle,
+                                    cardConfigs = homeCardConfigs,
+                                    onUpdateCardConfigs = onHomeCardConfigsChange,
+                                    onResetCardConfigs = onResetHomeCardConfigs
                                 )
                                 BikerlyTab.FUEL -> FuelScreen(
                                     state = state,
@@ -461,7 +496,10 @@ fun BikerlyApp(
                                     },
                                     onConfirmOdometer = vm::confirmTripOdometer,
                                     onDismissOdometerConfirmation = vm::dismissTripOdometerConfirmation,
-                                    recordingFocus = tab == BikerlyTab.RECORDING
+                                    recordingFocus = tab == BikerlyTab.RECORDING,
+                                    speedometerStyle = speedometerStyle,
+                                    speedometerMaxKmh = effectiveSpeedometerMaxKmh,
+                                    onSpeedometerStyleChange = onSpeedometerStyleChange
                                 )
                                 BikerlyTab.SERVICES -> ServicesScreen(
                                     state = state,
@@ -506,6 +544,11 @@ fun BikerlyApp(
                                     onAppearanceChange = onAppearanceChange,
                                     homeLayoutStyle = homeLayoutStyle,
                                     onHomeLayoutStyleChange = onHomeLayoutStyleChange,
+                                    speedometerStyle = speedometerStyle,
+                                    onSpeedometerStyleChange = onSpeedometerStyleChange,
+                                    speedometerMaxKmh = effectiveSpeedometerMaxKmh,
+                                    speedometerMaxUserSet = speedometerMaxUserSet,
+                                    onSpeedometerMaxKmhChange = onSpeedometerMaxKmhChange,
                                     openUpdatesRequest = openUpdates,
                                     onOpenUpdatesConsumed = onOpenUpdatesConsumed,
                                     openChangelogRequest = openChangelogRequest,
