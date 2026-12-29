@@ -153,8 +153,7 @@ fun RouteMapCanvas(
             .height(240.dp)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .clip(shape)
-            .background(Color(0xFF0E0E10))
-            .border(0.5.dp, NxOutline, shape)
+            .background(MaterialTheme.colorScheme.surfaceContainer)
     ) {
         if (points.size < 2) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

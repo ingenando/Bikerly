@@ -74,7 +74,6 @@ import androidx.compose.material.icons.rounded.TwoWheeler
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -92,9 +91,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -104,6 +105,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
@@ -114,10 +116,8 @@ import com.example.logging.AppLog
 import com.example.logging.DiagnosticCodeStore
 import com.example.logging.DiagnosticUpload
 import com.example.ui.components.GroupCaption
-import com.example.ui.components.GroupedRow
 import com.example.ui.components.NxCard
 import com.example.ui.components.NxConfirmDialog
-import com.example.ui.components.NxGroupedCard
 import com.example.ui.components.NxIconBadge
 import com.example.ui.components.NxToggleCard
 import com.example.ui.components.NxTopBar
@@ -126,25 +126,10 @@ import com.example.ui.components.NxWavyLinearProgressIndicator
 import com.example.ui.components.PrimaryNxButton
 import com.example.ui.components.SecondaryNxButton
 import com.example.ui.components.StatusPill
+import com.example.ui.components.nxSegmentedItemShape
 import com.example.ui.components.rememberLoggedLazyListState
 import com.example.ui.state.BikerlyUiState
-import com.example.ui.theme.GroupDivider
-import com.example.ui.theme.NxBlue
-import com.example.ui.theme.NxBlueSoft
-import com.example.ui.theme.NxCyan
-import com.example.ui.theme.NxCyanSoft
-import com.example.ui.theme.NxIndigo
-import com.example.ui.theme.NxIndigoSoft
-import com.example.ui.theme.NxMint
-import com.example.ui.theme.NxMintSoft
-import com.example.ui.theme.NxRed
-import com.example.ui.theme.NxRedSoft
-import com.example.ui.theme.NxSurface
-import com.example.ui.theme.NxSurfaceElevated
-import com.example.ui.theme.NxSurfaceSubtle
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
-import com.example.ui.theme.TextTertiary
+import com.example.ui.theme.LocalNxSemanticColors
 import com.example.update.UpdateInfo
 import com.example.update.UpdateManager
 import java.io.File
@@ -631,8 +616,11 @@ fun SettingsScreen(
         settingsPage = null
     }
 
+    val scheme = MaterialTheme.colorScheme
+    val semantic = LocalNxSemanticColors.current
+
     val appearanceLabel = when (appearanceMode) {
-        "dinamico" -> "Dinámico del fondo"
+        "dinamico" -> "Color dinámico"
         "blanco" -> "Claro"
         "sistema" -> "Sistema"
         else -> "Negro OLED"
@@ -665,64 +653,58 @@ fun SettingsScreen(
                     .fillMaxSize()
                     .statusBarsPadding()
                     .navigationBarsPadding(),
-                contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 148.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 152.dp),
+                verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
                 if (activePage == null) {
-                    // Clean Lector NX header
+                    // Clean Display header (no redundant subtitle)
                     item {
-                        Column(modifier = Modifier.padding(top = 6.dp, bottom = 2.dp)) {
-                            Text(
-                                text = "Ajustes",
-                                style = MaterialTheme.typography.displaySmall,
-                                color = TextPrimary
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                text = "Tu moto, apariencia, respaldos y GPS.",
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = TextSecondary
-                            )
-                        }
+                        Text(
+                            text = "Ajustes",
+                            style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Bold),
+                            color = scheme.onSurface,
+                            modifier = Modifier.padding(top = 6.dp)
+                        )
                     }
 
                     if (processingLabel != null || driveBusy || diagnosticBusy) {
                         item {
-                            NxCard(containerColor = NxSurfaceElevated) {
+                            NxCard(containerColor = scheme.surfaceContainerHigh) {
                                 Text(
                                     text = processingLabel ?: if (diagnosticBusy) "Enviando diagnóstico…" else "Trabajando en Drive…",
                                     style = MaterialTheme.typography.titleMedium,
-                                    color = TextPrimary
+                                    color = scheme.onSurface
                                 )
                                 Spacer(Modifier.height(4.dp))
                                 Text(
                                     text = "Esto es el avance real de la tarea; te avisamos en cuanto termine.",
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = TextSecondary
+                                    color = scheme.onSurfaceVariant
                                 )
                                 Spacer(Modifier.height(12.dp))
                                 NxWavyLinearProgressIndicator(
-                                    color = NxBlue,
-                                    trackColor = NxBlueSoft
+                                    color = scheme.primary,
+                                    trackColor = scheme.primaryContainer
                                 )
                             }
                         }
                     }
 
-                    // Featured active motorcycle card
+                    // Compact active motorcycle card (same strip language as Inicio, without tank capacity)
                     item {
                         Surface(
-                            shape = RoundedCornerShape(30.dp),
-                            color = NxSurface,
+                            shape = RoundedCornerShape(26.dp),
+                            color = scheme.surfaceContainer,
                             onClick = onOpenBikeProfile,
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .heightIn(min = 78.dp)
                                 .testTag("settings_profile_row")
                         ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 18.dp, vertical = 18.dp),
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 if (!state.bikePhotoPath.isNullOrBlank() && File(state.bikePhotoPath).exists()) {
@@ -732,36 +714,43 @@ fun SettingsScreen(
                                         contentScale = ContentScale.Crop,
                                         modifier = Modifier
                                             .size(56.dp)
-                                            .clip(CircleShape)
+                                            .clip(RoundedCornerShape(18.dp))
                                     )
                                 } else {
-                                    NxIconBadge(
-                                        icon = Icons.Rounded.TwoWheeler,
-                                        tint = NxBlue,
-                                        backgroundColor = NxBlueSoft,
-                                        size = 56.dp,
-                                        iconSize = 28.dp
-                                    )
+                                    Surface(
+                                        shape = RoundedCornerShape(18.dp),
+                                        color = scheme.primaryContainer,
+                                        modifier = Modifier.size(56.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.TwoWheeler,
+                                                contentDescription = null,
+                                                tint = scheme.onPrimaryContainer,
+                                                modifier = Modifier.size(28.dp)
+                                            )
+                                        }
+                                    }
                                 }
-                                Spacer(Modifier.width(16.dp))
+                                Spacer(Modifier.width(14.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = bike?.nickname?.ifBlank { "Mi moto" } ?: "Perfil y motos",
-                                        style = MaterialTheme.typography.titleLarge,
-                                        color = TextPrimary,
-                                        maxLines = 2,
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = scheme.onSurface,
+                                        maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Spacer(Modifier.height(2.dp))
                                     Text(
                                         text = if (bike != null) {
-                                            "${bike.brand} ${bike.model} · ${bike.displacementCc} cc · Tanque ${Formatters.liters(bike.tankCapacityLiters)}"
+                                            "${bike.brand} ${bike.model} · ${bike.displacementCc} cc"
                                         } else {
-                                            "Marca, modelo, foto, placa y tanque"
+                                            "Configura tu moto"
                                         },
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = TextSecondary,
-                                        maxLines = 2,
+                                        color = scheme.onSurfaceVariant,
+                                        maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
@@ -769,43 +758,48 @@ fun SettingsScreen(
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                                     contentDescription = "Abrir perfil de moto",
-                                    tint = TextTertiary,
+                                    tint = scheme.onSurfaceVariant,
                                     modifier = Modifier.size(22.dp)
                                 )
                             }
                         }
                     }
 
-                    // MI MOTO group
+                    // 1. MI MOTO
                     item {
                         Column {
-                            GroupCaption("Mi moto")
-                            NxGroupedCard {
-                                GroupedRow(
-                                    title = "Bóveda de documentos",
-                                    subtitle = "Seguro, licencia y tarjeta de circulación",
+                            GroupCaption("MI MOTO")
+                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                val docCount = state.documents.size
+                                SegmentedSettingsRow(
+                                    title = "Documentos",
+                                    subtitle = if (docCount == 0) {
+                                        "Sin archivos"
+                                    } else {
+                                        "$docCount ${if (docCount == 1) "archivo" else "archivos"}"
+                                    },
+                                    index = 0,
+                                    count = 2,
                                     leadingIcon = Icons.Rounded.FolderShared,
-                                    leadingTint = NxBlue,
-                                    leadingBg = NxBlueSoft,
-                                    trailingText = "${state.documents.size}",
-                                    showChevron = true,
-                                    standalone = false,
+                                    leadingTint = scheme.onPrimaryContainer,
+                                    leadingBg = scheme.primaryContainer,
+                                    trailingText = if (docCount > 0) "$docCount" else null,
                                     onClick = onOpenDocumentVault,
                                     testTag = "settings_vault_row"
                                 )
-                                GroupedRow(
+                                SegmentedSettingsRow(
                                     title = "Resumen de gastos",
                                     subtitle = Formatters.fullMonthYear(
                                         state.currentMonthExpenses.year,
                                         state.currentMonthExpenses.monthZeroIndexed
                                     ),
+                                    index = 1,
+                                    count = 2,
                                     leadingIcon = Icons.Rounded.AccountBalanceWallet,
-                                    leadingTint = NxBlue,
-                                    leadingBg = NxBlueSoft,
-                                    trailingText = Formatters.currencyWhole(state.currentMonthExpenses.total),
-                                    showChevron = true,
-                                    showDivider = false,
-                                    standalone = false,
+                                    leadingTint = scheme.onPrimaryContainer,
+                                    leadingBg = scheme.primaryContainer,
+                                    trailingText = Formatters.currency(state.currentMonthExpenses.total),
+                                    trailingTint = scheme.onSurface,
                                     onClick = onOpenExpenses,
                                     testTag = "settings_expenses_row"
                                 )
@@ -813,73 +807,85 @@ fun SettingsScreen(
                         }
                     }
 
-                    // EXPERIENCIA Y DATOS group (Lector NX sibling sections)
+                    // 2. PERSONALIZACIÓN
                     item {
                         Column {
-                            GroupCaption("Experiencia y datos")
-                            NxGroupedCard {
-                                GroupedRow(
+                            GroupCaption("PERSONALIZACIÓN")
+                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                SegmentedSettingsRow(
                                     title = "Apariencia",
-                                    subtitle = "$appearanceLabel · tema y colores",
+                                    subtitle = appearanceLabel,
+                                    index = 0,
+                                    count = 2,
                                     leadingIcon = Icons.Rounded.Palette,
-                                    leadingTint = NxBlue,
-                                    leadingBg = NxBlueSoft,
-                                    showChevron = true,
-                                    standalone = false,
+                                    leadingTint = scheme.onSecondaryContainer,
+                                    leadingBg = scheme.secondaryContainer,
                                     onClick = { settingsPage = "Apariencia" },
                                     testTag = "settings_appearance_row"
                                 )
-                                GroupedRow(
-                                    title = "Respaldo y Drive",
-                                    subtitle = if (driveState.connected) {
-                                        "Drive conectado · ${driveState.email ?: "carpeta privada"}"
-                                    } else {
-                                        "Archivo JSON y Google Drive"
-                                    },
-                                    leadingIcon = Icons.Rounded.CloudDone,
-                                    leadingTint = if (driveState.connected) NxMint else NxBlue,
-                                    leadingBg = if (driveState.connected) NxMintSoft else NxBlueSoft,
-                                    showChevron = true,
-                                    standalone = false,
-                                    onClick = { settingsPage = "Respaldo" }
-                                )
-                                GroupedRow(
+                                SegmentedSettingsRow(
                                     title = "GPS y batería",
-                                    subtitle = if (batteryUnrestricted) {
-                                        "Batería sin restricción activa"
-                                    } else {
-                                        "Evita que Android corte tu viaje GPS"
-                                    },
+                                    subtitle = if (batteryUnrestricted) "Sin restricciones" else "Requiere ajuste",
+                                    index = 1,
+                                    count = 2,
                                     leadingIcon = Icons.Rounded.BatterySaver,
-                                    leadingTint = if (batteryUnrestricted) NxMint else NxBlue,
-                                    leadingBg = if (batteryUnrestricted) NxMintSoft else NxBlueSoft,
-                                    showChevron = true,
-                                    showDivider = false,
-                                    standalone = false,
+                                    leadingTint = if (batteryUnrestricted) semantic.onSuccessContainer else scheme.onSecondaryContainer,
+                                    leadingBg = if (batteryUnrestricted) semantic.successContainer else scheme.secondaryContainer,
                                     onClick = { settingsPage = "GPS y batería" }
                                 )
                             }
                         }
                     }
 
-                    // SISTEMA Y SOPORTE group
+                    // 3. DATOS Y RESPALDO
                     item {
                         Column {
-                            GroupCaption("Sistema y soporte")
-                            NxGroupedCard {
-                                GroupedRow(
+                            GroupCaption("DATOS Y RESPALDO")
+                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                SegmentedSettingsRow(
+                                    title = "Respaldo y Drive",
+                                    subtitle = if (driveState.connected) "Conectado" else "Desconectado",
+                                    index = 0,
+                                    count = 2,
+                                    leadingIcon = Icons.Rounded.CloudDone,
+                                    leadingTint = if (driveState.connected) semantic.onSuccessContainer else scheme.onSurfaceVariant,
+                                    leadingBg = if (driveState.connected) semantic.successContainer else scheme.surfaceContainerHigh,
+                                    onClick = { settingsPage = "Respaldo" }
+                                )
+                                SegmentedSettingsRow(
+                                    title = "Restablecer datos",
+                                    subtitle = "Copias locales y reinicio",
+                                    index = 1,
+                                    count = 2,
+                                    leadingIcon = Icons.Rounded.RestartAlt,
+                                    leadingTint = semantic.onErrorSoft,
+                                    leadingBg = semantic.errorPillContainer,
+                                    onClick = { settingsPage = "Restablecer datos" }
+                                )
+                            }
+                        }
+                    }
+
+                    // 4. SISTEMA
+                    item {
+                        Column {
+                            GroupCaption("SISTEMA")
+                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                val hasNewVersion = availableUpdate != null || downloadedUpdate != null
+                                SegmentedSettingsRow(
                                     title = "Actualizaciones",
                                     subtitle = when {
-                                        downloadedUpdate != null -> "Versión ${downloadedUpdate.version} lista para instalar"
+                                        downloadedUpdate != null -> "v${downloadedUpdate.version} lista para instalar"
                                         downloadingUpdate -> "Descargando actualización…"
-                                        availableUpdate != null -> "Disponible versión ${availableUpdate!!.version}"
-                                        else -> "Versión ${BuildConfig.VERSION_NAME}"
+                                        availableUpdate != null -> "v${availableUpdate!!.version} disponible"
+                                        else -> "v${BuildConfig.VERSION_NAME}"
                                     },
+                                    index = 0,
+                                    count = 3,
                                     leadingIcon = Icons.Rounded.SystemUpdate,
-                                    leadingTint = NxBlue,
-                                    leadingBg = NxBlueSoft,
-                                    showChevron = true,
-                                    standalone = false,
+                                    leadingTint = scheme.onSurfaceVariant,
+                                    leadingBg = scheme.surfaceContainerHigh,
+                                    trailingBadgeDot = hasNewVersion,
                                     onClick = {
                                         settingsPage = "Actualizaciones"
                                         if (!checkingUpdate && !downloadingUpdate && downloadedUpdate == null) {
@@ -888,25 +894,24 @@ fun SettingsScreen(
                                     },
                                     testTag = "settings_check_update_row"
                                 )
-                                GroupedRow(
+                                SegmentedSettingsRow(
                                     title = "Diagnóstico",
-                                    subtitle = "Reportar error por correo o compartir registro",
+                                    subtitle = "Reportar error o registros",
+                                    index = 1,
+                                    count = 3,
                                     leadingIcon = Icons.Rounded.Build,
-                                    leadingTint = NxBlue,
-                                    leadingBg = NxBlueSoft,
-                                    showChevron = true,
-                                    standalone = false,
+                                    leadingTint = scheme.onSurfaceVariant,
+                                    leadingBg = scheme.surfaceContainerHigh,
                                     onClick = { settingsPage = "Diagnóstico" }
                                 )
-                                GroupedRow(
+                                SegmentedSettingsRow(
                                     title = "Acerca de",
-                                    subtitle = "Copiloto NX ${BuildConfig.VERSION_NAME} · privacidad y reinicio",
+                                    subtitle = "Copiloto NX · Privacidad",
+                                    index = 2,
+                                    count = 3,
                                     leadingIcon = Icons.Rounded.Info,
-                                    leadingTint = NxBlue,
-                                    leadingBg = NxBlueSoft,
-                                    showChevron = true,
-                                    showDivider = false,
-                                    standalone = false,
+                                    leadingTint = scheme.onSurfaceVariant,
+                                    leadingBg = scheme.surfaceContainerHigh,
                                     onClick = { settingsPage = "Acerca de" },
                                     testTag = "settings_about_row"
                                 )
@@ -914,36 +919,20 @@ fun SettingsScreen(
                         }
                     }
 
-                    // Privacy footer card
+                    // Discreet privacy footer text
                     item {
-                        NxCard(contentPadding = PaddingValues(18.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                NxIconBadge(
-                                    icon = Icons.Rounded.Lock,
-                                    tint = NxMint,
-                                    backgroundColor = NxMintSoft,
-                                    size = 44.dp,
-                                    iconSize = 21.dp
-                                )
-                                Spacer(Modifier.width(14.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "Tus datos viven en tu teléfono",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = TextPrimary
-                                    )
-                                    Spacer(Modifier.height(2.dp))
-                                    Text(
-                                        text = "Sin cuenta obligatoria. Tú decides si respaldas en archivo o en tu Google Drive.",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = TextSecondary
-                                    )
-                                }
-                            }
-                        }
+                        Text(
+                            text = "Tus datos viven en tu teléfono · respaldo opcional",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onSurfaceVariant.copy(alpha = 0.72f),
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 4.dp, bottom = 8.dp)
+                        )
                     }
                 } else {
-                    // Sub-screen TopHeading matching Lector NX
+                    // Sub-screen header
                     item {
                         NxTopBar(
                             title = activePage,
@@ -956,22 +945,22 @@ fun SettingsScreen(
 
                     if (processingLabel != null || driveBusy || diagnosticBusy) {
                         item {
-                            NxCard(containerColor = NxSurfaceElevated) {
+                            NxCard(containerColor = scheme.surfaceContainerHigh) {
                                 Text(
                                     text = processingLabel ?: if (diagnosticBusy) "Enviando diagnóstico…" else "Trabajando en Drive…",
                                     style = MaterialTheme.typography.titleMedium,
-                                    color = TextPrimary
+                                    color = scheme.onSurface
                                 )
                                 Spacer(Modifier.height(4.dp))
                                 Text(
                                     text = "Esto es el avance real de la tarea; te avisamos en cuanto termine.",
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = TextSecondary
+                                    color = scheme.onSurfaceVariant
                                 )
                                 Spacer(Modifier.height(12.dp))
                                 NxWavyLinearProgressIndicator(
-                                    color = NxBlue,
-                                    trackColor = NxBlueSoft
+                                    color = scheme.primary,
+                                    trackColor = scheme.primaryContainer
                                 )
                             }
                         }
@@ -981,30 +970,32 @@ fun SettingsScreen(
                         "Apariencia" -> {
                             item {
                                 Text(
-                                    text = "Elige cómo se ve Copiloto NX. En Negro OLED usamos fondo negro puro para ahorrar batería y evitar reflejos de noche.",
+                                    text = "Elige cómo se ve Copiloto NX. En Negro OLED usamos fondo negro puro con superficies tintadas desde tu fondo de pantalla.",
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = TextSecondary,
+                                    color = scheme.onSurfaceVariant,
                                     modifier = Modifier.padding(horizontal = 4.dp)
                                 )
                             }
                             item {
-                                NxGroupedCard {
-                                    val themeOptions = listOf(
-                                        Triple("oled", Icons.Rounded.DarkMode, "Negro OLED" to "Negro puro y acento azul Pixel, ideal para pantallas OLED."),
-                                        Triple("blanco", Icons.Rounded.LightMode, "Claro" to "Superficies claras de alto contraste para el día."),
-                                        Triple("sistema", Icons.Rounded.SettingsBrightness, "Sistema" to "Sigue automáticamente el tema claro u oscuro de Android."),
-                                        Triple("dinamico", Icons.Rounded.Wallpaper, "Material You" to "Acento del fondo de pantalla conservando negro OLED.")
-                                    )
+                                val themeOptions = listOf(
+                                    Triple("oled", Icons.Rounded.DarkMode, "Negro OLED" to "Negro puro con superficies tintadas por tu wallpaper."),
+                                    Triple("dinamico", Icons.Rounded.Wallpaper, "Color dinámico" to "Fondo y superficies generados con Material You."),
+                                    Triple("sistema", Icons.Rounded.SettingsBrightness, "Sistema" to "Sigue automáticamente el tema claro u oscuro de Android."),
+                                    Triple("blanco", Icons.Rounded.LightMode, "Claro" to "Superficies claras de alto contraste para el día.")
+                                )
+                                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                     themeOptions.forEachIndexed { index, (mode, icon, labels) ->
                                         val selected = appearanceMode == mode
-                                        GroupedRow(
+                                        SegmentedSettingsRow(
                                             title = labels.first,
                                             subtitle = labels.second,
+                                            subtitleMaxLines = 2,
+                                            index = index,
+                                            count = themeOptions.size,
                                             leadingIcon = icon,
-                                            leadingTint = NxBlue,
-                                            leadingBg = NxBlueSoft,
-                                            showDivider = index < themeOptions.lastIndex,
-                                            standalone = false,
+                                            leadingTint = if (selected) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
+                                            leadingBg = if (selected) scheme.primaryContainer else scheme.surfaceContainerHigh,
+                                            showChevron = false,
                                             onClick = { onAppearanceChange(mode) },
                                             testTag = "appearance_option_$mode",
                                             trailingContent = if (selected) {
@@ -1012,7 +1003,7 @@ fun SettingsScreen(
                                                     Icon(
                                                         imageVector = Icons.Rounded.CheckCircle,
                                                         contentDescription = "Seleccionado",
-                                                        tint = NxBlue,
+                                                        tint = scheme.primary,
                                                         modifier = Modifier.size(24.dp)
                                                     )
                                                 }
@@ -1026,39 +1017,40 @@ fun SettingsScreen(
                         "Respaldo" -> {
                             item {
                                 Column {
-                                    GroupCaption("Google Drive")
-                                    NxGroupedCard {
-                                        GroupedRow(
+                                    GroupCaption("GOOGLE DRIVE")
+                                    val driveRows = if (driveState.connected) 3 else 1
+                                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        SegmentedSettingsRow(
                                             title = if (driveState.connected) "Google Drive conectado" else "Conectar Google Drive",
                                             subtitle = when {
                                                 driveBusy -> "Trabajando…"
                                                 driveState.connected -> driveState.email ?: "Carpeta privada de la app"
                                                 else -> "Guarda tu respaldo en tu carpeta privada"
                                             },
+                                            index = 0,
+                                            count = driveRows,
                                             leadingIcon = Icons.Rounded.CloudDone,
-                                            leadingTint = if (driveState.connected) NxMint else NxBlue,
-                                            leadingBg = if (driveState.connected) NxMintSoft else NxBlueSoft,
+                                            leadingTint = if (driveState.connected) semantic.onSuccessContainer else scheme.onPrimaryContainer,
+                                            leadingBg = if (driveState.connected) semantic.successContainer else scheme.primaryContainer,
                                             showChevron = !driveState.connected,
-                                            showDivider = driveState.connected,
-                                            standalone = false,
-                                            onClick = { if (!driveState.connected) connectDrive() },
+                                            onClick = if (!driveState.connected) ({ connectDrive() }) else null,
                                             testTag = "settings_drive_connect_row",
                                             trailingContent = if (driveState.connected) {
-                                                { StatusPill("Activo", NxMint, NxMintSoft) }
+                                                { StatusPill("Activo", semantic.onSuccessContainer, semantic.successContainer) }
                                             } else null
                                         )
                                         if (driveState.connected) {
-                                            GroupedRow(
+                                            SegmentedSettingsRow(
                                                 title = "Respaldar ahora",
                                                 subtitle = if (driveState.lastBackupAt > 0) {
                                                     "Último: " + SimpleDateFormat("d MMM, HH:mm", Locale("es", "MX"))
                                                         .format(Date(driveState.lastBackupAt))
                                                 } else "Todavía sin respaldo",
+                                                index = 1,
+                                                count = driveRows,
                                                 leadingIcon = Icons.Rounded.CloudUpload,
-                                                leadingTint = NxMint,
-                                                leadingBg = NxMintSoft,
-                                                showChevron = true,
-                                                standalone = false,
+                                                leadingTint = semantic.onSuccessContainer,
+                                                leadingBg = semantic.successContainer,
                                                 onClick = {
                                                     if (!driveBusy) {
                                                         driveBusy = true
@@ -1080,15 +1072,14 @@ fun SettingsScreen(
                                                 },
                                                 testTag = "settings_drive_backup_now_row"
                                             )
-                                            GroupedRow(
+                                            SegmentedSettingsRow(
                                                 title = "Restaurar último respaldo",
                                                 subtitle = "Reemplaza datos locales con tu copia de Drive",
+                                                index = 2,
+                                                count = driveRows,
                                                 leadingIcon = Icons.Rounded.FileDownload,
-                                                leadingTint = NxBlue,
-                                                leadingBg = NxBlueSoft,
-                                                showChevron = true,
-                                                showDivider = false,
-                                                standalone = false,
+                                                leadingTint = scheme.onPrimaryContainer,
+                                                leadingBg = scheme.primaryContainer,
                                                 onClick = { if (!driveBusy) confirmDriveRestore = true },
                                                 testTag = "settings_drive_restore_row"
                                             )
@@ -1120,35 +1111,34 @@ fun SettingsScreen(
                                     Text(
                                         text = driveState.lastStatus!!,
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = TextTertiary,
+                                        color = scheme.onSurfaceVariant,
                                         modifier = Modifier.padding(horizontal = 6.dp)
                                     )
                                 }
                             }
                             item {
                                 Column {
-                                    GroupCaption("Archivo local")
-                                    NxGroupedCard {
-                                        GroupedRow(
+                                    GroupCaption("ARCHIVO LOCAL")
+                                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        SegmentedSettingsRow(
                                             title = "Guardar respaldo en archivo",
                                             subtitle = "Exporta un archivo JSON a tu teléfono",
+                                            index = 0,
+                                            count = 2,
                                             leadingIcon = Icons.Rounded.CloudUpload,
-                                            leadingTint = NxBlue,
-                                            leadingBg = NxBlueSoft,
-                                            showChevron = true,
-                                            standalone = false,
+                                            leadingTint = scheme.onPrimaryContainer,
+                                            leadingBg = scheme.primaryContainer,
                                             onClick = { exportLauncher.launch("copiloto-nx-respaldo.json") },
                                             testTag = "settings_export_backup_row"
                                         )
-                                        GroupedRow(
+                                        SegmentedSettingsRow(
                                             title = "Restaurar desde archivo",
                                             subtitle = "Importa un respaldo JSON guardado antes",
+                                            index = 1,
+                                            count = 2,
                                             leadingIcon = Icons.Rounded.FileDownload,
-                                            leadingTint = NxBlue,
-                                            leadingBg = NxBlueSoft,
-                                            showChevron = true,
-                                            showDivider = false,
-                                            standalone = false,
+                                            leadingTint = scheme.onPrimaryContainer,
+                                            leadingBg = scheme.primaryContainer,
                                             onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
                                             testTag = "settings_import_backup_row"
                                         )
@@ -1157,32 +1147,77 @@ fun SettingsScreen(
                             }
                             if (driveState.connected) {
                                 item {
-                                    NxGroupedCard {
-                                        GroupedRow(
-                                            title = "Desconectar Google Drive",
-                                            subtitle = "Apaga el respaldo diario y revoca el permiso",
-                                            leadingIcon = Icons.Rounded.Lock,
-                                            leadingTint = NxRed,
-                                            leadingBg = NxRedSoft,
-                                            showChevron = true,
-                                            showDivider = false,
-                                            standalone = false,
-                                            onClick = { if (!driveBusy) confirmDriveDisconnect = true },
-                                            testTag = "settings_drive_disconnect_row"
+                                    SegmentedSettingsRow(
+                                        title = "Desconectar Google Drive",
+                                        subtitle = "Apaga el respaldo diario y revoca el permiso",
+                                        index = 0,
+                                        count = 1,
+                                        leadingIcon = Icons.Rounded.Lock,
+                                        leadingTint = semantic.onErrorSoft,
+                                        leadingBg = semantic.errorPillContainer,
+                                        onClick = { if (!driveBusy) confirmDriveDisconnect = true },
+                                        testTag = "settings_drive_disconnect_row"
+                                    )
+                                }
+                            }
+                        }
+
+                        "Restablecer datos" -> {
+                            item {
+                                Column {
+                                    GroupCaption("COPIAS LOCALES")
+                                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        SegmentedSettingsRow(
+                                            title = "Guardar respaldo en archivo",
+                                            subtitle = "Exporta un archivo JSON antes de reiniciar",
+                                            index = 0,
+                                            count = 2,
+                                            leadingIcon = Icons.Rounded.CloudUpload,
+                                            leadingTint = scheme.onPrimaryContainer,
+                                            leadingBg = scheme.primaryContainer,
+                                            onClick = { exportLauncher.launch("copiloto-nx-respaldo.json") },
+                                            testTag = "settings_reset_export_row"
+                                        )
+                                        SegmentedSettingsRow(
+                                            title = "Restaurar desde archivo",
+                                            subtitle = "Importa una copia JSON guardada antes",
+                                            index = 1,
+                                            count = 2,
+                                            leadingIcon = Icons.Rounded.FileDownload,
+                                            leadingTint = scheme.onPrimaryContainer,
+                                            leadingBg = scheme.primaryContainer,
+                                            onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
+                                            testTag = "settings_reset_import_row"
                                         )
                                     }
+                                }
+                            }
+                            item {
+                                Column {
+                                    GroupCaption("REINICIO")
+                                    SegmentedSettingsRow(
+                                        title = "Reiniciar aplicación",
+                                        subtitle = "Borra permanentemente todos los datos locales",
+                                        index = 0,
+                                        count = 1,
+                                        leadingIcon = Icons.Rounded.RestartAlt,
+                                        leadingTint = semantic.onErrorSoft,
+                                        leadingBg = semantic.errorPillContainer,
+                                        onClick = { confirmResetAll = true },
+                                        testTag = "settings_reset_all_row"
+                                    )
                                 }
                             }
                         }
 
                         "GPS y batería" -> {
                             item {
-                                NxCard {
+                                NxCard(containerColor = scheme.surfaceContainer) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         NxIconBadge(
                                             icon = if (batteryUnrestricted) Icons.Rounded.CheckCircle else Icons.Rounded.BatterySaver,
-                                            tint = if (batteryUnrestricted) NxMint else NxCyan,
-                                            backgroundColor = if (batteryUnrestricted) NxMintSoft else NxCyanSoft,
+                                            tint = if (batteryUnrestricted) semantic.onSuccessContainer else scheme.onSecondaryContainer,
+                                            backgroundColor = if (batteryUnrestricted) semantic.successContainer else scheme.secondaryContainer,
                                             size = 48.dp,
                                             iconSize = 24.dp
                                         )
@@ -1191,7 +1226,7 @@ fun SettingsScreen(
                                             Text(
                                                 text = if (batteryUnrestricted) "Batería sin restricción" else "Android puede pausar el GPS",
                                                 style = MaterialTheme.typography.titleMedium,
-                                                color = TextPrimary
+                                                color = scheme.onSurface
                                             )
                                             Spacer(Modifier.height(2.dp))
                                             Text(
@@ -1201,7 +1236,7 @@ fun SettingsScreen(
                                                     "Configura la batería sin restricción y la ubicación en Permitir siempre."
                                                 },
                                                 style = MaterialTheme.typography.bodyMedium,
-                                                color = TextSecondary
+                                                color = scheme.onSurfaceVariant
                                             )
                                         }
                                     }
@@ -1209,49 +1244,48 @@ fun SettingsScreen(
                             }
                             item {
                                 Column {
-                                    GroupCaption("Grabación confiable")
-                                    NxGroupedCard {
-                                        GroupedRow(
+                                    GroupCaption("GRABACIÓN CONFIABLE")
+                                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        SegmentedSettingsRow(
                                             title = "Batería sin restricción",
                                             subtitle = "Guía paso a paso para $manufacturer $model",
+                                            index = 0,
+                                            count = 4,
                                             leadingIcon = Icons.Rounded.BatterySaver,
-                                            leadingTint = NxMint,
-                                            leadingBg = NxMintSoft,
-                                            showChevron = true,
-                                            standalone = false,
+                                            leadingTint = semantic.onSuccessContainer,
+                                            leadingBg = semantic.successContainer,
                                             onClick = { systemSettingsFeedback = null; showBatteryGuide = true },
                                             testTag = "settings_battery_guide_row"
                                         )
-                                        GroupedRow(
+                                        SegmentedSettingsRow(
                                             title = "Permisos de ubicación",
-                                            subtitle = "Permitir siempre ayuda con la pantalla apagada",
+                                            subtitle = "Permitir siempre con pantalla apagada",
+                                            index = 1,
+                                            count = 4,
                                             leadingIcon = Icons.Rounded.LocationOn,
-                                            leadingTint = NxBlue,
-                                            leadingBg = NxBlueSoft,
-                                            showChevron = true,
-                                            standalone = false,
+                                            leadingTint = scheme.onPrimaryContainer,
+                                            leadingBg = scheme.primaryContainer,
                                             onClick = { openLocationSettings() },
                                             testTag = "settings_location_permission_row"
                                         )
-                                        GroupedRow(
+                                        SegmentedSettingsRow(
                                             title = "Lista de optimización de batería",
                                             subtitle = "Alternativa directa del sistema",
+                                            index = 2,
+                                            count = 4,
                                             leadingIcon = Icons.Rounded.Tune,
-                                            leadingTint = NxBlue,
-                                            leadingBg = NxBlueSoft,
-                                            showChevron = true,
-                                            standalone = false,
+                                            leadingTint = scheme.onPrimaryContainer,
+                                            leadingBg = scheme.primaryContainer,
                                             onClick = { openBatteryOptimizationList() }
                                         )
-                                        GroupedRow(
+                                        SegmentedSettingsRow(
                                             title = "Ajustes generales del teléfono",
-                                            subtitle = "Por si tu marca bloquea el acceso directo",
+                                            subtitle = "Si tu marca bloquea el acceso directo",
+                                            index = 3,
+                                            count = 4,
                                             leadingIcon = Icons.Rounded.Settings,
-                                            leadingTint = NxBlue,
-                                            leadingBg = NxBlueSoft,
-                                            showChevron = true,
-                                            showDivider = false,
-                                            standalone = false,
+                                            leadingTint = scheme.onSurfaceVariant,
+                                            leadingBg = scheme.surfaceContainerHigh,
                                             onClick = { openGeneralSettings("Ajustes > Apps > Copiloto NX > Batería > Sin restricción") }
                                         )
                                     }
@@ -1259,11 +1293,11 @@ fun SettingsScreen(
                             }
                             if (!systemSettingsFeedback.isNullOrBlank()) {
                                 item {
-                                    NxCard(containerColor = NxBlueSoft) {
+                                    NxCard(containerColor = scheme.primaryContainer) {
                                         Text(
                                             text = systemSettingsFeedback.orEmpty(),
                                             style = MaterialTheme.typography.bodyMedium,
-                                            color = TextPrimary
+                                            color = scheme.onPrimaryContainer
                                         )
                                     }
                                 }
@@ -1291,18 +1325,21 @@ fun SettingsScreen(
                                     else -> Icons.Rounded.CheckCircle
                                 }
                                 val heroTint = when {
-                                    updateError -> NxRed
-                                    downloadedUpdate != null -> NxMint
-                                    availableUpdate != null || downloadingUpdate || checkingUpdate -> NxBlue
-                                    else -> NxMint
+                                    updateError -> semantic.onErrorSoft
+                                    downloadedUpdate != null -> semantic.onSuccessContainer
+                                    availableUpdate != null || downloadingUpdate || checkingUpdate -> scheme.onPrimaryContainer
+                                    else -> semantic.onSuccessContainer
                                 }
                                 val heroBg = when {
-                                    updateError -> NxRedSoft
-                                    downloadedUpdate != null -> NxMintSoft
-                                    availableUpdate != null || downloadingUpdate || checkingUpdate -> NxBlueSoft
-                                    else -> NxMintSoft
+                                    updateError -> semantic.errorPillContainer
+                                    downloadedUpdate != null -> semantic.successContainer
+                                    availableUpdate != null || downloadingUpdate || checkingUpdate -> scheme.primaryContainer
+                                    else -> semantic.successContainer
                                 }
-                                NxCard(contentPadding = PaddingValues(horizontal = 22.dp, vertical = 28.dp)) {
+                                NxCard(
+                                    containerColor = scheme.surfaceContainer,
+                                    contentPadding = PaddingValues(horizontal = 22.dp, vertical = 28.dp)
+                                ) {
                                     Column(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalAlignment = Alignment.CenterHorizontally
@@ -1333,7 +1370,7 @@ fun SettingsScreen(
                                                 else -> "Todo actualizado"
                                             },
                                             style = MaterialTheme.typography.headlineMedium,
-                                            color = TextPrimary,
+                                            color = scheme.onSurface,
                                             textAlign = TextAlign.Center
                                         )
                                         Spacer(Modifier.height(8.dp))
@@ -1346,14 +1383,14 @@ fun SettingsScreen(
                                                 else -> updateStatus ?: "Revisa si hay una versión nueva de Copiloto NX."
                                             },
                                             style = MaterialTheme.typography.bodyMedium,
-                                            color = TextSecondary,
+                                            color = scheme.onSurfaceVariant,
                                             textAlign = TextAlign.Center
                                         )
                                         Spacer(Modifier.height(14.dp))
                                         StatusPill(
                                             label = "Versión actual ${BuildConfig.VERSION_NAME}",
-                                            tint = NxBlue,
-                                            backgroundColor = NxBlueSoft
+                                            tint = scheme.onPrimaryContainer,
+                                            backgroundColor = scheme.primaryContainer
                                         )
                                         Spacer(Modifier.height(24.dp))
                                         when {
@@ -1362,13 +1399,13 @@ fun SettingsScreen(
                                                     size = 62.dp,
                                                     strokeWidth = 5.dp,
                                                     amplitude = 3.2.dp,
-                                                    color = NxBlue,
+                                                    color = scheme.primary,
                                                     ambientGlow = true
                                                 )
                                                 Spacer(Modifier.height(18.dp))
                                                 SecondaryNxButton(
                                                     text = "Cancelar búsqueda",
-                                                    tint = NxBlue,
+                                                    tint = scheme.primary,
                                                     onClick = { cancelCheckForUpdates() }
                                                 )
                                             }
@@ -1380,26 +1417,26 @@ fun SettingsScreen(
                                                         progress = percent / 100f,
                                                         strokeWidth = 5.dp,
                                                         amplitude = 3.2.dp,
-                                                        color = NxBlue,
-                                                        trackColor = NxBlueSoft
+                                                        color = scheme.primary,
+                                                        trackColor = scheme.primaryContainer
                                                     )
                                                     Spacer(Modifier.height(12.dp))
                                                     Text(
                                                         text = "$percent % descargado",
-                                                        color = TextPrimary,
-                                                        style = MaterialTheme.typography.titleLarge
+                                                        color = scheme.onSurface,
+                                                        style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum")
                                                     )
                                                 } else {
                                                     NxWavyLinearProgressIndicator(
                                                         strokeWidth = 5.dp,
                                                         amplitude = 3.2.dp,
-                                                        color = NxBlue,
-                                                        trackColor = NxBlueSoft
+                                                        color = scheme.primary,
+                                                        trackColor = scheme.primaryContainer
                                                     )
                                                     Spacer(Modifier.height(12.dp))
                                                     Text(
                                                         text = "Descargando…",
-                                                        color = TextPrimary,
+                                                        color = scheme.onSurface,
                                                         style = MaterialTheme.typography.titleLarge
                                                     )
                                                 }
@@ -1407,20 +1444,20 @@ fun SettingsScreen(
                                                     Spacer(Modifier.height(4.dp))
                                                     Text(
                                                         text = "${progress.downloadedBytes / 1024 / 1024} MB de ${progress.totalBytes / 1024 / 1024} MB",
-                                                        color = TextTertiary,
-                                                        style = MaterialTheme.typography.bodySmall
+                                                        color = scheme.onSurfaceVariant,
+                                                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum")
                                                     )
                                                 }
                                                 Spacer(Modifier.height(18.dp))
                                                 SecondaryNxButton(
                                                     text = "Seguir en segundo plano",
-                                                    tint = NxBlue,
+                                                    tint = scheme.primary,
                                                     onClick = { settingsPage = null }
                                                 )
                                                 Spacer(Modifier.height(10.dp))
                                                 SecondaryNxButton(
                                                     text = "Cancelar descarga",
-                                                    tint = NxRed,
+                                                    tint = semantic.onErrorSoft,
                                                     onClick = { cancelDownloadUpdate() }
                                                 )
                                             }
@@ -1433,7 +1470,7 @@ fun SettingsScreen(
                                                 Spacer(Modifier.height(10.dp))
                                                 SecondaryNxButton(
                                                     text = "Instalar después",
-                                                    tint = TextSecondary,
+                                                    tint = scheme.onSurfaceVariant,
                                                     onClick = { settingsPage = null }
                                                 )
                                             }
@@ -1446,7 +1483,7 @@ fun SettingsScreen(
                                                 Spacer(Modifier.height(10.dp))
                                                 SecondaryNxButton(
                                                     text = "Buscar de nuevo",
-                                                    tint = NxBlue,
+                                                    tint = scheme.primary,
                                                     onClick = { checkForUpdates() }
                                                 )
                                             }
@@ -1464,7 +1501,7 @@ fun SettingsScreen(
                             item {
                                 Text(
                                     text = "Copiloto NX revisa una vez al día y te avisa solo si hay una versión nueva.",
-                                    color = TextTertiary,
+                                    color = scheme.onSurfaceVariant,
                                     style = MaterialTheme.typography.bodySmall,
                                     textAlign = TextAlign.Center,
                                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)
@@ -1475,45 +1512,44 @@ fun SettingsScreen(
                         "Diagnóstico" -> {
                             item {
                                 Column {
-                                    GroupCaption("Soporte Cloud NX")
-                                    NxGroupedCard {
-                                        GroupedRow(
+                                    GroupCaption("SOPORTE CLOUD NX")
+                                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        SegmentedSettingsRow(
                                             title = "Reportar error por correo",
                                             subtitle = when {
                                                 diagnosticShareBusy -> "Preparando reporte y adjunto…"
-                                                detailedDiagnostics -> "Abre tu correo hacia $CLOUD_NX_SUPPORT_EMAIL · adjunto detallado con coordenadas"
-                                                else -> "Abre tu correo hacia $CLOUD_NX_SUPPORT_EMAIL · adjunto sanitizado"
+                                                detailedDiagnostics -> "$CLOUD_NX_SUPPORT_EMAIL · adjunto detallado"
+                                                else -> "$CLOUD_NX_SUPPORT_EMAIL · adjunto sanitizado"
                                             },
+                                            index = 0,
+                                            count = 3,
                                             leadingIcon = Icons.Rounded.Email,
-                                            leadingTint = NxBlue,
-                                            leadingBg = NxBlueSoft,
-                                            showChevron = true,
-                                            standalone = false,
+                                            leadingTint = scheme.onPrimaryContainer,
+                                            leadingBg = scheme.primaryContainer,
                                             onClick = { reportErrorByEmail() },
                                             enabled = !diagnosticShareBusy,
                                             testTag = "settings_report_error_email_row"
                                         )
-                                        GroupedRow(
+                                        SegmentedSettingsRow(
                                             title = "Compartir registro",
-                                            subtitle = if (diagnosticShareBusy) "Preparando archivo…" else "Alternativa si no usas correo en este teléfono",
+                                            subtitle = if (diagnosticShareBusy) "Preparando archivo…" else "Alternativa si no usas correo",
+                                            index = 1,
+                                            count = 3,
                                             leadingIcon = Icons.Rounded.Share,
-                                            leadingTint = NxBlue,
-                                            leadingBg = NxBlueSoft,
-                                            showChevron = true,
-                                            standalone = false,
+                                            leadingTint = scheme.onPrimaryContainer,
+                                            leadingBg = scheme.primaryContainer,
                                             onClick = { shareDiagnostic() },
                                             enabled = !diagnosticShareBusy,
                                             testTag = "settings_share_logs_row"
                                         )
-                                        GroupedRow(
+                                        SegmentedSettingsRow(
                                             title = "Batería sin restricción",
                                             subtitle = "Guía para evitar cortes del GPS",
+                                            index = 2,
+                                            count = 3,
                                             leadingIcon = Icons.Rounded.BatterySaver,
-                                            leadingTint = NxMint,
-                                            leadingBg = NxMintSoft,
-                                            showChevron = true,
-                                            showDivider = false,
-                                            standalone = false,
+                                            leadingTint = semantic.onSuccessContainer,
+                                            leadingBg = semantic.successContainer,
                                             onClick = { systemSettingsFeedback = null; showBatteryGuide = true },
                                             testTag = "settings_battery_row"
                                         )
@@ -1524,9 +1560,9 @@ fun SettingsScreen(
                                 NxToggleCard(
                                     title = "Diagnóstico detallado",
                                     subtitle = if (detailedDiagnostics) {
-                                        "Activado · el adjunto puede incluir coordenadas GPS"
+                                        "Activado · puede incluir coordenadas GPS"
                                     } else {
-                                        "Desactivado · adjunto sanitizado sin coordenadas"
+                                        "Desactivado · sanitizado sin coordenadas"
                                     },
                                     icon = Icons.Rounded.Info,
                                     checked = detailedDiagnostics,
@@ -1548,73 +1584,57 @@ fun SettingsScreen(
 
                         "Acerca de" -> {
                             item {
-                                NxGroupedCard {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 18.dp, vertical = 20.dp),
-                                        verticalAlignment = Alignment.CenterVertically
+                                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Surface(
+                                        shape = nxSegmentedItemShape(0, 2),
+                                        color = scheme.surfaceContainer,
+                                        modifier = Modifier.fillMaxWidth()
                                     ) {
-                                        NxIconBadge(
-                                            icon = Icons.Rounded.TwoWheeler,
-                                            tint = NxBlue,
-                                            backgroundColor = NxBlueSoft,
-                                            size = 54.dp,
-                                            iconSize = 28.dp
-                                        )
-                                        Spacer(Modifier.width(16.dp))
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = "Copiloto NX",
-                                                style = MaterialTheme.typography.titleLarge,
-                                                color = TextPrimary
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 18.dp, vertical = 20.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            NxIconBadge(
+                                                icon = Icons.Rounded.TwoWheeler,
+                                                tint = scheme.onPrimaryContainer,
+                                                backgroundColor = scheme.primaryContainer,
+                                                size = 54.dp,
+                                                iconSize = 28.dp
                                             )
-                                            Spacer(Modifier.height(2.dp))
-                                            Text(
-                                                text = "Versión ${BuildConfig.VERSION_NAME} · Compilación ${BuildConfig.VERSION_CODE}",
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = TextSecondary
-                                            )
-                                            Text(
-                                                text = "Creado por Nando con Muse",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = TextTertiary
-                                            )
+                                            Spacer(Modifier.width(16.dp))
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = "Copiloto NX",
+                                                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                                                    color = scheme.onSurface
+                                                )
+                                                Spacer(Modifier.height(2.dp))
+                                                Text(
+                                                    text = "Versión ${BuildConfig.VERSION_NAME} · Compilación ${BuildConfig.VERSION_CODE}",
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    color = scheme.onSurfaceVariant
+                                                )
+                                                Text(
+                                                    text = "Creado por Nando con Muse",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = scheme.onSurfaceVariant.copy(alpha = 0.80f)
+                                                )
+                                            }
                                         }
                                     }
-                                    HorizontalDivider(
-                                        modifier = Modifier.padding(horizontal = 18.dp),
-                                        thickness = 0.5.dp,
-                                        color = GroupDivider
-                                    )
-                                    GroupedRow(
+                                    SegmentedSettingsRow(
                                         title = "Privacidad",
                                         subtitle = "Tus viajes, gasolina y documentos se guardan solo en tu teléfono. Nada se sube sin tu permiso.",
+                                        subtitleMaxLines = 3,
+                                        index = 1,
+                                        count = 2,
                                         leadingIcon = Icons.Rounded.PrivacyTip,
-                                        leadingTint = NxMint,
-                                        leadingBg = NxMintSoft,
-                                        showDivider = false,
-                                        standalone = false
+                                        leadingTint = semantic.onSuccessContainer,
+                                        leadingBg = semantic.successContainer,
+                                        showChevron = false
                                     )
-                                }
-                            }
-                            item {
-                                Column {
-                                    GroupCaption("Datos locales")
-                                    NxGroupedCard {
-                                        GroupedRow(
-                                            title = "Reiniciar aplicación",
-                                            subtitle = "Borra permanentemente todos los datos guardados en este teléfono",
-                                            leadingIcon = Icons.Rounded.RestartAlt,
-                                            leadingTint = NxRed,
-                                            leadingBg = NxRedSoft,
-                                            showChevron = true,
-                                            showDivider = false,
-                                            standalone = false,
-                                            onClick = { confirmResetAll = true },
-                                            testTag = "settings_reset_all_row"
-                                        )
-                                    }
                                 }
                             }
                         }
@@ -1628,13 +1648,13 @@ fun SettingsScreen(
         BackHandler { showBatteryGuide = false }
         AlertDialog(
             onDismissRequest = { showBatteryGuide = false },
-            containerColor = NxSurfaceElevated,
+            containerColor = scheme.surfaceContainerHigh,
             shape = RoundedCornerShape(28.dp),
             icon = {
                 NxIconBadge(
                     icon = Icons.Rounded.BatterySaver,
-                    tint = NxMint,
-                    backgroundColor = NxMintSoft,
+                    tint = semantic.onSuccessContainer,
+                    backgroundColor = semantic.successContainer,
                     size = 48.dp,
                     iconSize = 24.dp
                 )
@@ -1643,7 +1663,7 @@ fun SettingsScreen(
                 Text(
                     "Batería sin restricción",
                     style = MaterialTheme.typography.titleLarge,
-                    color = TextPrimary
+                    color = scheme.onSurface
                 )
             },
             text = {
@@ -1652,45 +1672,45 @@ fun SettingsScreen(
                         if (batteryUnrestricted) "Ya está sin restricción en este teléfono. El GPS tiene permiso para seguir grabando."
                         else "Android todavía puede dormir Copiloto NX y cortar el GPS en segundo plano.",
                         style = MaterialTheme.typography.bodyLarge,
-                        color = TextPrimary
+                        color = scheme.onSurface
                     )
                     Text(
                         "Tu teléfono: $manufacturer $model · Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
                         style = MaterialTheme.typography.labelLarge,
-                        color = NxBlue
+                        color = scheme.primary
                     )
-                    Text(brandSteps, style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                    Text(brandSteps, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
                     Text(
                         "Ruta manual: 1) Abre Ajustes del teléfono. 2) Entra a Apps y busca Copiloto NX. 3) Toca Batería. 4) Elige Sin restricción. Para ubicación: Permisos > Ubicación > Permitir siempre.",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = TextSecondary
+                        color = scheme.onSurfaceVariant
                     )
                     Text(
                         "Algunas versiones de Android y marcas bloquean o esconden el botón directo. Si tocas y sigues aquí, no es tu culpa: usa una alternativa o la ruta manual.",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = TextSecondary
+                        color = scheme.onSurfaceVariant
                     )
                     if (!systemSettingsFeedback.isNullOrBlank()) {
                         Surface(
                             shape = RoundedCornerShape(20.dp),
-                            color = NxBlueSoft,
+                            color = scheme.primaryContainer,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
                                 text = systemSettingsFeedback.orEmpty(),
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = TextPrimary,
+                                color = scheme.onPrimaryContainer,
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
                             )
                         }
                     }
                     TextButton(onClick = { openBatteryOptimizationList() }) {
-                        Text("Abrir lista de optimización de batería", color = NxBlue)
+                        Text("Abrir lista de optimización de batería", color = scheme.primary)
                     }
                     TextButton(onClick = {
                         openGeneralSettings("Ajustes > Apps > Copiloto NX > Batería > Sin restricción")
                     }) {
-                        Text("Abrir Ajustes generales", color = NxBlue)
+                        Text("Abrir Ajustes generales", color = scheme.primary)
                     }
                 }
             },
@@ -1698,14 +1718,14 @@ fun SettingsScreen(
                 TextButton(onClick = { openBatterySettings() }) {
                     Text(
                         if (batteryUnrestricted) "Revisar ficha de la app" else "Abrir ficha de la app",
-                        color = NxBlue,
+                        color = scheme.primary,
                         fontWeight = FontWeight.Bold
                     )
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showBatteryGuide = false }) {
-                    Text("Entendido", color = TextSecondary)
+                    Text("Entendido", color = scheme.onSurfaceVariant)
                 }
             }
         )
@@ -1715,13 +1735,13 @@ fun SettingsScreen(
         val info = availableUpdate!!
         AlertDialog(
             onDismissRequest = { confirmDownload = false },
-            containerColor = NxSurfaceElevated,
+            containerColor = scheme.surfaceContainerHigh,
             shape = RoundedCornerShape(28.dp),
             icon = {
                 NxIconBadge(
                     icon = Icons.Rounded.Download,
-                    tint = NxBlue,
-                    backgroundColor = NxBlueSoft,
+                    tint = scheme.onPrimaryContainer,
+                    backgroundColor = scheme.primaryContainer,
                     size = 48.dp,
                     iconSize = 24.dp
                 )
@@ -1730,24 +1750,24 @@ fun SettingsScreen(
                 Text(
                     "¿Descargar Copiloto NX ${info.version}?",
                     style = MaterialTheme.typography.titleLarge,
-                    color = TextPrimary
+                    color = scheme.onSurface
                 )
             },
             text = {
                 Text(
                     "Son unos ${if (info.sizeBytes > 0) (info.sizeBytes / 1024 / 1024).coerceAtLeast(1) else 18} MB. Android mostrará el avance en Descargas y la barra de estado, seguirá si cambia tu red y podrás cancelarla. Al terminar te pediremos confirmar la instalación.",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = TextSecondary
+                    color = scheme.onSurfaceVariant
                 )
             },
             confirmButton = {
                 TextButton(onClick = { downloadAvailableUpdate() }) {
-                    Text("Descargar", color = NxBlue, fontWeight = FontWeight.Bold)
+                    Text("Descargar", color = scheme.primary, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { confirmDownload = false }) {
-                    Text("Ahora no", color = TextSecondary)
+                    Text("Ahora no", color = scheme.onSurfaceVariant)
                 }
             }
         )
@@ -1825,13 +1845,13 @@ fun SettingsScreen(
     if (showDiagnosticUpload) {
         AlertDialog(
             onDismissRequest = { if (!diagnosticBusy) showDiagnosticUpload = false },
-            containerColor = NxSurfaceElevated,
+            containerColor = scheme.surfaceContainerHigh,
             shape = RoundedCornerShape(28.dp),
             title = {
                 Text(
                     text = "Enviar diagnóstico",
                     style = MaterialTheme.typography.titleLarge,
-                    color = TextPrimary
+                    color = scheme.onSurface
                 )
             },
             text = {
@@ -1843,7 +1863,7 @@ fun SettingsScreen(
                                 (formatDiagnosticReceiptDate(receipt.receivedAt)?.let { " · $it" } ?: "") +
                                 ". Se borra solo a los 14 días.",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = TextSecondary
+                            color = scheme.onSurfaceVariant
                         )
                     } else {
                         Text(
@@ -1852,7 +1872,7 @@ fun SettingsScreen(
                                 "correos ni contraseñas, y se borra solo a los 14 días. Nada se envía hasta " +
                                 "que toques Enviar.",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = TextSecondary
+                            color = scheme.onSurfaceVariant
                         )
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -1869,7 +1889,7 @@ fun SettingsScreen(
                             Text(
                                 text = "Incluir diagnóstico detallado (puede llevar coordenadas)",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = TextPrimary
+                                color = scheme.onSurface
                             )
                         }
                         OutlinedTextField(
@@ -1882,15 +1902,15 @@ fun SettingsScreen(
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                             shape = RoundedCornerShape(18.dp),
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedContainerColor = NxSurfaceSubtle,
-                                unfocusedContainerColor = NxSurfaceSubtle,
-                                focusedBorderColor = NxBlue,
+                                focusedContainerColor = scheme.surfaceContainerHighest,
+                                unfocusedContainerColor = scheme.surfaceContainerHighest,
+                                focusedBorderColor = scheme.primary,
                                 unfocusedBorderColor = Color.Transparent,
-                                cursorColor = NxBlue,
-                                focusedTextColor = TextPrimary,
-                                unfocusedTextColor = TextPrimary,
-                                focusedLabelColor = NxBlue,
-                                unfocusedLabelColor = TextSecondary
+                                cursorColor = scheme.primary,
+                                focusedTextColor = scheme.onSurface,
+                                unfocusedTextColor = scheme.onSurface,
+                                focusedLabelColor = scheme.primary,
+                                unfocusedLabelColor = scheme.onSurfaceVariant
                             ),
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -1909,7 +1929,7 @@ fun SettingsScreen(
                             Text(
                                 text = "Recordar el código en este teléfono",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = TextPrimary
+                                color = scheme.onSurface
                             )
                         }
                         if (diagnosticBusy) {
@@ -1919,13 +1939,13 @@ fun SettingsScreen(
                                     strokeWidth = 3.dp,
                                     amplitude = 1.6.dp,
                                     waveCount = 8,
-                                    color = NxBlue
+                                    color = scheme.primary
                                 )
                                 Spacer(Modifier.width(10.dp))
                                 Text(
                                     text = "Enviando…",
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = TextSecondary
+                                    color = scheme.onSurfaceVariant
                                 )
                             }
                         }
@@ -1933,7 +1953,7 @@ fun SettingsScreen(
                             Text(
                                 text = error,
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = NxRed
+                                color = semantic.onErrorSoft
                             )
                         }
                     }
@@ -1945,7 +1965,7 @@ fun SettingsScreen(
                         Text(
                             text = "Cerrar",
                             style = MaterialTheme.typography.labelLarge,
-                            color = NxBlue
+                            color = scheme.primary
                         )
                     }
                 } else {
@@ -1956,7 +1976,7 @@ fun SettingsScreen(
                         Text(
                             text = "Enviar",
                             style = MaterialTheme.typography.labelLarge,
-                            color = if (!diagnosticBusy && diagnosticCode.isNotBlank()) NxBlue else TextTertiary
+                            color = if (!diagnosticBusy && diagnosticCode.isNotBlank()) scheme.primary else scheme.onSurfaceVariant.copy(alpha = 0.5f)
                         )
                     }
                 }
@@ -1970,7 +1990,7 @@ fun SettingsScreen(
                         Text(
                             text = "Cancelar",
                             style = MaterialTheme.typography.labelLarge,
-                            color = TextSecondary
+                            color = scheme.onSurfaceVariant
                         )
                     }
                 }
@@ -1989,6 +2009,124 @@ fun SettingsScreen(
                 onResetAllData()
             },
             onDismiss = { confirmResetAll = false }
+        )
+    }
+}
+
+@Composable
+private fun SegmentedSettingsRow(
+    title: String,
+    subtitle: String?,
+    index: Int,
+    count: Int,
+    leadingIcon: ImageVector,
+    leadingTint: Color,
+    leadingBg: Color,
+    modifier: Modifier = Modifier,
+    trailingText: String? = null,
+    trailingTint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    trailingBadgeDot: Boolean = false,
+    showChevron: Boolean = true,
+    enabled: Boolean = true,
+    subtitleMaxLines: Int = 1,
+    testTag: String? = null,
+    trailingContent: (@Composable () -> Unit)? = null,
+    onClick: (() -> Unit)? = null
+) {
+    val scheme = MaterialTheme.colorScheme
+    val shape = nxSegmentedItemShape(index = index, count = count)
+    val content: @Composable () -> Unit = {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 66.dp)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            NxIconBadge(
+                icon = leadingIcon,
+                tint = leadingTint,
+                backgroundColor = leadingBg,
+                size = 42.dp,
+                iconSize = 21.dp
+            )
+            Spacer(Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = scheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (!subtitle.isNullOrBlank()) {
+                    Spacer(Modifier.height(1.dp))
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = scheme.onSurfaceVariant,
+                        maxLines = subtitleMaxLines,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            if (!trailingText.isNullOrBlank()) {
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = trailingText,
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        fontFeatureSettings = "tnum"
+                    ),
+                    color = trailingTint,
+                    maxLines = 1
+                )
+            }
+            if (trailingBadgeDot) {
+                Spacer(Modifier.width(8.dp))
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(scheme.primary)
+                )
+            }
+            if (trailingContent != null) {
+                Spacer(Modifier.width(10.dp))
+                trailingContent()
+            }
+            if (showChevron) {
+                Spacer(Modifier.width(6.dp))
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = scheme.onSurfaceVariant.copy(alpha = 0.72f),
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+    }
+
+    val baseMod = modifier
+        .fillMaxWidth()
+        .alpha(if (enabled) 1f else 0.55f)
+        .let { if (testTag != null) it.testTag(testTag) else it }
+
+    if (onClick != null) {
+        Surface(
+            onClick = onClick,
+            enabled = enabled,
+            shape = shape,
+            color = scheme.surfaceContainer,
+            modifier = baseMod,
+            content = content
+        )
+    } else {
+        Surface(
+            shape = shape,
+            color = scheme.surfaceContainer,
+            modifier = baseMod,
+            content = content
         )
     }
 }

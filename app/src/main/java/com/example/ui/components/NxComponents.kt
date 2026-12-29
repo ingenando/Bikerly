@@ -672,7 +672,7 @@ fun SecondaryNxButton(
     }
 }
 
-/** Dashed-outline expressive empty state matching Lector NX's EmptyLibraryCard. */
+/** Pure tonal expressive empty state without wireframe outline. */
 @Composable
 fun EmptyNxState(
     icon: ImageVector,
@@ -682,61 +682,45 @@ fun EmptyNxState(
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null
 ) {
-    val outline = NxOutlineStrong
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(32.dp),
-        color = NxSurface
+        shape = RoundedCornerShape(28.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer
     ) {
-        Box {
-            Canvas(Modifier.matchParentSize()) {
-                val inset = 1.dp.toPx()
-                drawRoundRect(
-                    color = outline,
-                    topLeft = Offset(inset, inset),
-                    size = Size(size.width - 2 * inset, size.height - 2 * inset),
-                    cornerRadius = CornerRadius(31.dp.toPx()),
-                    style = Stroke(
-                        width = 1.4.dp.toPx(),
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))
-                    )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp, vertical = 28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            NxIconBadge(
+                icon = icon,
+                tint = NxBlue,
+                backgroundColor = NxBlueSoft,
+                size = 56.dp,
+                iconSize = 28.dp
+            )
+            Spacer(Modifier.height(16.dp))
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = TextPrimary,
+                textAlign = TextAlign.Center
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = TextSecondary,
+                textAlign = TextAlign.Center
+            )
+            if (actionLabel != null && onAction != null) {
+                Spacer(Modifier.height(18.dp))
+                PrimaryNxButton(
+                    text = actionLabel,
+                    onClick = onAction,
+                    modifier = Modifier.fillMaxWidth(0.82f)
                 )
-            }
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 28.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                NxIconBadge(
-                    icon = icon,
-                    tint = NxBlue,
-                    backgroundColor = NxBlueSoft,
-                    size = 56.dp,
-                    iconSize = 28.dp
-                )
-                Spacer(Modifier.height(16.dp))
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = TextPrimary,
-                    textAlign = TextAlign.Center
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = message,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = TextSecondary,
-                    textAlign = TextAlign.Center
-                )
-                if (actionLabel != null && onAction != null) {
-                    Spacer(Modifier.height(18.dp))
-                    PrimaryNxButton(
-                        text = actionLabel,
-                        onClick = onAction,
-                        modifier = Modifier.fillMaxWidth(0.82f)
-                    )
-                }
             }
         }
     }

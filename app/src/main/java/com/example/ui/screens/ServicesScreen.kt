@@ -1,14 +1,13 @@
 package com.example.ui.screens
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -34,8 +33,8 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Receipt
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material.icons.rounded.WarningAmber
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -49,7 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -65,33 +64,22 @@ import com.example.data.ReminderType
 import com.example.data.ServiceLogEntity
 import com.example.domain.Formatters
 import com.example.domain.ReminderStatus
+import com.example.domain.ReminderUrgency
 import com.example.ui.components.EmptyNxState
-import com.example.ui.components.rememberLoggedLazyListState
 import com.example.ui.components.ExampleBadge
 import com.example.ui.components.ExampleBanner
-import com.example.ui.components.NxCard
 import com.example.ui.components.GroupCaption
-import com.example.ui.components.SegmentedPillBar
+import com.example.ui.components.NxConnectedSegmentedBar
+import com.example.ui.components.NxExtendedFab
+import com.example.ui.components.NxScallopedBadge
 import com.example.ui.components.StatusPill
-import com.example.ui.components.statusColorsFor
-import com.example.ui.components.nxOnColor
+import com.example.ui.components.rememberLoggedLazyListState
+import com.example.ui.components.serviceIconFor
 import com.example.ui.state.BikerlyUiState
-import com.example.ui.theme.GroupDivider
-import com.example.ui.theme.NxBlue
-import com.example.ui.theme.NxBlueSoft
-import com.example.ui.theme.NxCyan
-import com.example.ui.theme.NxCyanSoft
-import com.example.ui.theme.NxIndigo
-import com.example.ui.theme.NxIndigoSoft
-import com.example.ui.theme.NxMint
-import com.example.ui.theme.NxMintSoft
-import com.example.ui.theme.NxRed
-import com.example.ui.theme.NxRedSoft
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
-import com.example.ui.theme.TextTertiary
+import com.example.ui.theme.LocalNxSemanticColors
 import com.example.ui.theme.tabular
 import java.io.File
+import java.util.Locale
 
 @Composable
 fun ServicesScreen(
@@ -110,6 +98,7 @@ fun ServicesScreen(
     onDeleteIssue: (IssueEntity) -> Unit,
     onClearExamples: () -> Unit
 ) {
+    val scheme = MaterialTheme.colorScheme
     var selectedSegment by remember { mutableIntStateOf(0) } // 0=Próximos, 1=Incidencias, 2=Historial
 
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -120,53 +109,23 @@ fun ServicesScreen(
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding(),
-            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 148.dp),
+            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 188.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            // 1. Encabezado limpio (sin botón + duplicado arriba)
             item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Servicios",
-                            style = MaterialTheme.typography.displaySmall,
-                            color = TextPrimary
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = "Mantenimiento e incidencias",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = TextSecondary
-                        )
-                    }
-                    Surface(
-                        shape = CircleShape,
-                        color = NxBlue,
-                        onClick = {
-                            when (selectedSegment) {
-                                0 -> onAddReminder(ReminderType.KM)
-                                1 -> onAddIssue()
-                                else -> onAddService()
-                            }
-                        },
-                        modifier = Modifier
-                            .size(50.dp)
-                            .testTag("services_add_button")
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Rounded.Add,
-                                contentDescription = "Agregar registro",
-                                tint = nxOnColor(NxBlue),
-                                modifier = Modifier.size(24.dp)
-                            )
-                        }
-                    }
+                Column(modifier = Modifier.padding(top = 4.dp)) {
+                    Text(
+                        text = "Servicios",
+                        style = MaterialTheme.typography.displayMedium,
+                        color = scheme.onSurface
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = "Mantenimiento e incidencias",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = scheme.onSurfaceVariant
+                    )
                 }
             }
 
@@ -174,8 +133,9 @@ fun ServicesScreen(
                 item { ExampleBanner(onClearExamples = onClearExamples) }
             }
 
+            // 2. Connected Button Group sin bordes
             item {
-                SegmentedPillBar(
+                NxConnectedSegmentedBar(
                     options = listOf("Próximos", "Incidencias", "Historial"),
                     selectedIndex = selectedSegment,
                     onSelect = { selectedSegment = it },
@@ -202,11 +162,9 @@ fun ServicesScreen(
                     } else {
                         if (kmReminders.isNotEmpty()) {
                             item {
-                                ReminderGroupHeader(
+                                ReminderSectionLabel(
                                     title = "Por kilometraje",
-                                    icon = Icons.Rounded.Speed,
-                                    tint = NxBlue,
-                                    onAdd = { onAddReminder(ReminderType.KM) }
+                                    icon = Icons.Rounded.Speed
                                 )
                             }
                             items(kmReminders, key = { "km_${it.reminder.id}" }) { status ->
@@ -220,11 +178,9 @@ fun ServicesScreen(
                         }
                         if (timeReminders.isNotEmpty()) {
                             item {
-                                ReminderGroupHeader(
+                                ReminderSectionLabel(
                                     title = "Por tiempo",
-                                    icon = Icons.Rounded.CalendarToday,
-                                    tint = NxCyan,
-                                    onAdd = { onAddReminder(ReminderType.TIME) }
+                                    icon = Icons.Rounded.CalendarToday
                                 )
                             }
                             items(timeReminders, key = { "time_${it.reminder.id}" }) { status ->
@@ -238,11 +194,9 @@ fun ServicesScreen(
                         }
                         if (inspReminders.isNotEmpty()) {
                             item {
-                                ReminderGroupHeader(
+                                ReminderSectionLabel(
                                     title = "Por inspección",
-                                    icon = Icons.Rounded.Checklist,
-                                    tint = NxIndigo,
-                                    onAdd = { onAddReminder(ReminderType.INSPECTION) }
+                                    icon = Icons.Rounded.Checklist
                                 )
                             }
                             items(inspReminders, key = { "insp_${it.reminder.id}" }) { status ->
@@ -321,53 +275,60 @@ fun ServicesScreen(
                 }
             }
         }
+
+        // 5. Acción principal única: Extended FAB + Agregar flotando arriba a la derecha sobre el dock
+        NxExtendedFab(
+            text = "Agregar",
+            icon = Icons.Rounded.Add,
+            onClick = {
+                when (selectedSegment) {
+                    0 -> onAddReminder(ReminderType.KM)
+                    1 -> onAddIssue()
+                    else -> onAddService()
+                }
+            },
+            testTag = "services_add_button",
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .navigationBarsPadding()
+                .padding(end = 18.dp, bottom = 104.dp)
+        )
     }
 }
 
+/** Cabecera de sección limpia (sin botón + Agregar duplicado). */
 @Composable
-private fun ReminderGroupHeader(
+private fun ReminderSectionLabel(
     title: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    tint: Color,
-    onAdd: () -> Unit
+    icon: ImageVector
 ) {
+    val scheme = MaterialTheme.colorScheme
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 4.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+            .padding(horizontal = 4.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
-            Text(
-                text = title.uppercase(java.util.Locale.forLanguageTag("es")),
-                style = MaterialTheme.typography.labelLarge.copy(
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.7.sp
-                ),
-                color = TextSecondary
-            )
-        }
-        Surface(
-            shape = CircleShape,
-            color = NxBlueSoft,
-            onClick = onAdd,
-            modifier = Modifier.heightIn(min = 48.dp)
-        ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier.padding(horizontal = 14.dp)
-            ) {
-                Text("+ Agregar", style = MaterialTheme.typography.labelLarge, color = NxBlue)
-            }
-        }
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = scheme.onSurfaceVariant,
+            modifier = Modifier.size(18.dp)
+        )
+        Text(
+            text = title.uppercase(Locale.forLanguageTag("es")),
+            style = MaterialTheme.typography.labelLarge.copy(
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.9.sp
+            ),
+            color = scheme.onSurfaceVariant
+        )
     }
 }
+
+private fun nbspKm(formatted: String): String = formatted.replace(" km", "\u00A0km")
 
 @Composable
 private fun ReminderCard(
@@ -376,114 +337,245 @@ private fun ReminderCard(
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
+    val scheme = MaterialTheme.colorScheme
+    val semantic = LocalNxSemanticColors.current
     val r = status.reminder
-    val statusLabel = when (status.urgency.name) {
-        "OVERDUE" -> "Vencido"
-        "DUE_SOON" -> "Próximo"
-        "INSPECTION" -> "Próximo"
-        else -> if (r.lastDoneKm != null || r.lastDoneDateMillis != null) "Realizado" else "Próximo"
+    val isOverdue = status.urgency == ReminderUrgency.OVERDUE
+    val isRealized = status.urgency == ReminderUrgency.OK && (r.lastDoneKm != null || r.lastDoneDateMillis != null)
+
+    val statusLabel = when {
+        isOverdue -> "Vencido"
+        isRealized -> "Realizado"
+        else -> "Próximo"
     }
-    val (uTint, uBg) = statusColorsFor(
-        when (statusLabel) {
-            "Vencido" -> "Vencido"
-            "Realizado" -> "Al día"
-            else -> "Pendiente"
+
+    val progressFraction = when {
+        isOverdue -> 1f
+        status.remainingKm != null && (r.intervalKm ?: 0.0) > 0.0 -> {
+            val interval = r.intervalKm!!
+            ((interval - status.remainingKm) / interval).toFloat().coerceIn(0.08f, 1f)
         }
-    )
+        status.remainingDays != null && (r.intervalDays ?: 0) > 0 -> {
+            val interval = r.intervalDays!!.toFloat()
+            ((interval - status.remainingDays) / interval).coerceIn(0.08f, 1f)
+        }
+        else -> 0.25f
+    }
+
     val lastDoneText = when {
         r.lastDoneKm != null && r.lastDoneDateMillis != null ->
-            "Última vez: ${Formatters.date(r.lastDoneDateMillis)} · ${Formatters.kmInt(r.lastDoneKm)}"
-        r.lastDoneKm != null -> "Última vez a los ${Formatters.kmInt(r.lastDoneKm)}"
+            "Última vez: ${Formatters.date(r.lastDoneDateMillis)} · ${nbspKm(Formatters.kmInt(r.lastDoneKm))}"
+        r.lastDoneKm != null -> "Última vez a los ${nbspKm(Formatters.kmInt(r.lastDoneKm))}"
         r.lastDoneDateMillis != null -> "Última vez el ${Formatters.date(r.lastDoneDateMillis)}"
         else -> "Aún no registras la última vez"
     }
-    val detailText = when {
+    val detailPrimary = when {
         status.remainingKm != null -> {
-            if (status.remainingKm < 0) "Vencido por ${Formatters.kmInt(-status.remainingKm)}"
-            else "Faltan ${Formatters.kmInt(status.remainingKm)}"
+            val main = if (status.remainingKm < 0) "Vencido por ${nbspKm(Formatters.kmInt(-status.remainingKm))}"
+            else "Faltan ${nbspKm(Formatters.kmInt(status.remainingKm))}"
+            val meta = r.nextDueKm?.let { " · Meta ${nbspKm(Formatters.kmInt(it))}" } ?: ""
+            main + meta
         }
         status.remainingDays != null -> {
             if (status.remainingDays < 0) "Venció hace ${-status.remainingDays} días"
             else "En ${status.remainingDays} días"
         }
         r.type == ReminderType.INSPECTION.name -> "Revisión visual recomendada"
-        else -> "Activo"
+        else -> "Recordatorio activo"
     }
 
-    NxCard(
-        modifier = Modifier.fillMaxWidth(),
-        onClick = onEdit
+    Surface(
+        shape = RoundedCornerShape(28.dp),
+        color = scheme.surfaceContainer,
+        onClick = onEdit,
+        modifier = Modifier.fillMaxWidth()
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.SpaceBetween
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                        text = r.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = TextPrimary,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    if (r.isExample) ExampleBadge()
+            // Fila superior: insignia festoneada + título + pill de estado
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                NxScallopedBadge(
+                    icon = serviceIconFor(r.title),
+                    containerColor = when {
+                        isOverdue -> semantic.errorBadgeFill
+                        isRealized -> semantic.successContainer
+                        else -> scheme.primaryContainer
+                    },
+                    contentColor = when {
+                        isOverdue -> semantic.onErrorBadge
+                        isRealized -> semantic.onSuccessContainer
+                        else -> scheme.onPrimaryContainer
+                    },
+                    size = 48.dp,
+                    iconSize = 23.dp
+                )
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = r.title,
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = scheme.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (r.isExample) ExampleBadge()
+                    }
                 }
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.width(8.dp))
+                Surface(
+                    shape = CircleShape,
+                    color = when {
+                        isOverdue -> semantic.errorPillContainer
+                        isRealized -> semantic.successContainer
+                        else -> scheme.secondaryContainer
+                    }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        if (isOverdue) {
+                            Icon(
+                                imageVector = Icons.Rounded.Warning,
+                                contentDescription = null,
+                                tint = semantic.onErrorSoft,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                        Text(
+                            text = statusLabel,
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = when {
+                                isOverdue -> semantic.onErrorSoft
+                                isRealized -> semantic.onSuccessContainer
+                                else -> scheme.onSecondaryContainer
+                            },
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+
+            // Detalles sin saltos raros de "km"
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(
-                    text = detailText + (r.nextDueKm?.let { " · Meta ${Formatters.kmInt(it)}" } ?: "") + "\n" + lastDoneText,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = TextSecondary
+                    text = detailPrimary,
+                    style = MaterialTheme.typography.bodyMedium.tabular(),
+                    color = scheme.onSurface
+                )
+                Text(
+                    text = lastDoneText,
+                    style = MaterialTheme.typography.bodySmall.tabular(),
+                    color = scheme.onSurfaceVariant
+                )
+                if (r.notes.isNotBlank()) {
+                    Text(
+                        text = r.notes,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = scheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            // Barra de progreso lineal gruesa de puntas redondeadas
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(8.dp)
+                    .clip(CircleShape)
+                    .background(scheme.surfaceContainerHighest)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth(progressFraction)
+                        .clip(CircleShape)
+                        .background(
+                            when {
+                                isOverdue -> semantic.onErrorSoft
+                                isRealized -> semantic.onSuccessContainer
+                                else -> scheme.primary
+                            }
+                        )
                 )
             }
-            Spacer(Modifier.width(8.dp))
-            StatusPill(label = statusLabel, tint = uTint, backgroundColor = uBg)
-        }
-        if (r.notes.isNotBlank()) {
-            Spacer(Modifier.height(4.dp))
-            Text(text = r.notes, style = MaterialTheme.typography.labelMedium, color = TextTertiary)
-        }
-        Spacer(Modifier.height(10.dp))
-        HorizontalDivider(thickness = 0.5.dp, color = GroupDivider)
-        Spacer(Modifier.height(6.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Surface(
-                shape = CircleShape,
-                color = NxMintSoft,
-                onClick = onDone,
-                modifier = Modifier.heightIn(min = 48.dp)
+
+            // Fila de acciones: Ya lo realicé (esmeralda) + editar y eliminar circulares (48dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                Surface(
+                    shape = CircleShape,
+                    color = semantic.successContainer,
+                    onClick = onDone,
+                    modifier = Modifier.heightIn(min = 48.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.CheckCircle,
-                        contentDescription = null,
-                        tint = NxMint,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(Modifier.width(7.dp))
-                    Text(
-                        text = "Ya lo realicé",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = NxMint
-                    )
+                    Row(
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.CheckCircle,
+                            contentDescription = null,
+                            tint = semantic.onSuccessContainer,
+                            modifier = Modifier.size(19.dp)
+                        )
+                        Text(
+                            text = "Ya lo realicé",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                            color = semantic.onSuccessContainer
+                        )
+                    }
                 }
-            }
-            Row {
-                IconButton(onClick = onEdit) {
-                    Icon(Icons.Rounded.Edit, contentDescription = "Editar recordatorio", tint = TextSecondary, modifier = Modifier.size(19.dp))
-                }
-                IconButton(onClick = onDelete) {
-                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Eliminar recordatorio", tint = NxRed.copy(alpha = 0.85f), modifier = Modifier.size(19.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Surface(
+                        shape = CircleShape,
+                        color = scheme.surfaceContainerHigh,
+                        onClick = onEdit,
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.Edit,
+                                contentDescription = "Editar recordatorio",
+                                tint = scheme.onSurface,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                    Surface(
+                        shape = CircleShape,
+                        color = semantic.errorPillContainer,
+                        onClick = onDelete,
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.DeleteOutline,
+                                contentDescription = "Eliminar recordatorio",
+                                tint = semantic.onErrorSoft,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -497,77 +589,106 @@ private fun IssueCard(
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
+    val scheme = MaterialTheme.colorScheme
+    val semantic = LocalNxSemanticColors.current
     val sev = runCatching { IssueSeverity.valueOf(issue.severity) }.getOrDefault(IssueSeverity.LOW)
     val (sTint, sBg) = when {
-        issue.isResolved -> NxMint to NxMintSoft
-        sev == IssueSeverity.HIGH -> NxRed to NxRedSoft
-        sev == IssueSeverity.MEDIUM -> NxCyan to NxCyanSoft
-        else -> NxIndigo to NxIndigoSoft
+        issue.isResolved -> semantic.onSuccessContainer to semantic.successContainer
+        sev == IssueSeverity.HIGH -> semantic.onErrorSoft to semantic.errorPillContainer
+        sev == IssueSeverity.MEDIUM -> scheme.onSecondaryContainer to scheme.secondaryContainer
+        else -> scheme.onPrimaryContainer to scheme.primaryContainer
     }
 
-    NxCard(
-        modifier = Modifier.fillMaxWidth(),
-        onClick = onEdit
+    Surface(
+        shape = RoundedCornerShape(28.dp),
+        color = scheme.surfaceContainer,
+        onClick = onEdit,
+        modifier = Modifier.fillMaxWidth()
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            IconButton(
-                onClick = onToggleResolved,
-                modifier = Modifier.testTag("toggle_issue_${issue.id}")
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = if (issue.isResolved) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-                    contentDescription = if (issue.isResolved) "Marcar como abierta" else "Marcar como resuelta",
-                    tint = if (issue.isResolved) NxMint else TextTertiary,
-                    modifier = Modifier.size(24.dp)
-                )
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                IconButton(
+                    onClick = onToggleResolved,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("toggle_issue_${issue.id}")
                 ) {
-                    Text(
-                        text = issue.title,
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            textDecoration = if (issue.isResolved) TextDecoration.LineThrough else TextDecoration.None
-                        ),
-                        color = if (issue.isResolved) TextSecondary else TextPrimary,
-                        modifier = Modifier.weight(1f, fill = false)
+                    Icon(
+                        imageVector = if (issue.isResolved) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                        contentDescription = if (issue.isResolved) "Marcar como abierta" else "Marcar como resuelta",
+                        tint = if (issue.isResolved) semantic.onSuccessContainer else scheme.onSurfaceVariant,
+                        modifier = Modifier.size(24.dp)
                     )
-                    if (issue.isExample) ExampleBadge()
                 }
-                Text(
-                    text = "${Formatters.date(issue.dateMillis)} · ${Formatters.km(issue.odometerKm)}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = TextSecondary
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = issue.title,
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.Bold,
+                                textDecoration = if (issue.isResolved) TextDecoration.LineThrough else TextDecoration.None
+                            ),
+                            color = if (issue.isResolved) scheme.onSurfaceVariant else scheme.onSurface,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (issue.isExample) ExampleBadge()
+                    }
+                    Text(
+                        text = "${Formatters.date(issue.dateMillis)} · ${nbspKm(Formatters.km(issue.odometerKm))}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = scheme.onSurfaceVariant
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                StatusPill(
+                    label = if (issue.isResolved) "Resuelta" else sev.label,
+                    tint = sTint,
+                    backgroundColor = sBg
                 )
             }
-            StatusPill(
-                label = if (issue.isResolved) "Resuelta" else sev.label,
-                tint = sTint,
-                backgroundColor = sBg
-            )
-        }
-        if (issue.notes.isNotBlank()) {
-            Text(
-                text = issue.notes,
-                style = MaterialTheme.typography.labelMedium,
-                color = TextTertiary,
-                modifier = Modifier.padding(start = 48.dp, top = 4.dp)
-            )
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End
-        ) {
-            IconButton(onClick = onEdit) {
-                Icon(Icons.Rounded.Edit, contentDescription = "Editar incidencia", tint = TextSecondary, modifier = Modifier.size(18.dp))
+            if (issue.notes.isNotBlank()) {
+                Text(
+                    text = issue.notes,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 48.dp)
+                )
             }
-            IconButton(onClick = onDelete) {
-                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Eliminar incidencia", tint = NxRed.copy(alpha = 0.85f), modifier = Modifier.size(18.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = scheme.surfaceContainerHigh,
+                    onClick = onEdit,
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.Edit, contentDescription = "Editar incidencia", tint = scheme.onSurface, modifier = Modifier.size(19.dp))
+                    }
+                }
+                Spacer(Modifier.width(10.dp))
+                Surface(
+                    shape = CircleShape,
+                    color = semantic.errorPillContainer,
+                    onClick = onDelete,
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "Eliminar incidencia", tint = semantic.onErrorSoft, modifier = Modifier.size(19.dp))
+                    }
+                }
             }
         }
     }
@@ -580,117 +701,149 @@ private fun ServiceHistoryCard(
     onDelete: () -> Unit,
     onViewReceipt: (String) -> Unit
 ) {
-    NxCard(
-        modifier = Modifier.fillMaxWidth(),
-        onClick = onEdit
+    val scheme = MaterialTheme.colorScheme
+    val semantic = LocalNxSemanticColors.current
+
+    Surface(
+        shape = RoundedCornerShape(28.dp),
+        color = scheme.surfaceContainer,
+        onClick = onEdit,
+        modifier = Modifier.fillMaxWidth()
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.Top
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                        text = log.parts.ifBlank { "Servicio general" },
-                        style = MaterialTheme.typography.titleMedium,
-                        color = TextPrimary,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    if (log.isExample) ExampleBadge()
-                }
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = "${Formatters.date(log.dateMillis)} · ${Formatters.km(log.odometerKm)}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = TextSecondary
-                )
-                if (log.serviceType.isNotBlank() && log.serviceType != log.parts) {
-                    Text(
-                        text = log.serviceType,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = NxBlue
-                    )
-                }
-                val pressureLines = listOfNotNull(
-                    tirePressureLine("Delantera", log.tireFrontBeforePsi, log.tireFrontAfterPsi),
-                    tirePressureLine("Trasera", log.tireRearBeforePsi, log.tireRearAfterPsi)
-                )
-                pressureLines.forEach { line ->
-                    Text(
-                        text = line,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = TextSecondary
-                    )
-                }
-                if (log.shopName.isNotBlank()) {
-                    Text(
-                        text = log.shopName,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = TextTertiary
-                    )
-                }
-            }
-            Text(
-                text = Formatters.currency(log.cost),
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold).tabular(),
-                color = TextPrimary
-            )
-        }
-        if (log.notes.isNotBlank()) {
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = log.notes,
-                style = MaterialTheme.typography.labelMedium,
-                color = TextTertiary,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        if (!log.receiptImagePath.isNullOrBlank()) {
-            Spacer(Modifier.height(10.dp))
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = TextPrimary.copy(alpha = 0.06f),
-                onClick = { onViewReceipt(log.receiptImagePath) }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top
             ) {
-                Row(
-                    modifier = Modifier.padding(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    AsyncImage(
-                        model = File(log.receiptImagePath),
-                        contentDescription = "Comprobante del servicio",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(RoundedCornerShape(8.dp))
+                NxScallopedBadge(
+                    icon = serviceIconFor(log.parts.ifBlank { log.serviceType }),
+                    containerColor = scheme.primaryContainer,
+                    contentColor = scheme.onPrimaryContainer,
+                    size = 46.dp,
+                    iconSize = 22.dp
+                )
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = log.parts.ifBlank { "Servicio general" },
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = scheme.onSurface,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (log.isExample) ExampleBadge()
+                    }
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = "${Formatters.date(log.dateMillis)} · ${nbspKm(Formatters.km(log.odometerKm))}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = scheme.onSurfaceVariant
                     )
-                    Spacer(Modifier.width(10.dp))
-                    Icon(Icons.Rounded.Receipt, contentDescription = null, tint = NxBlue, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Ver comprobante", style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp), color = NxBlue)
+                    if (log.serviceType.isNotBlank() && log.serviceType != log.parts) {
+                        Text(
+                            text = log.serviceType,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = scheme.primary
+                        )
+                    }
+                    val pressureLines = listOfNotNull(
+                        tirePressureLine("Delantera", log.tireFrontBeforePsi, log.tireFrontAfterPsi),
+                        tirePressureLine("Trasera", log.tireRearBeforePsi, log.tireRearAfterPsi)
+                    )
+                    pressureLines.forEach { line ->
+                        Text(
+                            text = line,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onSurfaceVariant
+                        )
+                    }
+                    if (log.shopName.isNotBlank()) {
+                        Text(
+                            text = log.shopName,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onSurfaceVariant
+                        )
+                    }
+                }
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = Formatters.currency(log.cost),
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold).tabular(),
+                    color = scheme.onSurface
+                )
+            }
+            if (log.notes.isNotBlank()) {
+                Text(
+                    text = log.notes,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (!log.receiptImagePath.isNullOrBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = scheme.surfaceContainerHigh,
+                    onClick = { onViewReceipt(log.receiptImagePath) }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        AsyncImage(
+                            model = File(log.receiptImagePath),
+                            contentDescription = "Comprobante del servicio",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Icon(Icons.Rounded.Receipt, contentDescription = null, tint = scheme.primary, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text("Ver comprobante", style = MaterialTheme.typography.labelLarge, color = scheme.primary)
+                        Spacer(Modifier.width(8.dp))
+                    }
                 }
             }
-        }
-        Spacer(Modifier.height(4.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End
-        ) {
-            IconButton(onClick = onEdit) {
-                Icon(Icons.Rounded.Edit, contentDescription = "Editar servicio", tint = TextSecondary, modifier = Modifier.size(19.dp))
-            }
-            IconButton(onClick = onDelete) {
-                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Eliminar servicio", tint = NxRed.copy(alpha = 0.85f), modifier = Modifier.size(19.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = scheme.surfaceContainerHigh,
+                    onClick = onEdit,
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.Edit, contentDescription = "Editar servicio", tint = scheme.onSurface, modifier = Modifier.size(19.dp))
+                    }
+                }
+                Spacer(Modifier.width(10.dp))
+                Surface(
+                    shape = CircleShape,
+                    color = semantic.errorPillContainer,
+                    onClick = onDelete,
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "Eliminar servicio", tint = semantic.onErrorSoft, modifier = Modifier.size(19.dp))
+                    }
+                }
             }
         }
     }
 }
-
 
 private fun tirePressureLine(label: String, before: Double?, after: Double?): String? = when {
     before != null && after != null -> {
