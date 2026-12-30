@@ -19,6 +19,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import com.example.MainActivity
 import com.example.logging.AppLog
+import com.example.ui.theme.SpeedometerDefaults
 import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -29,9 +30,10 @@ import kotlinx.coroutines.launch
 
 /**
  * Velocímetro flotante minimalista sobre Waze / Google Maps.
- * - Muestra únicamente la velocidad actual en km/h.
- * - Arrastrable en pantalla; tocarlo abre Copiloto NX y oculta el overlay al instante
- *   para no obstruir controles críticos ni impedir finalizar el viaje.
+ * - Ancho mínimo 96 dp, fondo negro OLED `#000000` de alta opacidad y contorno sutil
+ *   azul Pixel `#A8C7FA` (ámbar/rojo únicamente si supera el límite configurado).
+ * - Arrastrable en pantalla recordando su última posición.
+ * - Un toque regresa directo a `Grabando` y oculta el overlay.
  * - Se detiene automáticamente al terminar o descartar la grabación.
  */
 class SpeedOverlayService : Service() {
@@ -39,8 +41,10 @@ class SpeedOverlayService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var windowManager: WindowManager? = null
     private var overlayView: View? = null
+    private var overlayBackground: GradientDrawable? = null
     private var speedText: TextView? = null
     private var unitText: TextView? = null
+    private var strokeWidthPx: Int = 2
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -67,23 +71,29 @@ class SpeedOverlayService : Service() {
 
         val density = resources.displayMetrics.density
         fun dp(v: Float): Int = (v * density).toInt()
+        strokeWidthPx = dp(1.5f).coerceAtLeast(2)
+
+        val bgDrawable = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(24f).toFloat()
+            setColor(Color.parseColor("#F5000000"))
+            setStroke(strokeWidthPx, Color.parseColor(COLOR_PIXEL_BLUE))
+        }
+        overlayBackground = bgDrawable
 
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(dp(18f), dp(10f), dp(18f), dp(10f))
+            minimumWidth = dp(96f)
+            setPadding(dp(16f), dp(10f), dp(16f), dp(10f))
             elevation = dp(10f).toFloat()
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(26f).toFloat()
-                setColor(Color.parseColor("#EB12151D"))
-            }
+            background = bgDrawable
         }
 
         val speedView = TextView(this).apply {
             text = "0"
-            setTextColor(Color.parseColor("#A8C7FA"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 30f)
+            setTextColor(Color.parseColor(COLOR_PIXEL_BLUE))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 32f)
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
             fontFeatureSettings = "tnum"
             gravity = Gravity.CENTER
@@ -108,6 +118,12 @@ class SpeedOverlayService : Service() {
             WindowManager.LayoutParams.TYPE_PHONE
         }
 
+        val defaultX = dp(16f)
+        val defaultY = dp(136f)
+        val savedPos = loadOverlayPosition(this)
+        val maxX = (resources.displayMetrics.widthPixels - dp(96f)).coerceAtLeast(0)
+        val maxY = (resources.displayMetrics.heightPixels - dp(72f)).coerceAtLeast(0)
+
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -117,8 +133,8 @@ class SpeedOverlayService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = dp(16f)
-            y = dp(136f)
+            x = (savedPos?.first ?: defaultX).coerceIn(0, maxX)
+            y = (savedPos?.second ?: defaultY).coerceIn(0, maxY)
         }
 
         var initialX = 0
@@ -144,13 +160,15 @@ class SpeedOverlayService : Service() {
                     if (abs(dx) > touchSlop || abs(dy) > touchSlop) {
                         moved = true
                     }
-                    params.x = initialX + dx
-                    params.y = initialY + dy
+                    params.x = (initialX + dx).coerceIn(0, maxX)
+                    params.y = (initialY + dy).coerceIn(0, maxY)
                     runCatching { wm.updateViewLayout(container, params) }
                     true
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (!moved) {
+                    if (moved) {
+                        saveOverlayPosition(this, params.x, params.y)
+                    } else {
                         returnToApp()
                     }
                     true
@@ -164,7 +182,7 @@ class SpeedOverlayService : Service() {
             overlayView = container
             speedText = speedView
             unitText = unitView
-            AppLog.log("overlay", "velocímetro flotante mostrado")
+            AppLog.log("overlay", "velocímetro flotante mostrado x=${params.x} y=${params.y}")
         }.onFailure { err ->
             AppLog.warn("overlay", "no se pudo mostrar overlay tipo=${err.javaClass.simpleName}")
             stopSelf()
@@ -179,18 +197,17 @@ class SpeedOverlayService : Service() {
                     stopSelf()
                     return@collectLatest
                 }
-                val kmh = state.currentSpeedKmh
-                speedText?.text = "${kmh.toInt()}"
-                speedText?.setTextColor(
-                    when {
-                        state.isPaused -> Color.parseColor("#A4ABBD")
-                        kmh > 70.0 -> Color.parseColor("#FF453A")
-                        kmh >= 62.0 -> Color.parseColor("#FF9F0A")
-                        kmh >= 52.0 -> Color.parseColor("#FFD60A")
-                        kmh >= 32.0 -> Color.parseColor("#8CE6AF")
-                        else -> Color.parseColor("#A8C7FA")
-                    }
+                val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                val limitKmh = SpeedometerDefaults.sanitizeSpeedLimit(
+                    prefs.getInt(KEY_SPEED_LIMIT_KMH, SpeedometerDefaults.DEFAULT_SPEED_LIMIT_KMH)
                 )
+                val kmh = state.currentSpeedKmh
+                val accentHex = overlayAccentColorHex(kmh, limitKmh, state.isPaused)
+                val accentInt = Color.parseColor(accentHex)
+
+                speedText?.text = "${kmh.toInt()}"
+                speedText?.setTextColor(accentInt)
+                overlayBackground?.setStroke(strokeWidthPx, accentInt)
                 unitText?.text = if (state.isPaused) "pausa" else "km/h"
             }
         }
@@ -213,6 +230,7 @@ class SpeedOverlayService : Service() {
     private fun removeOverlay() {
         val view = overlayView ?: return
         overlayView = null
+        overlayBackground = null
         speedText = null
         unitText = null
         runCatching { windowManager?.removeView(view) }
@@ -228,6 +246,41 @@ class SpeedOverlayService : Service() {
         const val EXTRA_OPEN_RECORDING = "open_recording_screen"
         private const val ACTION_SHOW = "com.example.gps.OVERLAY_SHOW"
         private const val ACTION_HIDE = "com.example.gps.OVERLAY_HIDE"
+        private const val PREFS_NAME = "copiloto_nx"
+        private const val KEY_SPEED_LIMIT_KMH = "speed_limit_kmh"
+        private const val KEY_OVERLAY_X = "overlay_x"
+        private const val KEY_OVERLAY_Y = "overlay_y"
+        private const val KEY_OVERLAY_POS_SAVED = "overlay_pos_saved"
+
+        const val COLOR_PIXEL_BLUE = "#A8C7FA"
+        const val COLOR_LIMIT_AMBER = "#F5B700"
+        const val COLOR_LIMIT_RED = "#FF453A"
+        const val COLOR_PAUSED = "#A4ABBD"
+
+        fun overlayAccentColorHex(kmh: Double, limitKmh: Int, isPaused: Boolean): String {
+            val cleanLimit = SpeedometerDefaults.sanitizeSpeedLimit(limitKmh).toDouble()
+            return when {
+                isPaused -> COLOR_PAUSED
+                kmh > cleanLimit + 10.0 -> COLOR_LIMIT_RED
+                kmh > cleanLimit -> COLOR_LIMIT_AMBER
+                else -> COLOR_PIXEL_BLUE
+            }
+        }
+
+        fun saveOverlayPosition(context: Context, x: Int, y: Int) {
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putInt(KEY_OVERLAY_X, x)
+                .putInt(KEY_OVERLAY_Y, y)
+                .putBoolean(KEY_OVERLAY_POS_SAVED, true)
+                .apply()
+        }
+
+        fun loadOverlayPosition(context: Context): Pair<Int, Int>? {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            if (!prefs.getBoolean(KEY_OVERLAY_POS_SAVED, false)) return null
+            return prefs.getInt(KEY_OVERLAY_X, 0) to prefs.getInt(KEY_OVERLAY_Y, 0)
+        }
 
         fun canDrawOverlays(context: Context): Boolean =
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {

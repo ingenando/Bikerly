@@ -35,8 +35,14 @@ object SpeedometerDefaults {
     const val DEFAULT_MAX_SPEED_KMH = 140
     val MAX_SPEED_OPTIONS = listOf(120, 140, 160, 200, 240)
 
+    const val DEFAULT_SPEED_LIMIT_KMH = 70
+    val SPEED_LIMIT_OPTIONS = listOf(50, 60, 70, 80, 90, 100, 110)
+
     fun sanitizeMaxSpeed(value: Int): Int =
         if (value in MAX_SPEED_OPTIONS) value else DEFAULT_MAX_SPEED_KMH
+
+    fun sanitizeSpeedLimit(value: Int): Int =
+        if (value in SPEED_LIMIT_OPTIONS) value else DEFAULT_SPEED_LIMIT_KMH
 
     /**
      * Tabla de sugerencia inicial según marca, modelo y cilindrada registrada.

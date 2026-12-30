@@ -24,6 +24,7 @@ import com.example.ui.theme.SpeedometerDefaults
 import com.example.ui.theme.SpeedometerStyle
 import com.example.update.UpdateCheckScheduler
 import com.example.update.UpdateCheckWorker
+import com.example.widget.CopilotoWidgets
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -32,6 +33,7 @@ class MainActivity : ComponentActivity() {
     private var shortcutAction by mutableStateOf<String?>(null)
     private var openUpdates by mutableStateOf(false)
     private var openRecording by mutableStateOf(false)
+    private var startTripNow by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -45,6 +47,7 @@ class MainActivity : ComponentActivity() {
             shortcutAction = intent?.getStringExtra("shortcut_action")
             openUpdates = intent?.getBooleanExtra(UpdateCheckWorker.EXTRA_OPEN_UPDATES, false) == true
             openRecording = intent?.getBooleanExtra(SpeedOverlayService.EXTRA_OPEN_RECORDING, false) == true
+            startTripNow = intent?.getBooleanExtra(CopilotoWidgets.EXTRA_START_TRIP_NOW, false) == true
         }
         UpdateCheckScheduler.schedule(this)
         CoroutineScope(Dispatchers.IO).launch { runCatching { TripCheckpointStore.recoverIfNeeded(applicationContext) } }
@@ -87,6 +90,13 @@ class MainActivity : ComponentActivity() {
             var speedometerMaxUserSet by rememberSaveable {
                 mutableStateOf(prefs.getBoolean("speedometer_max_user_set", false))
             }
+            var speedLimitKmh by rememberSaveable {
+                mutableIntStateOf(
+                    SpeedometerDefaults.sanitizeSpeedLimit(
+                        prefs.getInt("speed_limit_kmh", SpeedometerDefaults.DEFAULT_SPEED_LIMIT_KMH)
+                    )
+                )
+            }
 
             val darkTheme = when (appearanceMode) {
                 "blanco" -> false
@@ -107,6 +117,8 @@ class MainActivity : ComponentActivity() {
                     onOpenUpdatesConsumed = { openUpdates = false },
                     openRecording = openRecording,
                     onOpenRecordingConsumed = { openRecording = false },
+                    startTripNow = startTripNow,
+                    onStartTripNowConsumed = { startTripNow = false },
                     appearanceMode = appearanceMode,
                     onAppearanceChange = { mode ->
                         appearanceMode = mode
@@ -146,6 +158,13 @@ class MainActivity : ComponentActivity() {
                             .putBoolean("speedometer_max_user_set", true)
                             .apply()
                         AppLog.log("apariencia", "velocimetro_max=$sanitized")
+                    },
+                    speedLimitKmh = speedLimitKmh,
+                    onSpeedLimitKmhChange = { limit ->
+                        val sanitized = SpeedometerDefaults.sanitizeSpeedLimit(limit)
+                        speedLimitKmh = sanitized
+                        prefs.edit().putInt("speed_limit_kmh", sanitized).apply()
+                        AppLog.log("apariencia", "limite_velocidad=$sanitized")
                     }
                 )
             }
@@ -164,5 +183,6 @@ class MainActivity : ComponentActivity() {
         shortcutAction = intent.getStringExtra("shortcut_action")
         openUpdates = intent.getBooleanExtra(UpdateCheckWorker.EXTRA_OPEN_UPDATES, false)
         openRecording = intent.getBooleanExtra(SpeedOverlayService.EXTRA_OPEN_RECORDING, false)
+        startTripNow = intent.getBooleanExtra(CopilotoWidgets.EXTRA_START_TRIP_NOW, false)
     }
 }
