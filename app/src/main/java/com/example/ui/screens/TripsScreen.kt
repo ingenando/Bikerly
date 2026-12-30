@@ -2,8 +2,12 @@ package com.example.ui.screens
 
 import android.Manifest
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Paint
+import android.graphics.Typeface
+import android.location.LocationManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -14,9 +18,9 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -38,13 +42,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.CloseFullscreen
-import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.GpsFixed
+import androidx.compose.material.icons.rounded.GpsNotFixed
+import androidx.compose.material.icons.rounded.LocationOff
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Pause
@@ -56,7 +59,6 @@ import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Timer
-import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -67,6 +69,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -83,15 +86,21 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.data.TripEntity
 import com.example.domain.Formatters
 import com.example.gps.LiveRecordingState
@@ -99,26 +108,72 @@ import com.example.gps.PlaceNames
 import com.example.gps.SpeedOverlayService
 import com.example.gps.TripMetricsAnalyzer
 import com.example.gps.TripRecordingService
+import com.example.media.BluetoothAudioHelper
+import com.example.media.MediaPlaybackSnapshot
 import com.example.ui.components.EmptyNxState
 import com.example.ui.components.ExampleBadge
 import com.example.ui.components.ExampleBanner
 import com.example.ui.components.NxConnectedSegmentedBar
 import com.example.ui.components.NxExtendedFab
 import com.example.ui.components.NxIconBadge
-import com.example.ui.components.PrimaryNxButton
-import com.example.ui.components.RiderMediaAndBluetoothCard
-import com.example.ui.components.SecondaryNxButton
-import com.example.ui.components.openBluetoothSelector
+import com.example.ui.components.RiderMediaCapsule
+import com.example.ui.components.RiderMediaPreviewState
 import com.example.ui.components.rememberLoggedLazyListState
 import com.example.ui.state.BikerlyUiState
+import com.example.ui.theme.BikerlyTheme
 import com.example.ui.theme.LocalNxSemanticColors
-import com.example.ui.theme.NxMint
 import com.example.ui.theme.SpeedometerDefaults
 import com.example.ui.theme.SpeedometerStyle
 import com.example.ui.theme.tabular
 import java.util.Calendar
 import kotlin.math.cos
 import kotlin.math.sin
+
+private val SpeedLimitAmber = Color(0xFFF5B700)
+private val SpeedLimitRed = Color(0xFFFF453A)
+
+/**
+ * Color del velocímetro en Grabando:
+ * - Normal: azul Pixel (`#A8C7FA` / `scheme.primary`).
+ * - Supera el límite configurado: ámbar (`#F5B700`) hasta +10 km/h y rojo (`#FF453A`) arriba de eso.
+ * - Cero naranja decorativo.
+ */
+internal fun speedAccentColor(
+    speedKmh: Double,
+    speedLimitKmh: Int,
+    normalColor: Color,
+    pausedColor: Color,
+    isPaused: Boolean,
+    isIdle: Boolean
+): Color {
+    val limit = SpeedometerDefaults.sanitizeSpeedLimit(speedLimitKmh).toDouble()
+    return when {
+        isPaused -> pausedColor
+        isIdle -> normalColor
+        speedKmh > limit + 10.0 -> SpeedLimitRed
+        speedKmh > limit -> SpeedLimitAmber
+        else -> normalColor
+    }
+}
+
+private fun isLocationEnabled(context: Context): Boolean {
+    val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return true
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        lm.isLocationEnabled
+    } else {
+        @Suppress("DEPRECATION")
+        runCatching {
+            lm.isProviderEnabled(LocationManager.GPS_PROVIDER) ||
+                lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
+        }.getOrDefault(true)
+    }
+}
+
+private fun hasLocationPermission(context: Context): Boolean {
+    val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    return fine || coarse
+}
 
 @Composable
 fun TripsScreen(
@@ -131,22 +186,31 @@ fun TripsScreen(
     onConfirmOdometer: (Long, Double, Double) -> Unit = { _, _, _ -> },
     onDismissOdometerConfirmation: () -> Unit = {},
     recordingFocus: Boolean = false,
+    autoStartRecording: Boolean = false,
+    onAutoStartConsumed: () -> Unit = {},
+    onStartTripOneTap: () -> Unit = {},
+    onExitRecording: () -> Unit = {},
     speedometerStyle: SpeedometerStyle = SpeedometerStyle.ARCO,
     speedometerMaxKmh: Int = SpeedometerDefaults.DEFAULT_MAX_SPEED_KMH,
+    speedLimitKmh: Int = SpeedometerDefaults.DEFAULT_SPEED_LIMIT_KMH,
     onSpeedometerStyleChange: (SpeedometerStyle) -> Unit = {}
 ) {
     @Suppress("UNUSED_EXPRESSION")
     onConfirmOdometer
     @Suppress("UNUSED_EXPRESSION")
     onDismissOdometerConfirmation
+    @Suppress("UNUSED_EXPRESSION")
+    onSpeedometerStyleChange
 
     val scheme = MaterialTheme.colorScheme
-    val semantic = LocalNxSemanticColors.current
     val context = LocalContext.current
-    var permissionDeniedNote by remember { mutableStateOf(false) }
-    var showRecoveredNote by remember {
-        mutableStateOf(recordingState.isRecording && recordingState.elapsedSeconds > 30)
-    }
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    var showLocationPermissionDialog by remember { mutableStateOf(false) }
+    var showGpsOffDialog by remember { mutableStateOf(false) }
+    var pendingAutoStartAfterSettings by remember { mutableStateOf(false) }
+    var showOverlayPermissionDialog by remember { mutableStateOf(false) }
+    var showFinishConfirmDialog by remember { mutableStateOf(false) }
 
     val gpxPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) onImportGpx(uri)
@@ -158,20 +222,21 @@ fun TripsScreen(
         val hasLoc = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
             grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
         if (hasLoc) {
-            permissionDeniedNote = false
-            TripRecordingService.start(context)
+            showLocationPermissionDialog = false
+            if (!isLocationEnabled(context)) {
+                showGpsOffDialog = true
+                pendingAutoStartAfterSettings = true
+            } else {
+                TripRecordingService.start(context)
+            }
         } else {
-            permissionDeniedNote = true
+            showLocationPermissionDialog = true
         }
     }
 
-    fun requestStartRecording() {
-        val fineGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-        val coarseGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-        if (fineGranted || coarseGranted) {
-            permissionDeniedNote = false
-            TripRecordingService.start(context)
-        } else {
+    fun requestStartRecordingDirect() {
+        if (recordingState.isRecording) return
+        if (!hasLocationPermission(context)) {
             val perms = buildList {
                 add(Manifest.permission.ACCESS_FINE_LOCATION)
                 add(Manifest.permission.ACCESS_COARSE_LOCATION)
@@ -180,14 +245,48 @@ fun TripsScreen(
                 }
             }.toTypedArray()
             permissionLauncher.launch(perms)
+            return
+        }
+        if (!isLocationEnabled(context)) {
+            showGpsOffDialog = true
+            pendingAutoStartAfterSettings = true
+            return
+        }
+        showLocationPermissionDialog = false
+        showGpsOffDialog = false
+        pendingAutoStartAfterSettings = false
+        TripRecordingService.start(context)
+    }
+
+    // Arranque inmediato de un toque cuando llegamos a Grabando (desde app, acceso directo o widget 2x2)
+    LaunchedEffect(autoStartRecording, recordingState.isRecording) {
+        if (autoStartRecording) {
+            onAutoStartConsumed()
+            if (!recordingState.isRecording) {
+                requestStartRecordingDirect()
+            }
         }
     }
 
-    val overview = state.tripsOverview
+    // Al volver de Ajustes de ubicación o permisos de la app, arrancar directo sin pasos extra
+    DisposableEffect(lifecycleOwner, pendingAutoStartAfterSettings, recordingState.isRecording) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME && pendingAutoStartAfterSettings && !recordingState.isRecording) {
+                if (hasLocationPermission(context) && isLocationEnabled(context)) {
+                    pendingAutoStartAfterSettings = false
+                    showGpsOffDialog = false
+                    showLocationPermissionDialog = false
+                    TripRecordingService.start(context)
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     // Keep display awake while speedometer / live recording is visible.
     DisposableEffect(recordingFocus, recordingState.isRecording) {
-        val activity = context as? android.app.Activity
+        val activity = context as? Activity
         if (recordingFocus || recordingState.isRecording) {
             activity?.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
@@ -195,14 +294,6 @@ fun TripsScreen(
             activity?.window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
     }
-
-    val filterOptions = listOf("Recientes", "Este mes", "Todos")
-    var tripFilter by rememberSaveable { mutableStateOf("Recientes") }
-    var dateWindowDays by rememberSaveable { mutableStateOf<Int?>(null) }
-    var showDateMenu by remember { mutableStateOf(false) }
-    var showMoreMenu by remember { mutableStateOf(false) }
-    var showCockpitMenu by remember { mutableStateOf(false) }
-    var showOverlayPermissionDialog by remember { mutableStateOf(false) }
 
     fun handleMinimizeToOverlay() {
         if (SpeedOverlayService.canDrawOverlays(context)) {
@@ -214,405 +305,74 @@ fun TripsScreen(
         }
     }
 
-    val nowMs = System.currentTimeMillis()
-    val nowCal = Calendar.getInstance()
-    val filteredTrips = state.trips.filter { trip ->
-        val ms = trip.startTimeMillis.takeIf { it > 0 } ?: trip.dateMillis
-        val dateOk = when (val days = dateWindowDays) {
-            null -> true
-            else -> ms >= nowMs - days * 86_400_000L
-        }
-        val segmentOk = when (tripFilter) {
-            "Este mes" -> {
-                val c = Calendar.getInstance().apply { timeInMillis = ms }
-                c.get(Calendar.YEAR) == nowCal.get(Calendar.YEAR) &&
-                    c.get(Calendar.MONTH) == nowCal.get(Calendar.MONTH)
-            }
-            else -> true
-        }
-        dateOk && segmentOk
-    }.let { if (tripFilter == "Recientes" && dateWindowDays == null) it.take(10) else it }
-
     val showCockpit = recordingState.isRecording || recordingFocus
 
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        LazyColumn(
-            state = rememberLoggedLazyListState(if (showCockpit) "grabando" else "viajes"),
-            modifier = Modifier
-                .widthIn(max = 620.dp)
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding(),
-            contentPadding = PaddingValues(
-                start = 18.dp,
-                end = 18.dp,
-                top = 12.dp,
-                bottom = if (showCockpit) 156.dp else 188.dp
-            ),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            if (showCockpit) {
-                // 1. Encabezado: izquierda icono GPS + "Ruta", derecha Minimizar (si graba) + menú ⋮
-                item {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Surface(
-                                shape = CircleShape,
-                                color = if (recordingState.isRecording && !recordingState.isPaused) {
-                                    semantic.successContainer
-                                } else {
-                                    scheme.surfaceContainerHigh
-                                },
-                                modifier = Modifier.size(40.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.GpsFixed,
-                                        contentDescription = null,
-                                        tint = if (recordingState.isRecording && !recordingState.isPaused) {
-                                            semantic.onSuccessContainer
-                                        } else {
-                                            scheme.primary
-                                        },
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                            }
-                            Column {
-                                Text(
-                                    text = "Ruta",
-                                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                                    color = scheme.onSurface
-                                )
-                                Text(
-                                    text = when {
-                                        !recordingState.isRecording -> "Listo para iniciar"
-                                        recordingState.isPaused -> "Grabación en pausa"
-                                        else -> "GPS grabando"
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (recordingState.isRecording && !recordingState.isPaused) {
-                                        semantic.onSuccessContainer
-                                    } else {
-                                        scheme.onSurfaceVariant
-                                    }
-                                )
-                            }
-                        }
-
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            if (recordingState.isRecording) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = scheme.surfaceContainerHigh,
-                                    onClick = { handleMinimizeToOverlay() },
-                                    modifier = Modifier
-                                        .heightIn(min = 48.dp)
-                                        .testTag("trip_minimize_overlay_button")
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.PictureInPictureAlt,
-                                            contentDescription = null,
-                                            tint = scheme.primary,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                        Text(
-                                            text = "Minimizar",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = scheme.onSurface
-                                        )
-                                    }
-                                }
-                            }
-
-                            Box {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = scheme.surfaceContainer,
-                                    onClick = { showCockpitMenu = true },
-                                    modifier = Modifier.size(48.dp)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.MoreVert,
-                                            contentDescription = "Opciones de ruta",
-                                            tint = scheme.onSurface,
-                                            modifier = Modifier.size(22.dp)
-                                        )
-                                    }
-                                }
-                                DropdownMenu(
-                                    expanded = showCockpitMenu,
-                                    onDismissRequest = { showCockpitMenu = false },
-                                    containerColor = scheme.surfaceContainerHigh
-                                ) {
-                                    SpeedometerStyle.entries.forEach { style ->
-                                        DropdownMenuItem(
-                                            text = { Text("Velocímetro: ${style.label}", color = scheme.onSurface) },
-                                            leadingIcon = {
-                                                Icon(
-                                                    imageVector = if (speedometerStyle == style) Icons.Rounded.Check else Icons.Rounded.Speed,
-                                                    contentDescription = null,
-                                                    tint = if (speedometerStyle == style) scheme.primary else scheme.onSurfaceVariant
-                                                )
-                                            },
-                                            onClick = {
-                                                showCockpitMenu = false
-                                                onSpeedometerStyleChange(style)
-                                            }
-                                        )
-                                    }
-                                    if (recordingState.isRecording) {
-                                        DropdownMenuItem(
-                                            text = { Text("Minimizar sobre Waze/Maps", color = scheme.onSurface) },
-                                            leadingIcon = { Icon(Icons.Rounded.CloseFullscreen, null, tint = scheme.primary) },
-                                            onClick = {
-                                                showCockpitMenu = false
-                                                handleMinimizeToOverlay()
-                                            }
-                                        )
-                                    }
-                                    DropdownMenuItem(
-                                        text = { Text("Conectar Bluetooth", color = scheme.onSurface) },
-                                        leadingIcon = { Icon(Icons.Rounded.Bluetooth, null, tint = scheme.primary) },
-                                        onClick = {
-                                            showCockpitMenu = false
-                                            openBluetoothSelector(context)
-                                        }
-                                    )
-                                    if (recordingState.isRecording) {
-                                        DropdownMenuItem(
-                                            text = { Text("Descartar viaje", color = semantic.onErrorSoft) },
-                                            leadingIcon = { Icon(Icons.Rounded.DeleteOutline, null, tint = semantic.onErrorSoft) },
-                                            onClick = {
-                                                showCockpitMenu = false
-                                                SpeedOverlayService.hide(context)
-                                                TripRecordingService.discard(context)
-                                            }
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
+    if (showCockpit) {
+        GrabandoCockpitContent(
+            recordingState = recordingState,
+            speedometerStyle = speedometerStyle,
+            speedometerMaxKmh = speedometerMaxKmh,
+            speedLimitKmh = speedLimitKmh,
+            onMinimize = { handleMinimizeToOverlay() },
+            onTogglePause = {
+                if (recordingState.isRecording) {
+                    TripRecordingService.togglePause(context, recordingState.isPaused)
+                } else {
+                    requestStartRecordingDirect()
                 }
-
-                // 2. Velocímetro según estilo elegido + 3. Indicador gradual 70 km/h + 4-7 Controles
-                item {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        val animatedSpeed by animateFloatAsState(
-                            targetValue = if (recordingState.isRecording) recordingState.currentSpeedKmh.toFloat() else 0f,
-                            animationSpec = tween(durationMillis = 420),
-                            label = "velocimetroEnVivo"
-                        )
-                        val maxKmh = SpeedometerDefaults.sanitizeMaxSpeed(speedometerMaxKmh)
-
-                        when (speedometerStyle) {
-                            SpeedometerStyle.ARCO -> GlowingSpeedometer(
-                                speedKmh = animatedSpeed.toDouble(),
-                                maxSpeedKmh = maxKmh,
-                                isPaused = recordingState.isPaused,
-                                isIdle = !recordingState.isRecording
-                            )
-                            SpeedometerStyle.AGUJA -> NeedleSpeedometer(
-                                speedKmh = animatedSpeed.toDouble(),
-                                maxSpeedKmh = maxKmh,
-                                isPaused = recordingState.isPaused,
-                                isIdle = !recordingState.isRecording
-                            )
-                            SpeedometerStyle.DIGITAL -> DigitalSpeedometer(
-                                speedKmh = animatedSpeed.toDouble(),
-                                maxSpeedKmh = maxKmh,
-                                isPaused = recordingState.isPaused,
-                                isIdle = !recordingState.isRecording
-                            )
-                        }
-
-                        // 3. Indicador de límite de velocidad gradual verde → amarillo → naranja → rojo (70 km/h)
-                        SpeedLimitIndicatorBar(
-                            speedKmh = animatedSpeed.toDouble(),
-                            isRecording = recordingState.isRecording,
-                            isPaused = recordingState.isPaused
-                        )
-
-                        // 4 & 5. Control de música + botón Bluetooth compacto
-                        RiderMediaAndBluetoothCard()
-
-                        if (recordingState.isRecording) {
-                            if (showRecoveredNote) {
-                                Surface(
-                                    shape = RoundedCornerShape(24.dp),
-                                    color = semantic.successContainer,
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = "Recuperamos tu viaje en curso",
-                                                style = MaterialTheme.typography.titleSmall,
-                                                color = scheme.onSurface
-                                            )
-                                            Text(
-                                                text = "Tu avance no se perdió. Puedes finalizarlo cuando llegues.",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = scheme.onSurfaceVariant
-                                            )
-                                        }
-                                        Text(
-                                            text = "Entendido",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = semantic.onSuccessContainer,
-                                            modifier = Modifier
-                                                .clip(CircleShape)
-                                                .clickable { showRecoveredNote = false }
-                                                .padding(horizontal = 10.dp, vertical = 8.dp)
-                                        )
-                                    }
-                                }
-                            }
-
-                            // 6. Distancia y tiempo del viaje en curso, grandes y legibles
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                CockpitMetricBlock(
-                                    label = "Distancia",
-                                    value = Formatters.km(recordingState.distanceKm),
-                                    icon = Icons.Rounded.Route,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                CockpitMetricBlock(
-                                    label = "Tiempo",
-                                    value = Formatters.durationShort(recordingState.elapsedSeconds),
-                                    icon = Icons.Rounded.Timer,
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-
-                            // 7. Botones Pausar y Finalizar grandes (guantes); Descartar discreto
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                SecondaryNxButton(
-                                    text = if (recordingState.isPaused) "Reanudar" else "Pausar",
-                                    icon = if (recordingState.isPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
-                                    onClick = { TripRecordingService.togglePause(context, recordingState.isPaused) },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .heightIn(min = 64.dp)
-                                )
-                                PrimaryNxButton(
-                                    text = "Finalizar",
-                                    icon = Icons.Rounded.Stop,
-                                    containerColor = Color(0xFFFF453A),
-                                    contentColor = Color.White,
-                                    onClick = {
-                                        SpeedOverlayService.hide(context)
-                                        TripRecordingService.stopAndSave(context)
-                                    },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .heightIn(min = 64.dp),
-                                    testTag = "trip_stop_recording_button"
-                                )
-                            }
-
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 48.dp)
-                                    .clip(CircleShape)
-                                    .clickable {
-                                        SpeedOverlayService.hide(context)
-                                        TripRecordingService.discard(context)
-                                    },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = "Descartar viaje",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = scheme.onSurfaceVariant
-                                )
-                            }
-                        } else {
-                            Column(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                PrimaryNxButton(
-                                    text = "Iniciar viaje GPS",
-                                    icon = Icons.Rounded.PlayArrow,
-                                    onClick = { requestStartRecording() },
-                                    modifier = Modifier.heightIn(min = 64.dp),
-                                    testTag = "trip_start_gps_button"
-                                )
-                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    SecondaryNxButton(
-                                        text = "Importar GPX",
-                                        icon = Icons.Rounded.FileUpload,
-                                        tint = scheme.onSurfaceVariant,
-                                        onClick = {
-                                            gpxPicker.launch(arrayOf("application/gpx+xml", "text/xml", "application/xml", "*/*"))
-                                        },
-                                        modifier = Modifier.weight(1f),
-                                        testTag = "trip_import_gpx_button"
-                                    )
-                                    SecondaryNxButton(
-                                        text = "Viaje manual",
-                                        icon = Icons.Rounded.Add,
-                                        tint = scheme.onSurfaceVariant,
-                                        onClick = onAddManualTrip,
-                                        modifier = Modifier.weight(1f),
-                                        testTag = "trips_add_button"
-                                    )
-                                }
-                                if (permissionDeniedNote) {
-                                    Surface(
-                                        shape = RoundedCornerShape(24.dp),
-                                        color = scheme.surfaceContainer,
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Text(
-                                            text = "Sin permiso de ubicación no podemos grabar el GPS, pero puedes registrar un viaje manual o importar un GPX. Si quieres, activa la ubicación en Ajustes.",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = scheme.onSurfaceVariant,
-                                            modifier = Modifier.padding(18.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
+            },
+            onRequestFinish = {
+                if (recordingState.isRecording) {
+                    showFinishConfirmDialog = true
+                } else {
+                    onExitRecording()
                 }
-            } else {
-                // 1. Encabezado: Display "Viajes" + squircle tonal calendario + menú ⋮ (+ Manual / Importar GPX)
+            }
+        )
+    } else {
+        val overview = state.tripsOverview
+        val filterOptions = listOf("Recientes", "Este mes", "Todos")
+        var tripFilter by rememberSaveable { mutableStateOf("Recientes") }
+        var dateWindowDays by rememberSaveable { mutableStateOf<Int?>(null) }
+        var showDateMenu by remember { mutableStateOf(false) }
+        var showMoreMenu by remember { mutableStateOf(false) }
+
+        val nowMs = System.currentTimeMillis()
+        val nowCal = Calendar.getInstance()
+        val filteredTrips = state.trips.filter { trip ->
+            val ms = trip.startTimeMillis.takeIf { it > 0 } ?: trip.dateMillis
+            val dateOk = when (val days = dateWindowDays) {
+                null -> true
+                else -> ms >= nowMs - days * 86_400_000L
+            }
+            val segmentOk = when (tripFilter) {
+                "Este mes" -> {
+                    val c = Calendar.getInstance().apply { timeInMillis = ms }
+                    c.get(Calendar.YEAR) == nowCal.get(Calendar.YEAR) &&
+                        c.get(Calendar.MONTH) == nowCal.get(Calendar.MONTH)
+                }
+                else -> true
+            }
+            dateOk && segmentOk
+        }.let { if (tripFilter == "Recientes" && dateWindowDays == null) it.take(10) else it }
+
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            LazyColumn(
+                state = rememberLoggedLazyListState("viajes"),
+                modifier = Modifier
+                    .widthIn(max = 620.dp)
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding(),
+                contentPadding = PaddingValues(
+                    start = 18.dp,
+                    end = 18.dp,
+                    top = 12.dp,
+                    bottom = 188.dp
+                ),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                // 1. Encabezado: Display "Viajes" + calendario + menú ⋮ (+ Manual / Importar GPX)
                 item {
                     Row(
                         modifier = Modifier
@@ -730,23 +490,6 @@ fun TripsScreen(
                     item { ExampleBanner(onClearExamples = onClearExamples) }
                 }
 
-                if (permissionDeniedNote) {
-                    item {
-                        Surface(
-                            shape = RoundedCornerShape(24.dp),
-                            color = scheme.surfaceContainer,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = "Sin permiso de ubicación no podemos grabar el GPS, pero puedes registrar un viaje manual o importar un GPX desde el menú ⋮.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = scheme.onSurfaceVariant,
-                                modifier = Modifier.padding(16.dp)
-                            )
-                        }
-                    }
-                }
-
                 // 2. Connected Button Group: Recientes | Este mes | Todos (sin bordes)
                 item {
                     NxConnectedSegmentedBar(
@@ -819,14 +562,15 @@ fun TripsScreen(
                     }
                 }
             }
-        }
 
-        // 4. Extended FAB ▶ Iniciar flotando arriba a la derecha sobre el dock
-        if (!showCockpit) {
+            // 4. Extended FAB ▶ Iniciar (un toque directo a Grabando)
             NxExtendedFab(
                 text = "Iniciar",
                 icon = Icons.Rounded.PlayArrow,
-                onClick = { requestStartRecording() },
+                onClick = {
+                    onStartTripOneTap()
+                    requestStartRecordingDirect()
+                },
                 testTag = "trip_start_gps_button",
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
@@ -834,6 +578,136 @@ fun TripsScreen(
                     .padding(end = 18.dp, bottom = 104.dp)
             )
         }
+    }
+
+    // Diálogo explícito al tocar Finalizar: Guardar / Descartar / Seguir grabando
+    if (showFinishConfirmDialog) {
+        FinishTripConfirmationDialog(
+            onSave = {
+                showFinishConfirmDialog = false
+                SpeedOverlayService.hide(context)
+                TripRecordingService.stopAndSave(context)
+            },
+            onDiscard = {
+                showFinishConfirmDialog = false
+                SpeedOverlayService.hide(context)
+                TripRecordingService.discard(context)
+                onExitRecording()
+            },
+            onKeepRecording = {
+                showFinishConfirmDialog = false
+            }
+        )
+    }
+
+    // Excepción mínima #1: GPS desactivado
+    if (showGpsOffDialog) {
+        AlertDialog(
+            onDismissRequest = { showGpsOffDialog = false },
+            containerColor = scheme.surfaceContainerHigh,
+            shape = RoundedCornerShape(28.dp),
+            icon = {
+                NxIconBadge(
+                    icon = Icons.Rounded.LocationOff,
+                    tint = scheme.onPrimaryContainer,
+                    backgroundColor = scheme.primaryContainer,
+                    size = 48.dp,
+                    iconSize = 24.dp
+                )
+            },
+            title = {
+                Text(
+                    text = "Activa la ubicación",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = scheme.onSurface
+                )
+            },
+            text = {
+                Text(
+                    text = "Enciende el GPS para comenzar a grabar tu ruta automáticamente al volver.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = scheme.onSurfaceVariant
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showGpsOffDialog = false
+                        pendingAutoStartAfterSettings = true
+                        val intent = Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS).apply {
+                            if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        runCatching { context.startActivity(intent) }
+                    }
+                ) {
+                    Text("Activar GPS", color = scheme.primary, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showGpsOffDialog = false
+                        pendingAutoStartAfterSettings = false
+                        onExitRecording()
+                    }
+                ) {
+                    Text("Volver", color = scheme.onSurfaceVariant)
+                }
+            }
+        )
+    }
+
+    // Excepción mínima #2: permiso de ubicación denegado
+    if (showLocationPermissionDialog) {
+        AlertDialog(
+            onDismissRequest = { showLocationPermissionDialog = false },
+            containerColor = scheme.surfaceContainerHigh,
+            shape = RoundedCornerShape(28.dp),
+            icon = {
+                NxIconBadge(
+                    icon = Icons.Rounded.GpsNotFixed,
+                    tint = scheme.onPrimaryContainer,
+                    backgroundColor = scheme.primaryContainer,
+                    size = 48.dp,
+                    iconSize = 24.dp
+                )
+            },
+            title = {
+                Text(
+                    text = "Permiso de ubicación",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = scheme.onSurface
+                )
+            },
+            text = {
+                Text(
+                    text = "Necesitamos acceso a la ubicación para medir tu velocidad y distancia con GPS.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = scheme.onSurfaceVariant
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showLocationPermissionDialog = false
+                        pendingAutoStartAfterSettings = true
+                        BluetoothAudioHelper.openAppSettings(context)
+                    }
+                ) {
+                    Text("Abrir Ajustes", color = scheme.primary, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showLocationPermissionDialog = false
+                        onExitRecording()
+                    }
+                ) {
+                    Text("Volver", color = scheme.onSurfaceVariant)
+                }
+            }
+        )
     }
 
     if (showOverlayPermissionDialog) {
@@ -887,6 +761,364 @@ fun TripsScreen(
             }
         )
     }
+}
+
+/**
+ * Pantalla protagonista de `Grabando` sin scroll en 6.1" (`360x780 dp`) ni 6.9" (`412x915 dp`),
+ * sin barra inferior y sin banners de velocidad ni avisos.
+ */
+@Composable
+fun GrabandoCockpitContent(
+    recordingState: LiveRecordingState,
+    speedometerStyle: SpeedometerStyle,
+    speedometerMaxKmh: Int,
+    speedLimitKmh: Int,
+    onMinimize: () -> Unit,
+    onTogglePause: () -> Unit,
+    onRequestFinish: () -> Unit,
+    modifier: Modifier = Modifier,
+    mediaPreviewState: RiderMediaPreviewState? = null
+) {
+    val scheme = MaterialTheme.colorScheme
+    val semantic = LocalNxSemanticColors.current
+
+    val animatedSpeed by animateFloatAsState(
+        targetValue = if (recordingState.isRecording) recordingState.currentSpeedKmh.toFloat() else 0f,
+        animationSpec = tween(durationMillis = 360),
+        label = "velocimetroEnVivo"
+    )
+    val maxKmh = SpeedometerDefaults.sanitizeMaxSpeed(speedometerMaxKmh)
+    val cleanLimit = SpeedometerDefaults.sanitizeSpeedLimit(speedLimitKmh)
+
+    val gpsStatusText = when {
+        !recordingState.isRecording -> "Buscando GPS"
+        recordingState.isPaused -> "En pausa"
+        recordingState.distanceKm <= 0.0 && recordingState.currentSpeedKmh <= 0.0 && recordingState.elapsedSeconds < 4 -> "Buscando GPS"
+        else -> "GPS grabando"
+    }
+    val gpsActive = recordingState.isRecording && !recordingState.isPaused && gpsStatusText == "GPS grabando"
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(scheme.background)
+            .testTag("grabando_screen"),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        Column(
+            modifier = Modifier
+                .widthIn(max = 620.dp)
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            // Encabezado fijo: únicamente "Ruta" + estado sutil GPS y botón "Minimizar" (sin menú ⋮)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("grabando_topbar"),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = if (gpsActive) semantic.successContainer else scheme.surfaceContainerHigh,
+                        modifier = Modifier.size(38.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.GpsFixed,
+                                contentDescription = null,
+                                tint = if (gpsActive) semantic.onSuccessContainer else scheme.primary,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                    }
+                    Column {
+                        Text(
+                            text = "Ruta",
+                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                            color = scheme.onSurface,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = gpsStatusText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (gpsActive) semantic.onSuccessContainer else scheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("grabando_gps_status")
+                        )
+                    }
+                }
+
+                Spacer(Modifier.width(8.dp))
+
+                Surface(
+                    shape = CircleShape,
+                    color = scheme.surfaceContainerHigh,
+                    onClick = onMinimize,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("trip_minimize_overlay_button")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.PictureInPictureAlt,
+                            contentDescription = null,
+                            tint = scheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = "Minimizar",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = scheme.onSurface,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+
+            // Velocímetro protagonista ocupando toda la mitad superior disponible (weight 1f)
+            BoxWithConstraints(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .testTag("grabando_speedometer_container"),
+                contentAlignment = Alignment.Center
+            ) {
+                when (speedometerStyle) {
+                    SpeedometerStyle.ARCO -> GlowingSpeedometer(
+                        speedKmh = animatedSpeed.toDouble(),
+                        maxSpeedKmh = maxKmh,
+                        speedLimitKmh = cleanLimit,
+                        isPaused = recordingState.isPaused,
+                        isIdle = !recordingState.isRecording,
+                        modifier = Modifier.size(minOf(maxWidth, maxHeight).coerceIn(190.dp, 340.dp))
+                    )
+                    SpeedometerStyle.AGUJA -> NeedleSpeedometer(
+                        speedKmh = animatedSpeed.toDouble(),
+                        maxSpeedKmh = maxKmh,
+                        speedLimitKmh = cleanLimit,
+                        isPaused = recordingState.isPaused,
+                        isIdle = !recordingState.isRecording,
+                        modifier = Modifier.size(minOf(maxWidth, maxHeight).coerceIn(190.dp, 340.dp))
+                    )
+                    SpeedometerStyle.DIGITAL -> DigitalSpeedometer(
+                        speedKmh = animatedSpeed.toDouble(),
+                        maxSpeedKmh = maxKmh,
+                        speedLimitKmh = cleanLimit,
+                        isPaused = recordingState.isPaused,
+                        isIdle = !recordingState.isRecording,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+
+            // 1. Cápsula de música con salida Bluetooth integrada
+            RiderMediaCapsule(previewState = mediaPreviewState)
+
+            // 2. Tarjetas Distancia y Tiempo lado a lado (misma altura, números tabulares)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("grabando_metrics_row"),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                CockpitMetricBlock(
+                    label = "Distancia",
+                    value = Formatters.km(recordingState.distanceKm),
+                    icon = Icons.Rounded.Route,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("grabando_metric_distance")
+                )
+                CockpitMetricBlock(
+                    label = "Tiempo",
+                    value = Formatters.durationShort(recordingState.elapsedSeconds),
+                    icon = Icons.Rounded.Timer,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("grabando_metric_time")
+                )
+            }
+
+            // 3. Botones Pausar (píldora sólida #A8C7FA, texto oscuro) y Finalizar (píldora oscura con icono cuadrado rojo)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("grabando_actions_row"),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = scheme.primary,
+                    onClick = onTogglePause,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(56.dp)
+                        .testTag("trip_pause_button")
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            imageVector = if (recordingState.isPaused || !recordingState.isRecording) {
+                                Icons.Rounded.PlayArrow
+                            } else {
+                                Icons.Rounded.Pause
+                            },
+                            contentDescription = null,
+                            tint = scheme.onPrimary,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = when {
+                                !recordingState.isRecording -> "Iniciar"
+                                recordingState.isPaused -> "Reanudar"
+                                else -> "Pausar"
+                            },
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = scheme.onPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                Surface(
+                    shape = CircleShape,
+                    color = scheme.surfaceContainerHigh,
+                    onClick = onRequestFinish,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(56.dp)
+                        .testTag("trip_stop_recording_button")
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Stop,
+                            contentDescription = null,
+                            tint = SpeedLimitRed,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "Finalizar",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = scheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun FinishTripConfirmationDialog(
+    onSave: () -> Unit,
+    onDiscard: () -> Unit,
+    onKeepRecording: () -> Unit
+) {
+    val scheme = MaterialTheme.colorScheme
+    AlertDialog(
+        onDismissRequest = onKeepRecording,
+        containerColor = scheme.surfaceContainerHigh,
+        shape = RoundedCornerShape(28.dp),
+        modifier = Modifier.testTag("trip_finish_dialog"),
+        title = {
+            Text(
+                text = "¿Finalizar este viaje?",
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                color = scheme.onSurface
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = "Elige si quieres guardar el recorrido en tu historial, descartarlo o seguir grabando.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = scheme.onSurfaceVariant
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Surface(
+                        shape = CircleShape,
+                        color = scheme.primary,
+                        onClick = onSave,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
+                            .testTag("trip_dialog_save")
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = "Guardar",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = scheme.onPrimary
+                            )
+                        }
+                    }
+                    Surface(
+                        shape = CircleShape,
+                        color = scheme.surfaceContainer,
+                        onClick = onDiscard,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp)
+                            .testTag("trip_dialog_discard")
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = "Descartar",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = SpeedLimitRed
+                            )
+                        }
+                    }
+                    Surface(
+                        shape = CircleShape,
+                        color = Color.Transparent,
+                        onClick = onKeepRecording,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("trip_dialog_keep_recording")
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = "Seguir grabando",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = scheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {}
+    )
 }
 
 @Composable
@@ -959,7 +1191,6 @@ private fun TripVisualCard(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // Fecha + tipo
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -982,7 +1213,6 @@ private fun TripVisualCard(
                     if (trip.isExample) ExampleBadge()
                 }
 
-                // Título del viaje en negrita
                 Text(
                     text = titleText,
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
@@ -991,7 +1221,6 @@ private fun TripVisualCard(
                     overflow = TextOverflow.Ellipsis
                 )
 
-                // Bloque compacto de 4 métricas con íconos (sin desbordes ni símbolos repetidos)
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1032,7 +1261,6 @@ private fun TripVisualCard(
 
             Spacer(Modifier.width(12.dp))
 
-            // Miniatura cuadrada redondeada del recorrido + chevron
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -1119,7 +1347,6 @@ private fun TripRouteThumbnail(
                 val spanLat = (maxLat - minLat).coerceAtLeast(0.0002)
                 val spanLon = (maxLon - minLon).coerceAtLeast(0.0002)
 
-                // Decimate to ~60 points for ultra-fast list scrolling
                 val step = (points.size / 60).coerceAtLeast(1)
                 val path = Path()
                 var firstPt: Offset? = null
@@ -1178,91 +1405,111 @@ private fun CockpitMetricBlock(
 ) {
     val scheme = MaterialTheme.colorScheme
     Surface(
-        shape = RoundedCornerShape(26.dp),
+        shape = RoundedCornerShape(22.dp),
         color = scheme.surfaceContainer,
         modifier = modifier
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                NxIconBadge(
-                    icon = icon,
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
                     tint = scheme.primary,
-                    backgroundColor = scheme.primaryContainer,
-                    size = 34.dp,
-                    iconSize = 18.dp
+                    modifier = Modifier.size(16.dp)
                 )
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(6.dp))
                 Text(
                     text = label,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.labelMedium,
                     color = scheme.onSurfaceVariant,
-                    maxLines = 1
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
             Text(
                 text = value,
-                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold).tabular(),
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold).tabular(),
                 color = scheme.onSurface,
-                maxLines = 1
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
 }
 
 /**
- * Estilo 1 — Arco: arco circular luminoso azul→verde→amarillo→naranja→rojo,
- * número central grande y "km/h" debajo, escalado al máximo configurado.
+ * Estilo 1 — Arco: arco progresivo iluminado en `#A8C7FA` (ámbar/rojo si supera el límite),
+ * escala numérica legible cada 20 km/h, número grande al centro, sin aguja.
  */
 @Composable
 private fun GlowingSpeedometer(
     speedKmh: Double,
     maxSpeedKmh: Int,
+    speedLimitKmh: Int,
     isPaused: Boolean,
-    isIdle: Boolean = false
+    isIdle: Boolean = false,
+    modifier: Modifier = Modifier
 ) {
     val scheme = MaterialTheme.colorScheme
+    val density = LocalDensity.current
     val maxVal = maxSpeedKmh.toDouble().coerceAtLeast(100.0)
     val clamped = speedKmh.coerceIn(0.0, maxVal)
-    val calmBlue = scheme.primary
     val currentColor by animateColorAsState(
-        targetValue = when {
-            isPaused -> scheme.onSurfaceVariant
-            isIdle -> calmBlue
-            else -> speedometerColor(speedKmh, calmBlue)
-        },
-        label = "speedometerCurrentColor"
+        targetValue = speedAccentColor(
+            speedKmh = speedKmh,
+            speedLimitKmh = speedLimitKmh,
+            normalColor = scheme.primary,
+            pausedColor = scheme.onSurfaceVariant,
+            isPaused = isPaused,
+            isIdle = isIdle
+        ),
+        label = "arcoAccentColor"
     )
-    val trackColor = scheme.onSurface.copy(alpha = 0.09f)
-    val tickColor = scheme.onSurface.copy(alpha = 0.78f)
-    Box(
-        modifier = Modifier.size(268.dp),
+    val trackColor = scheme.onSurface.copy(alpha = 0.10f)
+    val tickColor = scheme.onSurface.copy(alpha = 0.34f)
+    val labelArgb = scheme.onSurfaceVariant.copy(alpha = 0.85f).toArgb()
+    val limitTickColor = SpeedLimitRed.copy(alpha = 0.75f)
+    val labelStep = if (maxSpeedKmh >= 200) 40 else 20
+
+    BoxWithConstraints(
+        modifier = modifier.testTag("speedometer_arco"),
         contentAlignment = Alignment.Center
     ) {
+        val dialDp = minOf(maxWidth, maxHeight)
+        val numberSp = (dialDp.value * 0.255f).coerceIn(52f, 82f).sp
+        val unitSp = (dialDp.value * 0.056f).coerceIn(13f, 18f).sp
+        val scaleTextPx = with(density) { (dialDp.value * 0.042f).coerceIn(10f, 13f).dp.toPx() }
+
         Canvas(modifier = Modifier.fillMaxSize()) {
             val center = Offset(size.width / 2f, size.height / 2f)
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        currentColor.copy(alpha = if (isPaused) 0.08f else 0.24f),
-                        currentColor.copy(alpha = if (isPaused) 0.02f else 0.07f),
-                        Color.Transparent
-                    ),
-                    center = center,
-                    radius = size.minDimension * 0.52f
-                ),
-                radius = size.minDimension * 0.52f,
-                center = center
-            )
-
-            val pad = 16.dp.toPx()
-            val stroke = 20.dp.toPx()
+            val stroke = (size.minDimension * 0.062f).coerceIn(12.dp.toPx(), 20.dp.toPx())
+            val pad = 8.dp.toPx()
             val inset = pad + stroke / 2f
             val arcSize = Size(size.width - inset * 2f, size.height - inset * 2f)
             val topLeft = Offset(inset, inset)
+            val radius = arcSize.width / 2f
 
+            // Brillo radial sutil del arco activo
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        currentColor.copy(alpha = if (isPaused) 0.06f else 0.18f),
+                        currentColor.copy(alpha = if (isPaused) 0.02f else 0.05f),
+                        Color.Transparent
+                    ),
+                    center = center,
+                    radius = radius * 1.05f
+                ),
+                radius = radius * 1.05f,
+                center = center
+            )
+
+            // Pista base (270°)
             drawArc(
                 color = trackColor,
                 startAngle = 135f,
@@ -1273,8 +1520,30 @@ private fun GlowingSpeedometer(
                 style = Stroke(width = stroke, cap = StrokeCap.Round)
             )
 
-            val radius = arcSize.width / 2f
-            fun pointAt(speed: Double, r: Float = radius): Offset {
+            // Arco iluminado progresivo
+            val sweep = (270f * (clamped / maxVal).toFloat()).coerceIn(0f, 270f)
+            if (sweep > 0.5f) {
+                drawArc(
+                    color = currentColor.copy(alpha = if (isPaused) 0.06f else 0.22f),
+                    startAngle = 135f,
+                    sweepAngle = sweep,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = Stroke(width = stroke + 9.dp.toPx(), cap = StrokeCap.Round)
+                )
+                drawArc(
+                    color = currentColor,
+                    startAngle = 135f,
+                    sweepAngle = sweep,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = Stroke(width = stroke, cap = StrokeCap.Round)
+                )
+            }
+
+            fun pointAt(speed: Double, r: Float): Offset {
                 val angle = Math.toRadians(135.0 + 270.0 * (speed.coerceIn(0.0, maxVal) / maxVal))
                 return Offset(
                     center.x + (cos(angle) * r).toFloat(),
@@ -1282,259 +1551,290 @@ private fun GlowingSpeedometer(
                 )
             }
 
-            if (clamped > 0.0) {
-                drawArc(
-                    color = currentColor.copy(alpha = if (isPaused) 0.06f else 0.18f),
-                    startAngle = 135f,
-                    sweepAngle = 270f * (clamped / maxVal).toFloat(),
-                    useCenter = false,
-                    topLeft = topLeft,
-                    size = arcSize,
-                    style = Stroke(width = stroke + 10.dp.toPx(), cap = StrokeCap.Round)
+            val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = labelArgb
+                textSize = scaleTextPx
+                textAlign = Paint.Align.CENTER
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            }
+            val fm = textPaint.fontMetrics
+            val textBaselineOffset = -(fm.ascent + fm.descent) / 2f
+
+            // Marcas cada 20 km/h y números legibles sobre la escala
+            var mark = 0
+            while (mark <= maxSpeedKmh) {
+                val tickOuter = radius - stroke * 0.62f
+                val isMajor = mark % labelStep == 0
+                val tickInner = tickOuter - if (isMajor) 7.dp.toPx() else 4.dp.toPx()
+                drawLine(
+                    color = if (isMajor) scheme.onSurface.copy(alpha = 0.58f) else tickColor,
+                    start = pointAt(mark.toDouble(), tickInner),
+                    end = pointAt(mark.toDouble(), tickOuter),
+                    strokeWidth = if (isMajor) 2.2.dp.toPx() else 1.4.dp.toPx(),
+                    cap = StrokeCap.Round
                 )
-                var segmentStart = 0.0
-                val step = (maxVal / 70.0).coerceAtLeast(2.0)
-                while (segmentStart < clamped) {
-                    val segmentEnd = minOf(clamped, segmentStart + step)
-                    drawArc(
-                        color = if (isPaused) scheme.onSurfaceVariant else speedometerColor((segmentStart + segmentEnd) / 2.0, calmBlue),
-                        startAngle = 135f + (270f * (segmentStart / maxVal).toFloat()),
-                        sweepAngle = 270f * ((segmentEnd - segmentStart) / maxVal).toFloat(),
-                        useCenter = false,
-                        topLeft = topLeft,
-                        size = arcSize,
-                        style = Stroke(width = stroke, cap = StrokeCap.Butt)
+                if (isMajor) {
+                    val labelPos = pointAt(mark.toDouble(), tickInner - scaleTextPx * 1.05f)
+                    drawContext.canvas.nativeCanvas.drawText(
+                        "$mark",
+                        labelPos.x,
+                        labelPos.y + textBaselineOffset,
+                        textPaint
                     )
-                    segmentStart = segmentEnd
                 }
-                drawCircle(
-                    color = if (isPaused) scheme.onSurfaceVariant else speedometerColor(0.0, calmBlue),
-                    radius = stroke / 2f,
-                    center = pointAt(0.0)
-                )
-                drawCircle(
-                    color = currentColor,
-                    radius = stroke / 2f,
-                    center = pointAt(clamped)
-                )
+                mark += 20
             }
 
-            // Marca de referencia 70 km/h posicionada dinámicamente según maxSpeedKmh
-            drawLine(
-                color = tickColor,
-                start = pointAt(70.0, radius - 12.dp.toPx()),
-                end = pointAt(70.0, radius + 12.dp.toPx()),
-                strokeWidth = 3.dp.toPx(),
-                cap = StrokeCap.Round
-            )
+            // Marca discreta del límite de velocidad configurado
+            if (speedLimitKmh in 20 until maxSpeedKmh) {
+                drawLine(
+                    color = limitTickColor,
+                    start = pointAt(speedLimitKmh.toDouble(), radius - stroke * 0.55f),
+                    end = pointAt(speedLimitKmh.toDouble(), radius + stroke * 0.55f),
+                    strokeWidth = 2.6.dp.toPx(),
+                    cap = StrokeCap.Round
+                )
+            }
         }
+
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 text = "${speedKmh.toInt()}",
                 style = MaterialTheme.typography.displayLarge.copy(
-                    fontSize = 78.sp,
-                    lineHeight = 82.sp,
+                    fontSize = numberSp,
+                    lineHeight = (numberSp.value * 1.04f).sp,
                     fontWeight = FontWeight.Bold
                 ).tabular(),
-                color = if (isPaused || isIdle) scheme.onSurface else currentColor
+                color = if (isPaused || isIdle) scheme.onSurface else currentColor,
+                maxLines = 1
             )
             Text(
                 text = "km/h",
-                style = MaterialTheme.typography.titleMedium,
-                color = scheme.onSurfaceVariant
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = "Máx. $maxSpeedKmh km/h",
-                style = MaterialTheme.typography.labelSmall.tabular(),
-                color = scheme.onSurfaceVariant.copy(alpha = 0.72f)
+                style = MaterialTheme.typography.titleMedium.copy(fontSize = unitSp),
+                color = scheme.onSurfaceVariant,
+                maxLines = 1
             )
         }
     }
 }
 
 /**
- * Estilo 2 — Aguja: semicírculo limpio Material 3 Expressive con marcas redondeadas
- * cada 20 km/h, aguja azul Pixel (#A8C7FA) y número digital pequeño al centro inferior.
+ * Estilo 2 — Aguja: dial con números visibles cada 20 km/h, aguja animada con leve brillo,
+ * segmento activo del arco y lectura digital limpia debajo del pivote.
  */
 @Composable
 private fun NeedleSpeedometer(
     speedKmh: Double,
     maxSpeedKmh: Int,
+    speedLimitKmh: Int,
     isPaused: Boolean,
-    isIdle: Boolean = false
+    isIdle: Boolean = false,
+    modifier: Modifier = Modifier
 ) {
     val scheme = MaterialTheme.colorScheme
+    val density = LocalDensity.current
     val maxVal = maxSpeedKmh.toDouble().coerceAtLeast(100.0)
     val clamped = speedKmh.coerceIn(0.0, maxVal)
-    val pixelBlue = scheme.primary
     val needleColor by animateColorAsState(
-        targetValue = when {
-            isPaused -> scheme.onSurfaceVariant
-            speedKmh > 70.0 -> Color(0xFFFF453A)
-            else -> pixelBlue
-        },
-        label = "needleColor"
+        targetValue = speedAccentColor(
+            speedKmh = speedKmh,
+            speedLimitKmh = speedLimitKmh,
+            normalColor = scheme.primary,
+            pausedColor = scheme.onSurfaceVariant,
+            isPaused = isPaused,
+            isIdle = isIdle
+        ),
+        label = "needleAccentColor"
     )
-    val trackColor = scheme.onSurface.copy(alpha = 0.10f)
-    val tickColor = scheme.onSurface.copy(alpha = 0.42f)
-    val majorTickColor = scheme.onSurface.copy(alpha = 0.76f)
+    val trackColor = scheme.onSurface.copy(alpha = 0.11f)
+    val tickColor = scheme.onSurface.copy(alpha = 0.38f)
+    val majorTickColor = scheme.onSurface.copy(alpha = 0.72f)
     val pivotBg = scheme.surfaceContainerHigh
+    val labelArgb = scheme.onSurface.copy(alpha = 0.82f).toArgb()
+    val limitTickColor = SpeedLimitRed.copy(alpha = 0.78f)
+    val labelStep = if (maxSpeedKmh >= 200) 40 else 20
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+    BoxWithConstraints(
+        modifier = modifier.testTag("speedometer_aguja"),
+        contentAlignment = Alignment.Center
     ) {
-        Box(
-            modifier = Modifier
-                .size(width = 300.dp, height = 186.dp),
-            contentAlignment = Alignment.BottomCenter
-        ) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val stroke = 14.dp.toPx()
-                val radius = minOf(size.width / 2f - 22.dp.toPx(), size.height - 28.dp.toPx())
-                val center = Offset(size.width / 2f, size.height - 24.dp.toPx())
-                val arcTopLeft = Offset(center.x - radius, center.y - radius)
-                val arcSize = Size(radius * 2f, radius * 2f)
+        val dialDp = minOf(maxWidth, maxHeight)
+        val readoutSp = (dialDp.value * 0.135f).coerceIn(28f, 40f).sp
+        val scaleTextPx = with(density) { (dialDp.value * 0.044f).coerceIn(10f, 13.5f).dp.toPx() }
 
-                // Semicírculo base (180° a 360°)
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val center = Offset(size.width / 2f, size.height * 0.52f)
+            val stroke = (size.minDimension * 0.045f).coerceIn(9.dp.toPx(), 14.dp.toPx())
+            val radius = (size.minDimension * 0.44f)
+            val arcTopLeft = Offset(center.x - radius, center.y - radius)
+            val arcSize = Size(radius * 2f, radius * 2f)
+
+            val startDeg = 145f
+            val sweepTotal = 250f
+
+            // Arco base (250°)
+            drawArc(
+                color = trackColor,
+                startAngle = startDeg,
+                sweepAngle = sweepTotal,
+                useCenter = false,
+                topLeft = arcTopLeft,
+                size = arcSize,
+                style = Stroke(width = stroke, cap = StrokeCap.Round)
+            )
+
+            // Segmento activo iluminado
+            val activeSweep = (sweepTotal * (clamped / maxVal).toFloat()).coerceIn(0f, sweepTotal)
+            if (activeSweep > 0.5f) {
                 drawArc(
-                    color = trackColor,
-                    startAngle = 180f,
-                    sweepAngle = 180f,
+                    color = needleColor.copy(alpha = if (isPaused) 0.14f else 0.34f),
+                    startAngle = startDeg,
+                    sweepAngle = activeSweep,
                     useCenter = false,
                     topLeft = arcTopLeft,
                     size = arcSize,
                     style = Stroke(width = stroke, cap = StrokeCap.Round)
                 )
-
-                // Progreso suave hasta la velocidad actual
-                val sweep = (180f * (clamped / maxVal).toFloat()).coerceIn(0f, 180f)
-                if (sweep > 0.5f) {
-                    drawArc(
-                        color = needleColor.copy(alpha = 0.28f),
-                        startAngle = 180f,
-                        sweepAngle = sweep,
-                        useCenter = false,
-                        topLeft = arcTopLeft,
-                        size = arcSize,
-                        style = Stroke(width = stroke, cap = StrokeCap.Round)
-                    )
-                }
-
-                // Marcas redondeadas cada 20 km/h
-                var mark = 0
-                while (mark <= maxSpeedKmh) {
-                    val frac = mark.toDouble() / maxVal
-                    val angleRad = Math.toRadians(180.0 + 180.0 * frac)
-                    val isMajor = mark % 40 == 0
-                    val innerR = radius - if (isMajor) 22.dp.toPx() else 16.dp.toPx()
-                    val outerR = radius - 6.dp.toPx()
-                    val start = Offset(
-                        center.x + (cos(angleRad) * innerR).toFloat(),
-                        center.y + (sin(angleRad) * innerR).toFloat()
-                    )
-                    val end = Offset(
-                        center.x + (cos(angleRad) * outerR).toFloat(),
-                        center.y + (sin(angleRad) * outerR).toFloat()
-                    )
-                    drawLine(
-                        color = if (isMajor) majorTickColor else tickColor,
-                        start = start,
-                        end = end,
-                        strokeWidth = if (isMajor) 3.5.dp.toPx() else 2.5.dp.toPx(),
-                        cap = StrokeCap.Round
-                    )
-                    mark += 20
-                }
-
-                // Aguja azul Pixel limpia
-                val needleAngle = Math.toRadians(180.0 + 180.0 * (clamped / maxVal))
-                val needleLen = radius - 14.dp.toPx()
-                val tip = Offset(
-                    center.x + (cos(needleAngle) * needleLen).toFloat(),
-                    center.y + (sin(needleAngle) * needleLen).toFloat()
-                )
-                drawLine(
-                    color = needleColor.copy(alpha = 0.25f),
-                    start = center,
-                    end = tip,
-                    strokeWidth = 10.dp.toPx(),
-                    cap = StrokeCap.Round
-                )
-                drawLine(
-                    color = needleColor,
-                    start = center,
-                    end = tip,
-                    strokeWidth = 5.dp.toPx(),
-                    cap = StrokeCap.Round
-                )
-
-                // Pivote central suave
-                drawCircle(color = pivotBg, radius = 13.dp.toPx(), center = center)
-                drawCircle(color = needleColor, radius = 6.dp.toPx(), center = center)
             }
+
+            fun pointAt(speed: Double, r: Float): Offset {
+                val angle = Math.toRadians(startDeg.toDouble() + sweepTotal.toDouble() * (speed.coerceIn(0.0, maxVal) / maxVal))
+                return Offset(
+                    center.x + (cos(angle) * r).toFloat(),
+                    center.y + (sin(angle) * r).toFloat()
+                )
+            }
+
+            val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = labelArgb
+                textSize = scaleTextPx
+                textAlign = Paint.Align.CENTER
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            }
+            val fm = textPaint.fontMetrics
+            val textBaselineOffset = -(fm.ascent + fm.descent) / 2f
+
+            // Marcas cada 20 km/h + números visibles sobre el dial
+            var mark = 0
+            while (mark <= maxSpeedKmh) {
+                val isMajor = mark % labelStep == 0
+                val outerR = radius - stroke * 0.6f
+                val innerR = outerR - if (isMajor) 10.dp.toPx() else 6.dp.toPx()
+                drawLine(
+                    color = if (isMajor) majorTickColor else tickColor,
+                    start = pointAt(mark.toDouble(), innerR),
+                    end = pointAt(mark.toDouble(), outerR),
+                    strokeWidth = if (isMajor) 2.6.dp.toPx() else 1.6.dp.toPx(),
+                    cap = StrokeCap.Round
+                )
+                if (isMajor) {
+                    val labelPos = pointAt(mark.toDouble(), innerR - scaleTextPx * 1.15f)
+                    drawContext.canvas.nativeCanvas.drawText(
+                        "$mark",
+                        labelPos.x,
+                        labelPos.y + textBaselineOffset,
+                        textPaint
+                    )
+                }
+                mark += 20
+            }
+
+            // Marca del límite configurado
+            if (speedLimitKmh in 20 until maxSpeedKmh) {
+                drawLine(
+                    color = limitTickColor,
+                    start = pointAt(speedLimitKmh.toDouble(), radius - stroke * 0.65f),
+                    end = pointAt(speedLimitKmh.toDouble(), radius + stroke * 0.65f),
+                    strokeWidth = 2.6.dp.toPx(),
+                    cap = StrokeCap.Round
+                )
+            }
+
+            // Aguja animada con leve brillo
+            val needleLen = radius - stroke * 0.9f
+            val tip = pointAt(clamped, needleLen)
+            drawLine(
+                color = needleColor.copy(alpha = if (isPaused) 0.10f else 0.28f),
+                start = center,
+                end = tip,
+                strokeWidth = 10.dp.toPx(),
+                cap = StrokeCap.Round
+            )
+            drawLine(
+                color = needleColor,
+                start = center,
+                end = tip,
+                strokeWidth = 4.5.dp.toPx(),
+                cap = StrokeCap.Round
+            )
+
+            // Pivote central limpio
+            drawCircle(color = pivotBg, radius = 12.dp.toPx(), center = center)
+            drawCircle(color = needleColor, radius = 5.5.dp.toPx(), center = center)
         }
 
-        // Lectura digital compacta al centro inferior
+        // Lectura digital compacta en la abertura inferior del dial
         Row(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = (dialDp * 0.08f).coerceAtLeast(10.dp)),
             verticalAlignment = Alignment.Bottom,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             Text(
                 text = "${speedKmh.toInt()}",
-                style = MaterialTheme.typography.displaySmall.copy(
-                    fontSize = 36.sp,
+                style = MaterialTheme.typography.headlineLarge.copy(
+                    fontSize = readoutSp,
                     fontWeight = FontWeight.Bold
                 ).tabular(),
-                color = if (isPaused || isIdle) scheme.onSurface else needleColor
+                color = if (isPaused || isIdle) scheme.onSurface else needleColor,
+                maxLines = 1
             )
             Text(
                 text = "km/h",
-                style = MaterialTheme.typography.titleSmall,
+                style = MaterialTheme.typography.labelLarge,
                 color = scheme.onSurfaceVariant,
-                modifier = Modifier.padding(bottom = 5.dp)
+                modifier = Modifier.padding(bottom = 5.dp),
+                maxLines = 1
             )
         }
-        Text(
-            text = "0 – $maxSpeedKmh km/h · marcas cada 20",
-            style = MaterialTheme.typography.labelSmall.tabular(),
-            color = scheme.onSurfaceVariant.copy(alpha = 0.72f)
-        )
     }
 }
 
 /**
- * Estilo 3 — Digital: número gigante tipo reloj de tablero en azul Pixel sobre negro,
- * "km/h" pequeño y barra de progreso fina debajo.
+ * Estilo 3 — Digital: número gigante tipo tablero + barra horizontal de progreso limpia.
  */
 @Composable
 private fun DigitalSpeedometer(
     speedKmh: Double,
     maxSpeedKmh: Int,
+    speedLimitKmh: Int,
     isPaused: Boolean,
-    isIdle: Boolean = false
+    isIdle: Boolean = false,
+    modifier: Modifier = Modifier
 ) {
     val scheme = MaterialTheme.colorScheme
     val maxVal = maxSpeedKmh.toDouble().coerceAtLeast(100.0)
     val frac = (speedKmh / maxVal).toFloat().coerceIn(0f, 1f)
+    val limitFrac = (speedLimitKmh.toDouble() / maxVal).toFloat().coerceIn(0.05f, 0.95f)
     val accentColor by animateColorAsState(
-        targetValue = when {
-            isPaused -> scheme.onSurfaceVariant
-            isIdle -> scheme.primary
-            speedKmh > 70.0 -> Color(0xFFFF453A)
-            speedKmh >= 60.0 -> Color(0xFFFF9F0A)
-            else -> scheme.primary
-        },
+        targetValue = speedAccentColor(
+            speedKmh = speedKmh,
+            speedLimitKmh = speedLimitKmh,
+            normalColor = scheme.primary,
+            pausedColor = scheme.onSurfaceVariant,
+            isPaused = isPaused,
+            isIdle = isIdle
+        ),
         label = "digitalSpeedColor"
     )
+
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 18.dp, horizontal = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+        modifier = modifier
+            .padding(horizontal = 8.dp)
+            .testTag("speedometer_digital"),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
     ) {
         Text(
             text = "${speedKmh.toInt()}",
@@ -1544,29 +1844,40 @@ private fun DigitalSpeedometer(
                 fontWeight = FontWeight.Bold,
                 letterSpacing = (-3).sp
             ).tabular(),
-            color = accentColor
+            color = if (isPaused || isIdle) scheme.onSurface else accentColor,
+            maxLines = 1
         )
         Text(
             text = "km/h",
             style = MaterialTheme.typography.titleMedium,
-            color = scheme.onSurfaceVariant
+            color = scheme.onSurfaceVariant,
+            maxLines = 1
         )
         Spacer(Modifier.height(18.dp))
-        // Barra de progreso fina redondeada
+        // Barra de progreso horizontal limpia con marca discreta del límite
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(8.dp)
+                .height(10.dp)
                 .clip(CircleShape)
                 .background(scheme.surfaceContainerHigh)
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth(frac)
-                    .height(8.dp)
+                    .height(10.dp)
                     .clip(CircleShape)
                     .background(accentColor)
             )
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val x = size.width * limitFrac
+                drawLine(
+                    color = SpeedLimitRed.copy(alpha = 0.72f),
+                    start = Offset(x, 0f),
+                    end = Offset(x, size.height),
+                    strokeWidth = 2.dp.toPx()
+                )
+            }
         }
         Spacer(Modifier.height(6.dp))
         Row(
@@ -1574,146 +1885,104 @@ private fun DigitalSpeedometer(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text("0", style = MaterialTheme.typography.labelSmall.tabular(), color = scheme.onSurfaceVariant)
-            Text("70 km/h", style = MaterialTheme.typography.labelSmall.tabular(), color = scheme.onSurfaceVariant)
+            Text("${maxSpeedKmh / 2}", style = MaterialTheme.typography.labelSmall.tabular(), color = scheme.onSurfaceVariant)
             Text("$maxSpeedKmh", style = MaterialTheme.typography.labelSmall.tabular(), color = scheme.onSurfaceVariant)
         }
     }
 }
 
-/**
- * Indicador/límite de velocidad debajo del velocímetro con color gradual
- * verde → amarillo → naranja → rojo al acercarse y pasar 70 km/h.
- */
+// ---------------------------------------------------------------------------
+// Previews de verificación en 6.1" (360x780 dp) y 6.9" (412x915 dp), fontScale 1.0 y 1.15
+// ---------------------------------------------------------------------------
+
+private fun sampleRecordingState(speed: Double = 64.0) = LiveRecordingState(
+    isRecording = true,
+    isPaused = false,
+    currentSpeedKmh = speed,
+    distanceKm = 18.4,
+    elapsedSeconds = 1520L
+)
+
+private fun sampleMediaPreview() = RiderMediaPreviewState(
+    snapshot = MediaPlaybackSnapshot(
+        title = "Midnight City",
+        artist = "M83",
+        isPlaying = true,
+        hasActiveSession = true,
+        positionMs = 92_000L,
+        durationMs = 243_000L,
+        listenerEnabled = true
+    ),
+    connectedBtName = "Cardo Packtalk"
+)
+
+@Preview(name = "Grabando 6.1\" Arco 1.0x", widthDp = 360, heightDp = 780, fontScale = 1.0f, showBackground = true)
 @Composable
-private fun SpeedLimitIndicatorBar(
-    speedKmh: Double,
-    isRecording: Boolean,
-    isPaused: Boolean
-) {
-    val scheme = MaterialTheme.colorScheme
-    val semantic = LocalNxSemanticColors.current
-    val indicatorColor by animateColorAsState(
-        targetValue = when {
-            !isRecording || isPaused -> scheme.onSurfaceVariant
-            else -> limitIndicatorColor(speedKmh)
-        },
-        label = "limitBarColor"
-    )
-    val containerColor = when {
-        !isRecording || isPaused -> scheme.surfaceContainer
-        speedKmh > 70.0 -> semantic.errorBannerContainer
-        speedKmh >= 60.0 -> Color(0xFFFF9F0A).copy(alpha = 0.16f)
-        else -> scheme.surfaceContainer
-    }
-    val progressToLimit = (speedKmh / 70.0).toFloat().coerceIn(0f, 1f)
-
-    Surface(
-        shape = RoundedCornerShape(24.dp),
-        color = containerColor,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(
-                        imageVector = if (speedKmh > 70.0 && isRecording && !isPaused) Icons.Rounded.WarningAmber else Icons.Rounded.Speed,
-                        contentDescription = null,
-                        tint = indicatorColor,
-                        modifier = Modifier.size(19.dp)
-                    )
-                    Text(
-                        text = when {
-                            !isRecording -> "Referencia de ritmo · 70 km/h"
-                            isPaused -> "Grabación en pausa"
-                            speedKmh > 70.0 -> "Arriba de 70 km/h · baja el ritmo"
-                            speedKmh >= 60.0 -> "Acercándote a 70 km/h"
-                            speedKmh >= 48.0 -> "Ritmo moderado"
-                            else -> "Ritmo controlado"
-                        },
-                        style = MaterialTheme.typography.labelLarge,
-                        color = scheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = "70 km/h",
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold).tabular(),
-                    color = indicatorColor
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(6.dp)
-                    .clip(CircleShape)
-                    .background(scheme.onSurface.copy(alpha = 0.08f))
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(if (isRecording) progressToLimit else 0f)
-                        .height(6.dp)
-                        .clip(CircleShape)
-                        .background(indicatorColor)
-                )
-            }
-        }
+private fun GrabandoPreview_61_Arco_100() {
+    BikerlyTheme(darkTheme = true, dynamicColor = false, oledBlack = true) {
+        GrabandoCockpitContent(
+            recordingState = sampleRecordingState(58.0),
+            speedometerStyle = SpeedometerStyle.ARCO,
+            speedometerMaxKmh = 160,
+            speedLimitKmh = 70,
+            onMinimize = {},
+            onTogglePause = {},
+            onRequestFinish = {},
+            mediaPreviewState = sampleMediaPreview()
+        )
     }
 }
 
-/** Transición gradual para el indicador de límite: verde → amarillo → naranja → rojo (70 km/h). */
-private fun limitIndicatorColor(speedKmh: Double): Color {
-    val stops = listOf(
-        0.0 to NxMint,
-        45.0 to NxMint,
-        56.0 to Color(0xFFFFD60A),
-        64.0 to Color(0xFFFF9F0A),
-        70.0 to Color(0xFFFF453A)
-    )
-    if (speedKmh <= stops.first().first) return stops.first().second
-    for (i in 0 until stops.lastIndex) {
-        val (s0, c0) = stops[i]
-        val (s1, c1) = stops[i + 1]
-        if (speedKmh <= s1) {
-            val t = ((speedKmh - s0) / (s1 - s0)).toFloat().coerceIn(0f, 1f)
-            return androidx.compose.ui.graphics.lerp(c0, c1, t)
-        }
+@Preview(name = "Grabando 6.1\" Aguja 1.15x", widthDp = 360, heightDp = 780, fontScale = 1.15f, showBackground = true)
+@Composable
+private fun GrabandoPreview_61_Aguja_115() {
+    BikerlyTheme(darkTheme = true, dynamicColor = false, oledBlack = true) {
+        GrabandoCockpitContent(
+            recordingState = sampleRecordingState(84.0),
+            speedometerStyle = SpeedometerStyle.AGUJA,
+            speedometerMaxKmh = 160,
+            speedLimitKmh = 70,
+            onMinimize = {},
+            onTogglePause = {},
+            onRequestFinish = {},
+            mediaPreviewState = RiderMediaPreviewState(
+                snapshot = MediaPlaybackSnapshot(isPlaying = true, hasActiveSession = true, listenerEnabled = false),
+                favoriteBtName = "Intercom Casco"
+            )
+        )
     }
-    return stops.last().second
 }
 
-/** Transición continua del arco: azul → verde → amarillo → naranja semántico → rojo fuerte. */
-private fun speedometerColor(speedKmh: Double, calmBlue: Color): Color {
-    val stops = listOf(
-        0.0 to calmBlue,
-        35.0 to NxMint,
-        55.0 to Color(0xFFFFD60A),
-        65.0 to Color(0xFFFF9F0A),
-        70.0 to Color(0xFFFF453A),
-        140.0 to Color(0xFFFF2D20)
-    )
-    if (speedKmh <= stops.first().first) return stops.first().second
-    for (i in 0 until stops.lastIndex) {
-        val (s0, c0) = stops[i]
-        val (s1, c1) = stops[i + 1]
-        if (speedKmh <= s1) {
-            val t = ((speedKmh - s0) / (s1 - s0)).toFloat().coerceIn(0f, 1f)
-            return androidx.compose.ui.graphics.lerp(c0, c1, t)
-        }
+@Preview(name = "Grabando 6.9\" Digital 1.0x", widthDp = 412, heightDp = 915, fontScale = 1.0f, showBackground = true)
+@Composable
+private fun GrabandoPreview_69_Digital_100() {
+    BikerlyTheme(darkTheme = true, dynamicColor = false, oledBlack = true) {
+        GrabandoCockpitContent(
+            recordingState = sampleRecordingState(76.0),
+            speedometerStyle = SpeedometerStyle.DIGITAL,
+            speedometerMaxKmh = 160,
+            speedLimitKmh = 70,
+            onMinimize = {},
+            onTogglePause = {},
+            onRequestFinish = {},
+            mediaPreviewState = sampleMediaPreview()
+        )
     }
-    return stops.last().second
+}
+
+@Preview(name = "Grabando 6.9\" Arco 1.15x", widthDp = 412, heightDp = 915, fontScale = 1.15f, showBackground = true)
+@Composable
+private fun GrabandoPreview_69_Arco_115() {
+    BikerlyTheme(darkTheme = true, dynamicColor = false, oledBlack = true) {
+        GrabandoCockpitContent(
+            recordingState = sampleRecordingState(62.0),
+            speedometerStyle = SpeedometerStyle.ARCO,
+            speedometerMaxKmh = 160,
+            speedLimitKmh = 70,
+            onMinimize = {},
+            onTogglePause = {},
+            onRequestFinish = {},
+            mediaPreviewState = sampleMediaPreview()
+        )
+    }
 }

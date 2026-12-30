@@ -125,6 +125,7 @@ import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TextTertiary
 import com.example.update.ReleaseEntry
 import com.example.update.ReleaseNotesStore
+import com.example.widget.WidgetDataStore
 import kotlinx.coroutines.delay
 
 private sealed interface SubScreen {
@@ -192,6 +193,8 @@ fun BikerlyApp(
     onOpenUpdatesConsumed: () -> Unit = {},
     openRecording: Boolean = false,
     onOpenRecordingConsumed: () -> Unit = {},
+    startTripNow: Boolean = false,
+    onStartTripNowConsumed: () -> Unit = {},
     appearanceMode: String = "oled",
     onAppearanceChange: (String) -> Unit = {},
     homeLayoutStyle: HomeLayoutStyle = HomeLayoutStyle.DESTACADA,
@@ -203,7 +206,9 @@ fun BikerlyApp(
     onSpeedometerStyleChange: (SpeedometerStyle) -> Unit = {},
     speedometerMaxKmh: Int = SpeedometerDefaults.DEFAULT_MAX_SPEED_KMH,
     speedometerMaxUserSet: Boolean = false,
-    onSpeedometerMaxKmhChange: (Int) -> Unit = {}
+    onSpeedometerMaxKmhChange: (Int) -> Unit = {},
+    speedLimitKmh: Int = SpeedometerDefaults.DEFAULT_SPEED_LIMIT_KMH,
+    onSpeedLimitKmhChange: (Int) -> Unit = {}
 ) {
     val state by vm.uiState.collectAsStateWithLifecycle()
     val recordingState by TripRecordingStateHolder.state.collectAsStateWithLifecycle()
@@ -225,9 +230,30 @@ fun BikerlyApp(
     var deleteConfirm by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
     var openChangelogRequest by rememberSaveable { mutableStateOf(false) }
     var whatsNewRelease by remember { mutableStateOf<ReleaseEntry?>(null) }
+    var autoStartRecording by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     val tutorialPrefs = remember { context.getSharedPreferences("copiloto_nx", Context.MODE_PRIVATE) }
     var tutorialSeen by remember { mutableStateOf(tutorialPrefs.getBoolean("tutorial_seen", false)) }
+
+    fun launchOneTapTrip() {
+        activeSheet = ActiveSheet.None
+        subScreen = SubScreen.None
+        selectedTab = BikerlyTab.RECORDING
+        if (!recordingState.isRecording) {
+            autoStartRecording = true
+        }
+    }
+
+    // Sincronizar datos reales (odómetro y autonomía) hacia los widgets 2x1 y 2x2
+    LaunchedEffect(state.isLoading, state.bike?.odometerKm, state.fuelSummary.estimatedRangeKm) {
+        if (!state.isLoading) {
+            WidgetDataStore.update(
+                context = context,
+                odometerKm = state.bike?.odometerKm,
+                autonomyKm = state.fuelSummary.estimatedRangeKm
+            )
+        }
+    }
 
     // One-time "Novedades de esta versión" sheet when user upgrades to a newer version
     LaunchedEffect(state.onboardingComplete, tutorialSeen) {
@@ -330,13 +356,20 @@ fun BikerlyApp(
         }
     }
 
+    LaunchedEffect(startTripNow, state.onboardingComplete, tutorialSeen) {
+        if (startTripNow && state.onboardingComplete && tutorialSeen) {
+            launchOneTapTrip()
+            onStartTripNowConsumed()
+        }
+    }
+
     LaunchedEffect(shortcutAction, state.onboardingComplete, tutorialSeen) {
         if (shortcutAction != null && state.onboardingComplete && tutorialSeen) {
             subScreen = SubScreen.None
             when (shortcutAction) {
                 "fuel" -> { selectedTab = BikerlyTab.FUEL; activeSheet = ActiveSheet.Fuel(null) }
                 "expense" -> { selectedTab = BikerlyTab.HOME; activeSheet = ActiveSheet.Expense(null) }
-                "trip" -> { selectedTab = BikerlyTab.TRIPS }
+                "trip" -> { launchOneTapTrip() }
                 "stations" -> { selectedTab = BikerlyTab.FUEL }
             }
             onShortcutConsumed()
@@ -382,6 +415,10 @@ fun BikerlyApp(
 
     val defaultOdo = state.bike?.odometerKm ?: 0.0
     val defaultCostPerKm = state.fuelSummary.costPerKmTotal ?: 1.3
+    val isGrabandoVisible = subScreen == SubScreen.None && (
+        selectedTab == BikerlyTab.RECORDING ||
+            (selectedTab == BikerlyTab.TRIPS && recordingState.isRecording)
+        )
 
     AmbientOledBackdrop {
         AnimatedContent(
@@ -460,7 +497,7 @@ fun BikerlyApp(
                                     onQuickFuel = { activeSheet = ActiveSheet.Fuel(null) },
                                     onQuickService = { activeSheet = ActiveSheet.Service(null) },
                                     onQuickExpense = { activeSheet = ActiveSheet.Expense(null) },
-                                    onStartOrOpenTrip = { selectedTab = BikerlyTab.RECORDING },
+                                    onStartOrOpenTrip = { launchOneTapTrip() },
                                     onOpenDailyCheckIn = { activeSheet = ActiveSheet.DailyCheckIn },
                                     onOpenServices = { selectedTab = BikerlyTab.SERVICES },
                                     onOpenExpenses = { subScreen = SubScreen.Expenses },
@@ -497,8 +534,13 @@ fun BikerlyApp(
                                     onConfirmOdometer = vm::confirmTripOdometer,
                                     onDismissOdometerConfirmation = vm::dismissTripOdometerConfirmation,
                                     recordingFocus = tab == BikerlyTab.RECORDING,
+                                    autoStartRecording = autoStartRecording,
+                                    onAutoStartConsumed = { autoStartRecording = false },
+                                    onStartTripOneTap = { selectedTab = BikerlyTab.RECORDING },
+                                    onExitRecording = { selectedTab = BikerlyTab.TRIPS },
                                     speedometerStyle = speedometerStyle,
                                     speedometerMaxKmh = effectiveSpeedometerMaxKmh,
+                                    speedLimitKmh = speedLimitKmh,
                                     onSpeedometerStyleChange = onSpeedometerStyleChange
                                 )
                                 BikerlyTab.SERVICES -> ServicesScreen(
@@ -549,6 +591,8 @@ fun BikerlyApp(
                                     speedometerMaxKmh = effectiveSpeedometerMaxKmh,
                                     speedometerMaxUserSet = speedometerMaxUserSet,
                                     onSpeedometerMaxKmhChange = onSpeedometerMaxKmhChange,
+                                    speedLimitKmh = speedLimitKmh,
+                                    onSpeedLimitKmhChange = onSpeedLimitKmhChange,
                                     openUpdatesRequest = openUpdates,
                                     onOpenUpdatesConsumed = onOpenUpdatesConsumed,
                                     openChangelogRequest = openChangelogRequest,
@@ -557,19 +601,22 @@ fun BikerlyApp(
                             }
                         }
 
-                        NxNavigationBar(
-                            selectedTab = if (selectedTab == BikerlyTab.RECORDING) BikerlyTab.TRIPS else selectedTab,
-                            onTabSelected = { selectedTab = it },
-                            modifier = Modifier.align(Alignment.BottomCenter)
-                        )
+                        // Ocultar completamente la barra flotante inferior mientras el usuario esté en Grabando
+                        if (!isGrabandoVisible) {
+                            NxNavigationBar(
+                                selectedTab = selectedTab,
+                                onTabSelected = { selectedTab = it },
+                                modifier = Modifier.align(Alignment.BottomCenter)
+                            )
+                        }
                     }
                 }
             }
         }
 
-        // Floating status pill above navigation bar
+        // Floating status pill above navigation bar (suprimido en Grabando para cero avisos/banners)
         AnimatedVisibility(
-            visible = state.statusMessage != null && finishOverlayStep == null,
+            visible = state.statusMessage != null && finishOverlayStep == null && !isGrabandoVisible,
             enter = slideInVertically(
                 initialOffsetY = { it },
                 animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy)

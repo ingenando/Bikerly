@@ -9,4 +9,11 @@
     <string name="shortcut_trip_long">Grabar viaje GPS</string>
     <string name="shortcut_stations">Gasolineras</string>
     <string name="shortcut_stations_long">Ver gasolineras y cargas</string>
+    <string name="widget_2x1_label">Copiloto NX · Odómetro (2×1)</string>
+    <string name="widget_2x1_description">Odómetro y autonomía real en negro OLED.</string>
+    <string name="widget_2x2_label">Copiloto NX · Ruta rápida (2×2)</string>
+    <string name="widget_2x2_description">Odómetro, autonomía y botón directo para iniciar viaje.</string>
+    <string name="widget_label_odometer">Odómetro</string>
+    <string name="widget_label_autonomy">Autonomía</string>
+    <string name="widget_action_start_trip">▶ Iniciar viaje</string>
 </resources>

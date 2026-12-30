@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.Manifest
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -51,6 +52,7 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BatterySaver
+import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudDone
@@ -68,6 +70,7 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.PrivacyTip
@@ -91,6 +94,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -116,6 +120,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.example.BuildConfig
@@ -124,6 +131,9 @@ import com.example.domain.Formatters
 import com.example.logging.AppLog
 import com.example.logging.DiagnosticCodeStore
 import com.example.logging.DiagnosticUpload
+import com.example.media.BluetoothAudioHelper
+import com.example.media.BluetoothDeviceSummary
+import com.example.media.MediaPlaybackController
 import com.example.ui.components.GroupCaption
 import com.example.ui.components.NxCard
 import com.example.ui.components.NxConfirmDialog
@@ -185,6 +195,8 @@ fun SettingsScreen(
     speedometerMaxKmh: Int = SpeedometerDefaults.DEFAULT_MAX_SPEED_KMH,
     speedometerMaxUserSet: Boolean = false,
     onSpeedometerMaxKmhChange: (Int) -> Unit = {},
+    speedLimitKmh: Int = SpeedometerDefaults.DEFAULT_SPEED_LIMIT_KMH,
+    onSpeedLimitKmhChange: (Int) -> Unit = {},
     openUpdatesRequest: Boolean = false,
     onOpenUpdatesConsumed: () -> Unit = {},
     openChangelogRequest: Boolean = false,
@@ -205,7 +217,47 @@ fun SettingsScreen(
 
     val bike = state.bike
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
+
+    var favoriteBt by remember { mutableStateOf(BluetoothAudioHelper.getFavoriteDevice(context)) }
+    var pairedBtDevices by remember { mutableStateOf<List<BluetoothDeviceSummary>>(emptyList()) }
+    var showBtPermissionExplain by remember { mutableStateOf(false) }
+    var showBtPermissionDenied by remember { mutableStateOf(false) }
+    var showBtPickerDialog by remember { mutableStateOf(false) }
+    var songListenerEnabled by remember { mutableStateOf(MediaPlaybackController.isNotificationListenerEnabled(context)) }
+    var showSongListenerDialog by remember { mutableStateOf(false) }
+
+    val btPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            pairedBtDevices = BluetoothAudioHelper.getPairedDevices(context)
+            showBtPickerDialog = true
+        } else {
+            showBtPermissionDenied = true
+        }
+    }
+
+    fun openFavoriteBluetoothFlow() {
+        if (BluetoothAudioHelper.hasConnectPermission(context)) {
+            pairedBtDevices = BluetoothAudioHelper.getPairedDevices(context)
+            showBtPickerDialog = true
+        } else {
+            showBtPermissionExplain = true
+        }
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                songListenerEnabled = MediaPlaybackController.isNotificationListenerEnabled(context)
+                favoriteBt = BluetoothAudioHelper.getFavoriteDevice(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     var driveState by remember { mutableStateOf(DriveBackup.state(context)) }
     var autoDrive by remember { mutableStateOf(driveState.autoEnabled) }
     var driveBusy by remember { mutableStateOf(false) }
@@ -1300,6 +1352,87 @@ fun SettingsScreen(
                                                 }
                                             }
                                         }
+                                    }
+                                }
+                            }
+                            item {
+                                Column {
+                                    GroupCaption("LÍMITE DE VELOCIDAD (ALERTA VISUAL)")
+                                    Surface(
+                                        shape = RoundedCornerShape(26.dp),
+                                        color = scheme.surfaceContainer,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(16.dp),
+                                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                SpeedometerDefaults.SPEED_LIMIT_OPTIONS.forEach { limit ->
+                                                    val selected = speedLimitKmh == limit
+                                                    Surface(
+                                                        shape = CircleShape,
+                                                        color = if (selected) scheme.primary else scheme.surfaceContainerHigh,
+                                                        onClick = { onSpeedLimitKmhChange(limit) },
+                                                        modifier = Modifier
+                                                            .weight(1f)
+                                                            .heightIn(min = 44.dp)
+                                                            .testTag("speed_limit_$limit")
+                                                    ) {
+                                                        Box(contentAlignment = Alignment.Center) {
+                                                            Text(
+                                                                text = "$limit",
+                                                                style = MaterialTheme.typography.labelMedium.copy(
+                                                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                                    fontFeatureSettings = "tnum"
+                                                                ),
+                                                                color = if (selected) scheme.onPrimary else scheme.onSurface,
+                                                                maxLines = 1
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                            Text(
+                                                text = "Al superar $speedLimitKmh km/h solo cambia el color del velocímetro y del overlay (sin avisos ni banners).",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = scheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            item {
+                                Column {
+                                    GroupCaption("AUDIO Y BLUETOOTH EN RUTA")
+                                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        SegmentedSettingsRow(
+                                            title = "Dispositivo Bluetooth favorito",
+                                            subtitle = favoriteBt?.name ?: "Elegir intercomunicador o audífonos",
+                                            index = 0,
+                                            count = 2,
+                                            leadingIcon = Icons.Rounded.Bluetooth,
+                                            leadingTint = if (favoriteBt != null) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
+                                            leadingBg = if (favoriteBt != null) scheme.primaryContainer else scheme.surfaceContainerHigh,
+                                            onClick = { openFavoriteBluetoothFlow() },
+                                            testTag = "settings_favorite_bt_row"
+                                        )
+                                        SegmentedSettingsRow(
+                                            title = "Nombre de canción en Grabando",
+                                            subtitle = if (songListenerEnabled) "Activado · solo local" else "Apagado · opcional",
+                                            index = 1,
+                                            count = 2,
+                                            leadingIcon = Icons.Rounded.MusicNote,
+                                            leadingTint = if (songListenerEnabled) semantic.onSuccessContainer else scheme.onSurfaceVariant,
+                                            leadingBg = if (songListenerEnabled) semantic.successContainer else scheme.surfaceContainerHigh,
+                                            onClick = { showSongListenerDialog = true },
+                                            testTag = "settings_song_title_row"
+                                        )
                                     }
                                 }
                             }
@@ -2790,6 +2923,266 @@ fun SettingsScreen(
                 onResetAllData()
             },
             onDismiss = { confirmResetAll = false }
+        )
+    }
+
+    if (showBtPermissionExplain) {
+        AlertDialog(
+            onDismissRequest = { showBtPermissionExplain = false },
+            containerColor = scheme.surfaceContainerHigh,
+            shape = RoundedCornerShape(28.dp),
+            icon = {
+                NxIconBadge(
+                    icon = Icons.Rounded.Bluetooth,
+                    tint = scheme.onPrimaryContainer,
+                    backgroundColor = scheme.primaryContainer,
+                    size = 48.dp,
+                    iconSize = 24.dp
+                )
+            },
+            title = {
+                Text(
+                    text = "Permiso de dispositivos cercanos",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = scheme.onSurface
+                )
+            },
+            text = {
+                Text(
+                    text = "Lo usamos solo para mostrarte tu lista de audífonos o intercomunicadores Bluetooth ya emparejados y guardar tu favorito.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = scheme.onSurfaceVariant
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showBtPermissionExplain = false
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            btPermissionLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT)
+                        } else {
+                            pairedBtDevices = BluetoothAudioHelper.getPairedDevices(context)
+                            showBtPickerDialog = true
+                        }
+                    }
+                ) {
+                    Text("Continuar", color = scheme.primary, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showBtPermissionExplain = false }) {
+                    Text("Ahora no", color = scheme.onSurfaceVariant)
+                }
+            }
+        )
+    }
+
+    if (showBtPermissionDenied) {
+        AlertDialog(
+            onDismissRequest = { showBtPermissionDenied = false },
+            containerColor = scheme.surfaceContainerHigh,
+            shape = RoundedCornerShape(28.dp),
+            icon = {
+                NxIconBadge(
+                    icon = Icons.Rounded.Bluetooth,
+                    tint = scheme.onPrimaryContainer,
+                    backgroundColor = scheme.primaryContainer,
+                    size = 48.dp,
+                    iconSize = 24.dp
+                )
+            },
+            title = {
+                Text(
+                    text = "Permiso Bluetooth denegado",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = scheme.onSurface
+                )
+            },
+            text = {
+                Text(
+                    text = "Sin permiso de dispositivos cercanos no podemos leer tus audífonos emparejados. Puedes activarlo cuando quieras en Ajustes de la app.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = scheme.onSurfaceVariant
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showBtPermissionDenied = false
+                        BluetoothAudioHelper.openAppSettings(context)
+                    }
+                ) {
+                    Text("Ajustes de la app", color = scheme.primary, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showBtPermissionDenied = false }) {
+                    Text("Cerrar", color = scheme.onSurfaceVariant)
+                }
+            }
+        )
+    }
+
+    if (showBtPickerDialog) {
+        AlertDialog(
+            onDismissRequest = { showBtPickerDialog = false },
+            containerColor = scheme.surfaceContainerHigh,
+            shape = RoundedCornerShape(28.dp),
+            title = {
+                Text(
+                    text = "Bluetooth favorito",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = scheme.onSurface
+                )
+            },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (pairedBtDevices.isEmpty()) {
+                        Text(
+                            text = "No encontramos dispositivos Bluetooth emparejados. Empareja tu intercomunicador o audífonos en Ajustes de Bluetooth de Android.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = scheme.onSurfaceVariant
+                        )
+                    } else {
+                        Text(
+                            text = "Se mostrará en la cápsula de música de Grabando cuando no haya audio Bluetooth conectado.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onSurfaceVariant
+                        )
+                        pairedBtDevices.forEach { dev ->
+                            val selected = favoriteBt?.name == dev.name && favoriteBt?.address == dev.address
+                            Surface(
+                                shape = RoundedCornerShape(18.dp),
+                                color = if (selected) scheme.primaryContainer else scheme.surfaceContainer,
+                                onClick = {
+                                    BluetoothAudioHelper.setFavoriteDevice(context, dev)
+                                    favoriteBt = dev
+                                    showBtPickerDialog = false
+                                    onShowStatus("Bluetooth favorito: ${dev.name}")
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 52.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Bluetooth,
+                                        contentDescription = null,
+                                        tint = if (selected) scheme.onPrimaryContainer else scheme.primary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Spacer(Modifier.width(12.dp))
+                                    Text(
+                                        text = dev.name,
+                                        style = MaterialTheme.typography.bodyLarge.copy(
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                        ),
+                                        color = if (selected) scheme.onPrimaryContainer else scheme.onSurface,
+                                        modifier = Modifier.weight(1f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    if (selected) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.CheckCircle,
+                                            contentDescription = "Seleccionado",
+                                            tint = scheme.onPrimaryContainer,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                if (pairedBtDevices.isEmpty()) {
+                    TextButton(
+                        onClick = {
+                            showBtPickerDialog = false
+                            BluetoothAudioHelper.openSystemAudioOutputPicker(context)
+                        }
+                    ) {
+                        Text("Abrir Bluetooth", color = scheme.primary, fontWeight = FontWeight.Bold)
+                    }
+                } else if (favoriteBt != null) {
+                    TextButton(
+                        onClick = {
+                            BluetoothAudioHelper.setFavoriteDevice(context, null)
+                            favoriteBt = null
+                            showBtPickerDialog = false
+                        }
+                    ) {
+                        Text("Quitar favorito", color = scheme.primary)
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showBtPickerDialog = false }) {
+                    Text("Cerrar", color = scheme.onSurfaceVariant)
+                }
+            }
+        )
+    }
+
+    if (showSongListenerDialog) {
+        AlertDialog(
+            onDismissRequest = { showSongListenerDialog = false },
+            containerColor = scheme.surfaceContainerHigh,
+            shape = RoundedCornerShape(28.dp),
+            icon = {
+                NxIconBadge(
+                    icon = Icons.Rounded.MusicNote,
+                    tint = scheme.onPrimaryContainer,
+                    backgroundColor = scheme.primaryContainer,
+                    size = 48.dp,
+                    iconSize = 24.dp
+                )
+            },
+            title = {
+                Text(
+                    text = "Nombre de canción en Grabando",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = scheme.onSurface
+                )
+            },
+            text = {
+                Text(
+                    text = "${MediaPlaybackController.NOTIFICATION_LISTENER_EXPLANATION}. Todo ocurre de forma estrictamente local en tu dispositivo; nada sale de tu teléfono. Sin este permiso los controles Anterior, Play/Pausa y Siguiente siguen funcionando normalmente.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = scheme.onSurfaceVariant
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showSongListenerDialog = false
+                        MediaPlaybackController.openNotificationListenerSettings(context)
+                    }
+                ) {
+                    Text(
+                        text = if (songListenerEnabled) "Gestionar en Ajustes" else "Activar en Ajustes",
+                        color = scheme.primary,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSongListenerDialog = false }) {
+                    Text("Ahora no", color = scheme.onSurfaceVariant)
+                }
+            }
         )
     }
 }
