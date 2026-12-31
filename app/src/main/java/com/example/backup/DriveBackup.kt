@@ -60,6 +60,8 @@ object DriveBackup {
     private const val KEY_DEVICE_ID = "device_uuid"
     private const val WORK_NAME = "copiloto-drive-daily-backup"
 
+    private val uploadInProgress = java.util.concurrent.atomic.AtomicBoolean(false)
+
     class AuthRequiredException : Exception("Conecta Google Drive para continuar")
     class DriveException(message: String) : Exception(message)
 
@@ -68,6 +70,9 @@ object DriveBackup {
 
     /** Mensaje claro y sin datos sensibles para errores de autorización/Drive. */
     fun friendlyError(error: Throwable): String {
+        if (error is kotlinx.coroutines.CancellationException) {
+            return "Subida cancelada. Tus respaldos previos siguen intactos."
+        }
         val raw = (error.message ?: "").lowercase()
         val blocked = error is DriveException && (
             raw.contains("403") || raw.contains("access_denied") ||
@@ -82,8 +87,8 @@ object DriveBackup {
             blocked || authBlocked -> ACCESS_BLOCKED_MESSAGE
             error is AuthRequiredException -> "Conecta Google Drive para continuar"
             error is DriveException -> error.message ?: "Drive no respondió"
-            error is IOException -> "Sin conexión con Drive"
-            else -> "No se pudo completar la acción en Drive"
+            error is IOException -> "Sin conexión con Drive. Puedes reintentar cuando tengas red."
+            else -> "No se pudo completar la acción en Drive. Tu historial sigue intacto."
         }
     }
 
@@ -219,9 +224,12 @@ object DriveBackup {
 
     /**
      * Sube un respaldo nuevo identificado por dispositivo, fecha y versión de la app.
-     * No borra ni sobrescribe respaldos de otros teléfonos.
+     * Evita subidas duplicadas simultáneas y maneja cancelaciones/reintentos sin perder historial.
      */
     suspend fun backupNow(context: Context, json: String): DriveState {
+        if (!uploadInProgress.compareAndSet(false, true)) {
+            throw DriveException("Ya hay una subida en curso; espera a que termine para evitar duplicados.")
+        }
         return try {
             val token = accessToken(context)
             val devId = deviceId(context)
@@ -233,9 +241,17 @@ object DriveBackup {
                 .apply()
             AppLog.log("drive", "respaldo subido bytes=${json.toByteArray(Charsets.UTF_8).size}")
             state(context)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            prefs(context).edit()
+                .putString(KEY_LAST_STATUS, "Subida cancelada. Tus respaldos previos siguen intactos.")
+                .apply()
+            AppLog.log("drive", "respaldo cancelado; historial previo intacto")
+            throw e
         } catch (e: Exception) {
             recordError(context, "respaldo", e)
             throw e
+        } finally {
+            uploadInProgress.set(false)
         }
     }
 

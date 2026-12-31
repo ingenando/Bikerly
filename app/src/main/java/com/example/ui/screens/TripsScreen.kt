@@ -47,6 +47,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.GpsFixed
 import androidx.compose.material.icons.rounded.GpsNotFixed
+import androidx.compose.material.icons.rounded.GpsOff
 import androidx.compose.material.icons.rounded.LocationOff
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MoreVert
@@ -103,6 +104,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.data.TripEntity
 import com.example.domain.Formatters
+import com.example.gps.GpsSignalStatus
 import com.example.gps.LiveRecordingState
 import com.example.gps.PlaceNames
 import com.example.gps.SpeedOverlayService
@@ -136,20 +138,28 @@ private val SpeedLimitRed = Color(0xFFFF453A)
  * Color del velocímetro en Grabando:
  * - Normal: azul Pixel (`#A8C7FA` / `scheme.primary`).
  * - Supera el límite configurado: ámbar (`#F5B700`) hasta +10 km/h y rojo (`#FF453A`) arriba de eso.
- * - Cero naranja decorativo.
+ * - GPS no confiable: neutro / ámbar / rojo sutil sin fingir 0 km/h.
  */
 internal fun speedAccentColor(
-    speedKmh: Double,
+    speedKmh: Double?,
     speedLimitKmh: Int,
     normalColor: Color,
     pausedColor: Color,
     isPaused: Boolean,
-    isIdle: Boolean
+    isIdle: Boolean,
+    gpsStatus: GpsSignalStatus = GpsSignalStatus.GOOD
 ): Color {
+    if (isPaused) return pausedColor
+    if (isIdle) return normalColor
+    if (speedKmh == null || !gpsStatus.isReliable) {
+        return when (gpsStatus) {
+            GpsSignalStatus.WEAK -> SpeedLimitAmber
+            GpsSignalStatus.NO_SIGNAL, GpsSignalStatus.LOCATION_OFF, GpsSignalStatus.NO_PERMISSION -> SpeedLimitRed
+            else -> pausedColor
+        }
+    }
     val limit = SpeedometerDefaults.sanitizeSpeedLimit(speedLimitKmh).toDouble()
     return when {
-        isPaused -> pausedColor
-        isIdle -> normalColor
         speedKmh > limit + 10.0 -> SpeedLimitRed
         speedKmh > limit -> SpeedLimitAmber
         else -> normalColor
@@ -258,7 +268,6 @@ fun TripsScreen(
         TripRecordingService.start(context)
     }
 
-    // Arranque inmediato de un toque cuando llegamos a Grabando (desde app, acceso directo o widget 2x2)
     LaunchedEffect(autoStartRecording, recordingState.isRecording) {
         if (autoStartRecording) {
             onAutoStartConsumed()
@@ -268,7 +277,6 @@ fun TripsScreen(
         }
     }
 
-    // Al volver de Ajustes de ubicación o permisos de la app, arrancar directo sin pasos extra
     DisposableEffect(lifecycleOwner, pendingAutoStartAfterSettings, recordingState.isRecording) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME && pendingAutoStartAfterSettings && !recordingState.isRecording) {
@@ -284,7 +292,6 @@ fun TripsScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    // Keep display awake while speedometer / live recording is visible.
     DisposableEffect(recordingFocus, recordingState.isRecording) {
         val activity = context as? Activity
         if (recordingFocus || recordingState.isRecording) {
@@ -308,8 +315,19 @@ fun TripsScreen(
     val showCockpit = recordingState.isRecording || recordingFocus
 
     if (showCockpit) {
+        val effectiveState = if (!recordingState.isRecording) {
+            val status = when {
+                !hasLocationPermission(context) -> GpsSignalStatus.NO_PERMISSION
+                !isLocationEnabled(context) -> GpsSignalStatus.LOCATION_OFF
+                else -> GpsSignalStatus.SEARCHING
+            }
+            recordingState.copy(gpsStatus = status, isSpeedReliable = false, statusText = status.label)
+        } else {
+            recordingState
+        }
+
         GrabandoCockpitContent(
-            recordingState = recordingState,
+            recordingState = effectiveState,
             speedometerStyle = speedometerStyle,
             speedometerMaxKmh = speedometerMaxKmh,
             speedLimitKmh = speedLimitKmh,
@@ -329,6 +347,21 @@ fun TripsScreen(
                 }
             }
         )
+
+        if (recordingState.inactivityPromptVisible) {
+            InactivityGuardDialog(
+                onSaveAndFinish = {
+                    SpeedOverlayService.hide(context)
+                    TripRecordingService.stopAndSave(context)
+                },
+                onKeepRecording = {
+                    TripRecordingService.confirmKeepRecording(context)
+                },
+                onSnooze10Min = {
+                    TripRecordingService.snoozeInactivityAlert(context)
+                }
+            )
+        }
     } else {
         val overview = state.tripsOverview
         val filterOptions = listOf("Recientes", "Este mes", "Todos")
@@ -372,7 +405,6 @@ fun TripsScreen(
                 ),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // 1. Encabezado: Display "Viajes" + calendario + menú ⋮ (+ Manual / Importar GPX)
                 item {
                     Row(
                         modifier = Modifier
@@ -490,7 +522,6 @@ fun TripsScreen(
                     item { ExampleBanner(onClearExamples = onClearExamples) }
                 }
 
-                // 2. Connected Button Group: Recientes | Este mes | Todos (sin bordes)
                 item {
                     NxConnectedSegmentedBar(
                         options = filterOptions,
@@ -503,7 +534,6 @@ fun TripsScreen(
                     )
                 }
 
-                // Resumen tonal compacto sin bordes
                 if (overview.tripCount > 0) {
                     item {
                         Surface(
@@ -519,7 +549,7 @@ fun TripsScreen(
                             ) {
                                 CompactOverviewStat(
                                     label = "Distancia",
-                                    value = Formatters.km(overview.totalDistanceKm),
+                                    value = Formatters.kmPrecise(overview.totalDistanceKm),
                                     modifier = Modifier.weight(1f)
                                 )
                                 CompactOverviewStat(
@@ -542,7 +572,6 @@ fun TripsScreen(
                     }
                 }
 
-                // 3. Tarjetas visuales de viajes (24dp, surfaceContainer, sin bordes)
                 if (filteredTrips.isEmpty()) {
                     item {
                         EmptyNxState(
@@ -563,7 +592,6 @@ fun TripsScreen(
                 }
             }
 
-            // 4. Extended FAB ▶ Iniciar (un toque directo a Grabando)
             NxExtendedFab(
                 text = "Iniciar",
                 icon = Icons.Rounded.PlayArrow,
@@ -580,7 +608,6 @@ fun TripsScreen(
         }
     }
 
-    // Diálogo explícito al tocar Finalizar: Guardar / Descartar / Seguir grabando
     if (showFinishConfirmDialog) {
         FinishTripConfirmationDialog(
             onSave = {
@@ -600,7 +627,6 @@ fun TripsScreen(
         )
     }
 
-    // Excepción mínima #1: GPS desactivado
     if (showGpsOffDialog) {
         AlertDialog(
             onDismissRequest = { showGpsOffDialog = false },
@@ -617,14 +643,14 @@ fun TripsScreen(
             },
             title = {
                 Text(
-                    text = "Activa la ubicación",
+                    text = GpsSignalStatus.LOCATION_OFF.label,
                     style = MaterialTheme.typography.titleLarge,
                     color = scheme.onSurface
                 )
             },
             text = {
                 Text(
-                    text = "Enciende el GPS para comenzar a grabar tu ruta automáticamente al volver.",
+                    text = "Enciende la ubicación del teléfono para comenzar a grabar tu ruta automáticamente al volver.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = scheme.onSurfaceVariant
                 )
@@ -640,7 +666,7 @@ fun TripsScreen(
                         runCatching { context.startActivity(intent) }
                     }
                 ) {
-                    Text("Activar GPS", color = scheme.primary, fontWeight = FontWeight.Bold)
+                    Text("Activar ubicación", color = scheme.primary, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -657,7 +683,6 @@ fun TripsScreen(
         )
     }
 
-    // Excepción mínima #2: permiso de ubicación denegado
     if (showLocationPermissionDialog) {
         AlertDialog(
             onDismissRequest = { showLocationPermissionDialog = false },
@@ -674,7 +699,7 @@ fun TripsScreen(
             },
             title = {
                 Text(
-                    text = "Permiso de ubicación",
+                    text = GpsSignalStatus.NO_PERMISSION.label,
                     style = MaterialTheme.typography.titleLarge,
                     color = scheme.onSurface
                 )
@@ -764,8 +789,12 @@ fun TripsScreen(
 }
 
 /**
- * Pantalla protagonista de `Grabando` sin scroll en 6.1" (`360x780 dp`) ni 6.9" (`412x915 dp`),
- * sin barra inferior y sin banners de velocidad ni avisos.
+ * Pantalla protagonista de `Grabando` 1.9.2:
+ * - Sin barra inferior, sin banners de velocidad/ritmo, sin scroll en 6.1"–6.9".
+ * - Estados GPS exactos ("Buscando GPS", "GPS débil", "Sin señal GPS", "GPS recuperado",
+ *   "Ubicación apagada", "Sin permiso de ubicación").
+ * - Velocidad honesta: `"--"` cuando no es confiable (nunca 0 falso) en Digital, Arco y Aguja.
+ * - Reproductor de música grande M3 Expressive (botones 64–72 dp) + barra ondulada.
  */
 @Composable
 fun GrabandoCockpitContent(
@@ -782,40 +811,59 @@ fun GrabandoCockpitContent(
     val scheme = MaterialTheme.colorScheme
     val semantic = LocalNxSemanticColors.current
 
+    val displayedSpeed = recordingState.displayedSpeedKmh
     val animatedSpeed by animateFloatAsState(
-        targetValue = if (recordingState.isRecording) recordingState.currentSpeedKmh.toFloat() else 0f,
-        animationSpec = tween(durationMillis = 360),
+        targetValue = (displayedSpeed ?: 0.0).toFloat(),
+        animationSpec = tween(durationMillis = 320),
         label = "velocimetroEnVivo"
     )
+    val speedToShow: Double? = if (displayedSpeed != null) animatedSpeed.toDouble() else null
     val maxKmh = SpeedometerDefaults.sanitizeMaxSpeed(speedometerMaxKmh)
     val cleanLimit = SpeedometerDefaults.sanitizeSpeedLimit(speedLimitKmh)
 
+    val gpsStatus = recordingState.gpsStatus
     val gpsStatusText = when {
-        !recordingState.isRecording -> "Buscando GPS"
         recordingState.isPaused -> "En pausa"
-        recordingState.distanceKm <= 0.0 && recordingState.currentSpeedKmh <= 0.0 && recordingState.elapsedSeconds < 4 -> "Buscando GPS"
-        else -> "GPS grabando"
+        else -> gpsStatus.label
     }
-    val gpsActive = recordingState.isRecording && !recordingState.isPaused && gpsStatusText == "GPS grabando"
+    val gpsStatusTint = when {
+        recordingState.isPaused -> scheme.onSurfaceVariant
+        gpsStatus == GpsSignalStatus.GOOD || gpsStatus == GpsSignalStatus.RECOVERED -> semantic.onSuccessContainer
+        gpsStatus == GpsSignalStatus.WEAK -> SpeedLimitAmber
+        gpsStatus == GpsSignalStatus.NO_SIGNAL || gpsStatus == GpsSignalStatus.LOCATION_OFF || gpsStatus == GpsSignalStatus.NO_PERMISSION -> SpeedLimitRed
+        else -> scheme.primary
+    }
+    val gpsIconBg = when {
+        recordingState.isPaused -> scheme.surfaceContainerHigh
+        gpsStatus == GpsSignalStatus.GOOD || gpsStatus == GpsSignalStatus.RECOVERED -> semantic.successContainer
+        gpsStatus == GpsSignalStatus.WEAK -> SpeedLimitAmber.copy(alpha = 0.18f)
+        gpsStatus == GpsSignalStatus.NO_SIGNAL || gpsStatus == GpsSignalStatus.LOCATION_OFF || gpsStatus == GpsSignalStatus.NO_PERMISSION -> SpeedLimitRed.copy(alpha = 0.18f)
+        else -> scheme.surfaceContainerHigh
+    }
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .background(scheme.background)
             .testTag("grabando_screen"),
         contentAlignment = Alignment.TopCenter
     ) {
+        // Prioriza velocidad y controles de viaje en pantallas chicas; botones de música 64 dp en 6.1" y 72 dp en 6.7"-6.9"
+        val isTallPhone = maxHeight >= 830.dp
+        val mediaButtonHeight = if (isTallPhone) 72.dp else 64.dp
+        val sectionGap = if (isTallPhone) 12.dp else 8.dp
+
         Column(
             modifier = Modifier
                 .widthIn(max = 620.dp)
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+                .padding(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(sectionGap),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Encabezado fijo: únicamente "Ruta" + estado sutil GPS y botón "Minimizar" (sin menú ⋮)
+            // Encabezado fijo: únicamente "Ruta" + estado exacto de GPS y botón "Minimizar"
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -830,14 +878,18 @@ fun GrabandoCockpitContent(
                 ) {
                     Surface(
                         shape = CircleShape,
-                        color = if (gpsActive) semantic.successContainer else scheme.surfaceContainerHigh,
+                        color = gpsIconBg,
                         modifier = Modifier.size(38.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                imageVector = Icons.Rounded.GpsFixed,
+                                imageVector = when (gpsStatus) {
+                                    GpsSignalStatus.NO_SIGNAL, GpsSignalStatus.LOCATION_OFF, GpsSignalStatus.NO_PERMISSION -> Icons.Rounded.GpsOff
+                                    GpsSignalStatus.WEAK, GpsSignalStatus.SEARCHING -> Icons.Rounded.GpsNotFixed
+                                    else -> Icons.Rounded.GpsFixed
+                                },
                                 contentDescription = null,
-                                tint = if (gpsActive) semantic.onSuccessContainer else scheme.primary,
+                                tint = gpsStatusTint,
                                 modifier = Modifier.size(19.dp)
                             )
                         }
@@ -851,8 +903,8 @@ fun GrabandoCockpitContent(
                         )
                         Text(
                             text = gpsStatusText,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (gpsActive) semantic.onSuccessContainer else scheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = gpsStatusTint,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.testTag("grabando_gps_status")
@@ -901,36 +953,42 @@ fun GrabandoCockpitContent(
             ) {
                 when (speedometerStyle) {
                     SpeedometerStyle.ARCO -> GlowingSpeedometer(
-                        speedKmh = animatedSpeed.toDouble(),
+                        speedKmh = speedToShow,
                         maxSpeedKmh = maxKmh,
                         speedLimitKmh = cleanLimit,
+                        gpsStatus = gpsStatus,
                         isPaused = recordingState.isPaused,
                         isIdle = !recordingState.isRecording,
-                        modifier = Modifier.size(minOf(maxWidth, maxHeight).coerceIn(190.dp, 340.dp))
+                        modifier = Modifier.size(minOf(maxWidth, maxHeight).coerceIn(176.dp, 330.dp))
                     )
                     SpeedometerStyle.AGUJA -> NeedleSpeedometer(
-                        speedKmh = animatedSpeed.toDouble(),
+                        speedKmh = speedToShow,
                         maxSpeedKmh = maxKmh,
                         speedLimitKmh = cleanLimit,
+                        gpsStatus = gpsStatus,
                         isPaused = recordingState.isPaused,
                         isIdle = !recordingState.isRecording,
-                        modifier = Modifier.size(minOf(maxWidth, maxHeight).coerceIn(190.dp, 340.dp))
+                        modifier = Modifier.size(minOf(maxWidth, maxHeight).coerceIn(176.dp, 330.dp))
                     )
                     SpeedometerStyle.DIGITAL -> DigitalSpeedometer(
-                        speedKmh = animatedSpeed.toDouble(),
+                        speedKmh = speedToShow,
                         maxSpeedKmh = maxKmh,
                         speedLimitKmh = cleanLimit,
+                        gpsStatus = gpsStatus,
                         isPaused = recordingState.isPaused,
                         isIdle = !recordingState.isRecording,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxSize()
                     )
                 }
             }
 
-            // 1. Cápsula de música con salida Bluetooth integrada
-            RiderMediaCapsule(previewState = mediaPreviewState)
+            // 1. Reproductor de música grande Material 3 Expressive con Bluetooth y barra ondulada
+            RiderMediaCapsule(
+                buttonHeight = mediaButtonHeight,
+                previewState = mediaPreviewState
+            )
 
-            // 2. Tarjetas Distancia y Tiempo lado a lado (misma altura, números tabulares)
+            // 2. Tarjetas Distancia (2 decimales) y Tiempo lado a lado
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -939,7 +997,7 @@ fun GrabandoCockpitContent(
             ) {
                 CockpitMetricBlock(
                     label = "Distancia",
-                    value = Formatters.km(recordingState.distanceKm),
+                    value = Formatters.kmPrecise(recordingState.distanceKm),
                     icon = Icons.Rounded.Route,
                     modifier = Modifier
                         .weight(1f)
@@ -955,7 +1013,7 @@ fun GrabandoCockpitContent(
                 )
             }
 
-            // 3. Botones Pausar (píldora sólida #A8C7FA, texto oscuro) y Finalizar (píldora oscura con icono cuadrado rojo)
+            // 3. Botones Pausar (píldora sólida #A8C7FA) y Finalizar (píldora oscura con icono cuadrado rojo)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1034,6 +1092,95 @@ fun GrabandoCockpitContent(
             }
         }
     }
+}
+
+/**
+ * Guardia de inactividad segura (Punto 7):
+ * Solo aparece tras inactividad prolongada con GPS bueno sostenido. Nunca borra ni auto-termina.
+ */
+@Composable
+internal fun InactivityGuardDialog(
+    onSaveAndFinish: () -> Unit,
+    onKeepRecording: () -> Unit,
+    onSnooze10Min: () -> Unit
+) {
+    val scheme = MaterialTheme.colorScheme
+    AlertDialog(
+        onDismissRequest = onKeepRecording,
+        containerColor = scheme.surfaceContainerHigh,
+        shape = RoundedCornerShape(28.dp),
+        modifier = Modifier.testTag("inactivity_guard_dialog"),
+        title = {
+            Text(
+                text = "¿Sigues en ruta?",
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                color = scheme.onSurface
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = "Llevas varios minutos detenido con buena señal GPS. Tu recorrido sigue seguro y nunca se borrará automáticamente.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = scheme.onSurfaceVariant
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Surface(
+                        shape = CircleShape,
+                        color = scheme.primary,
+                        onClick = onSaveAndFinish,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(54.dp)
+                            .testTag("inactivity_save_finish")
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = "Guardar y terminar",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = scheme.onPrimary
+                            )
+                        }
+                    }
+                    Surface(
+                        shape = CircleShape,
+                        color = scheme.surfaceContainer,
+                        onClick = onKeepRecording,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
+                            .testTag("inactivity_keep_recording")
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = "Seguir grabando",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = scheme.onSurface
+                            )
+                        }
+                    }
+                    Surface(
+                        shape = CircleShape,
+                        color = Color.Transparent,
+                        onClick = onSnooze10Min,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("inactivity_snooze_10m")
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = "Recordarme en 10 minutos",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = scheme.primary
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {}
+    )
 }
 
 @Composable
@@ -1228,7 +1375,7 @@ private fun TripVisualCard(
                     ) {
                         TripMetricChip(
                             icon = Icons.Rounded.Route,
-                            value = Formatters.km(trip.distanceKm),
+                            value = Formatters.kmPrecise(trip.distanceKm),
                             caption = "Distancia",
                             modifier = Modifier.weight(1f)
                         )
@@ -1317,7 +1464,6 @@ private fun TripMetricChip(
     }
 }
 
-/** Square rounded route preview: lightweight vector path when GPS points exist, or clean tonal route icon. */
 @Composable
 private fun TripRouteThumbnail(
     pointsJson: String,
@@ -1381,9 +1527,7 @@ private fun TripRouteThumbnail(
                 firstPt?.let {
                     drawCircle(color = semantic.onSuccessContainer, radius = 3.8.dp.toPx(), center = it)
                 }
-                lastPt?.let {
-                    drawCircle(color = scheme.primary, radius = 4.dp.toPx(), center = it)
-                }
+                drawCircle(color = scheme.primary, radius = 4.dp.toPx(), center = lastPt)
             }
         } else {
             Icon(
@@ -1412,8 +1556,8 @@ private fun CockpitMetricBlock(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+                .padding(horizontal = 14.dp, vertical = 9.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
@@ -1442,15 +1586,46 @@ private fun CockpitMetricBlock(
     }
 }
 
+@Composable
+private fun GpsStatusInlineChip(
+    status: GpsSignalStatus,
+    modifier: Modifier = Modifier
+) {
+    val scheme = MaterialTheme.colorScheme
+    val semantic = LocalNxSemanticColors.current
+    val (bg, fg) = when (status) {
+        GpsSignalStatus.RECOVERED -> semantic.successContainer to semantic.onSuccessContainer
+        GpsSignalStatus.WEAK -> SpeedLimitAmber.copy(alpha = 0.18f) to SpeedLimitAmber
+        GpsSignalStatus.NO_SIGNAL, GpsSignalStatus.LOCATION_OFF, GpsSignalStatus.NO_PERMISSION ->
+            SpeedLimitRed.copy(alpha = 0.18f) to SpeedLimitRed
+        else -> scheme.surfaceContainerHigh to scheme.onSurfaceVariant
+    }
+    Surface(
+        shape = CircleShape,
+        color = bg,
+        modifier = modifier.testTag("speedometer_gps_badge")
+    ) {
+        Text(
+            text = status.label,
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = fg,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+        )
+    }
+}
+
 /**
  * Estilo 1 — Arco: arco progresivo iluminado en `#A8C7FA` (ámbar/rojo si supera el límite),
- * escala numérica legible cada 20 km/h, número grande al centro, sin aguja.
+ * escala numérica legible cada 20 km/h, sin aguja.
+ * Si la velocidad no es confiable (`speedKmh == null`), muestra `"--"` y no ilumina arco falso.
  */
 @Composable
 private fun GlowingSpeedometer(
-    speedKmh: Double,
+    speedKmh: Double?,
     maxSpeedKmh: Int,
     speedLimitKmh: Int,
+    gpsStatus: GpsSignalStatus,
     isPaused: Boolean,
     isIdle: Boolean = false,
     modifier: Modifier = Modifier
@@ -1458,7 +1633,7 @@ private fun GlowingSpeedometer(
     val scheme = MaterialTheme.colorScheme
     val density = LocalDensity.current
     val maxVal = maxSpeedKmh.toDouble().coerceAtLeast(100.0)
-    val clamped = speedKmh.coerceIn(0.0, maxVal)
+    val clamped = speedKmh?.coerceIn(0.0, maxVal)
     val currentColor by animateColorAsState(
         targetValue = speedAccentColor(
             speedKmh = speedKmh,
@@ -1466,7 +1641,8 @@ private fun GlowingSpeedometer(
             normalColor = scheme.primary,
             pausedColor = scheme.onSurfaceVariant,
             isPaused = isPaused,
-            isIdle = isIdle
+            isIdle = isIdle,
+            gpsStatus = gpsStatus
         ),
         label = "arcoAccentColor"
     )
@@ -1481,25 +1657,24 @@ private fun GlowingSpeedometer(
         contentAlignment = Alignment.Center
     ) {
         val dialDp = minOf(maxWidth, maxHeight)
-        val numberSp = (dialDp.value * 0.255f).coerceIn(52f, 82f).sp
+        val numberSp = (dialDp.value * 0.255f).coerceIn(48f, 80f).sp
         val unitSp = (dialDp.value * 0.056f).coerceIn(13f, 18f).sp
         val scaleTextPx = with(density) { (dialDp.value * 0.042f).coerceIn(10f, 13f).dp.toPx() }
 
         Canvas(modifier = Modifier.fillMaxSize()) {
             val center = Offset(size.width / 2f, size.height / 2f)
-            val stroke = (size.minDimension * 0.062f).coerceIn(12.dp.toPx(), 20.dp.toPx())
+            val stroke = (size.minDimension * 0.062f).coerceIn(11.dp.toPx(), 19.dp.toPx())
             val pad = 8.dp.toPx()
             val inset = pad + stroke / 2f
             val arcSize = Size(size.width - inset * 2f, size.height - inset * 2f)
             val topLeft = Offset(inset, inset)
             val radius = arcSize.width / 2f
 
-            // Brillo radial sutil del arco activo
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        currentColor.copy(alpha = if (isPaused) 0.06f else 0.18f),
-                        currentColor.copy(alpha = if (isPaused) 0.02f else 0.05f),
+                        currentColor.copy(alpha = if (isPaused || clamped == null) 0.06f else 0.18f),
+                        currentColor.copy(alpha = if (isPaused || clamped == null) 0.02f else 0.05f),
                         Color.Transparent
                     ),
                     center = center,
@@ -1509,7 +1684,6 @@ private fun GlowingSpeedometer(
                 center = center
             )
 
-            // Pista base (270°)
             drawArc(
                 color = trackColor,
                 startAngle = 135f,
@@ -1520,27 +1694,29 @@ private fun GlowingSpeedometer(
                 style = Stroke(width = stroke, cap = StrokeCap.Round)
             )
 
-            // Arco iluminado progresivo
-            val sweep = (270f * (clamped / maxVal).toFloat()).coerceIn(0f, 270f)
-            if (sweep > 0.5f) {
-                drawArc(
-                    color = currentColor.copy(alpha = if (isPaused) 0.06f else 0.22f),
-                    startAngle = 135f,
-                    sweepAngle = sweep,
-                    useCenter = false,
-                    topLeft = topLeft,
-                    size = arcSize,
-                    style = Stroke(width = stroke + 9.dp.toPx(), cap = StrokeCap.Round)
-                )
-                drawArc(
-                    color = currentColor,
-                    startAngle = 135f,
-                    sweepAngle = sweep,
-                    useCenter = false,
-                    topLeft = topLeft,
-                    size = arcSize,
-                    style = Stroke(width = stroke, cap = StrokeCap.Round)
-                )
+            // Solo dibujar arco activo cuando hay velocidad confiable (nunca fingir 0 ni congelar)
+            if (clamped != null) {
+                val sweep = (270f * (clamped / maxVal).toFloat()).coerceIn(0f, 270f)
+                if (sweep > 0.5f) {
+                    drawArc(
+                        color = currentColor.copy(alpha = if (isPaused) 0.06f else 0.22f),
+                        startAngle = 135f,
+                        sweepAngle = sweep,
+                        useCenter = false,
+                        topLeft = topLeft,
+                        size = arcSize,
+                        style = Stroke(width = stroke + 9.dp.toPx(), cap = StrokeCap.Round)
+                    )
+                    drawArc(
+                        color = currentColor,
+                        startAngle = 135f,
+                        sweepAngle = sweep,
+                        useCenter = false,
+                        topLeft = topLeft,
+                        size = arcSize,
+                        style = Stroke(width = stroke, cap = StrokeCap.Round)
+                    )
+                }
             }
 
             fun pointAt(speed: Double, r: Float): Offset {
@@ -1560,7 +1736,6 @@ private fun GlowingSpeedometer(
             val fm = textPaint.fontMetrics
             val textBaselineOffset = -(fm.ascent + fm.descent) / 2f
 
-            // Marcas cada 20 km/h y números legibles sobre la escala
             var mark = 0
             while (mark <= maxSpeedKmh) {
                 val tickOuter = radius - stroke * 0.62f
@@ -1585,7 +1760,6 @@ private fun GlowingSpeedometer(
                 mark += 20
             }
 
-            // Marca discreta del límite de velocidad configurado
             if (speedLimitKmh in 20 until maxSpeedKmh) {
                 drawLine(
                     color = limitTickColor,
@@ -1599,14 +1773,15 @@ private fun GlowingSpeedometer(
 
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
-                text = "${speedKmh.toInt()}",
+                text = speedKmh?.let { "${it.toInt()}" } ?: "--",
                 style = MaterialTheme.typography.displayLarge.copy(
                     fontSize = numberSp,
-                    lineHeight = (numberSp.value * 1.04f).sp,
+                    lineHeight = (numberSp.value * 1.02f).sp,
                     fontWeight = FontWeight.Bold
                 ).tabular(),
                 color = if (isPaused || isIdle) scheme.onSurface else currentColor,
-                maxLines = 1
+                maxLines = 1,
+                modifier = Modifier.testTag("speedometer_value_text")
             )
             Text(
                 text = "km/h",
@@ -1614,19 +1789,25 @@ private fun GlowingSpeedometer(
                 color = scheme.onSurfaceVariant,
                 maxLines = 1
             )
+            if (gpsStatus.shouldShowBannerInUi && !isPaused) {
+                Spacer(Modifier.height(4.dp))
+                GpsStatusInlineChip(status = gpsStatus)
+            }
         }
     }
 }
 
 /**
- * Estilo 2 — Aguja: dial con números visibles cada 20 km/h, aguja animada con leve brillo,
- * segmento activo del arco y lectura digital limpia debajo del pivote.
+ * Estilo 2 — Aguja: dial con números visibles cada 20 km/h, aguja animada con leve brillo
+ * y segmento activo. Si la velocidad no es confiable (`speedKmh == null`), oculta la aguja
+ * para no fingir 0 km/h y muestra `"--"` + estado GPS.
  */
 @Composable
 private fun NeedleSpeedometer(
-    speedKmh: Double,
+    speedKmh: Double?,
     maxSpeedKmh: Int,
     speedLimitKmh: Int,
+    gpsStatus: GpsSignalStatus,
     isPaused: Boolean,
     isIdle: Boolean = false,
     modifier: Modifier = Modifier
@@ -1634,7 +1815,7 @@ private fun NeedleSpeedometer(
     val scheme = MaterialTheme.colorScheme
     val density = LocalDensity.current
     val maxVal = maxSpeedKmh.toDouble().coerceAtLeast(100.0)
-    val clamped = speedKmh.coerceIn(0.0, maxVal)
+    val clamped = speedKmh?.coerceIn(0.0, maxVal)
     val needleColor by animateColorAsState(
         targetValue = speedAccentColor(
             speedKmh = speedKmh,
@@ -1642,7 +1823,8 @@ private fun NeedleSpeedometer(
             normalColor = scheme.primary,
             pausedColor = scheme.onSurfaceVariant,
             isPaused = isPaused,
-            isIdle = isIdle
+            isIdle = isIdle,
+            gpsStatus = gpsStatus
         ),
         label = "needleAccentColor"
     )
@@ -1659,20 +1841,19 @@ private fun NeedleSpeedometer(
         contentAlignment = Alignment.Center
     ) {
         val dialDp = minOf(maxWidth, maxHeight)
-        val readoutSp = (dialDp.value * 0.135f).coerceIn(28f, 40f).sp
+        val readoutSp = (dialDp.value * 0.135f).coerceIn(26f, 38f).sp
         val scaleTextPx = with(density) { (dialDp.value * 0.044f).coerceIn(10f, 13.5f).dp.toPx() }
 
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val center = Offset(size.width / 2f, size.height * 0.52f)
+            val center = Offset(size.width / 2f, size.height * 0.50f)
             val stroke = (size.minDimension * 0.045f).coerceIn(9.dp.toPx(), 14.dp.toPx())
-            val radius = (size.minDimension * 0.44f)
+            val radius = (size.minDimension * 0.43f)
             val arcTopLeft = Offset(center.x - radius, center.y - radius)
             val arcSize = Size(radius * 2f, radius * 2f)
 
             val startDeg = 145f
             val sweepTotal = 250f
 
-            // Arco base (250°)
             drawArc(
                 color = trackColor,
                 startAngle = startDeg,
@@ -1683,26 +1864,27 @@ private fun NeedleSpeedometer(
                 style = Stroke(width = stroke, cap = StrokeCap.Round)
             )
 
-            // Segmento activo iluminado
-            val activeSweep = (sweepTotal * (clamped / maxVal).toFloat()).coerceIn(0f, sweepTotal)
-            if (activeSweep > 0.5f) {
-                drawArc(
-                    color = needleColor.copy(alpha = if (isPaused) 0.14f else 0.34f),
-                    startAngle = startDeg,
-                    sweepAngle = activeSweep,
-                    useCenter = false,
-                    topLeft = arcTopLeft,
-                    size = arcSize,
-                    style = Stroke(width = stroke, cap = StrokeCap.Round)
-                )
-            }
-
             fun pointAt(speed: Double, r: Float): Offset {
                 val angle = Math.toRadians(startDeg.toDouble() + sweepTotal.toDouble() * (speed.coerceIn(0.0, maxVal) / maxVal))
                 return Offset(
                     center.x + (cos(angle) * r).toFloat(),
                     center.y + (sin(angle) * r).toFloat()
                 )
+            }
+
+            if (clamped != null) {
+                val activeSweep = (sweepTotal * (clamped / maxVal).toFloat()).coerceIn(0f, sweepTotal)
+                if (activeSweep > 0.5f) {
+                    drawArc(
+                        color = needleColor.copy(alpha = if (isPaused) 0.14f else 0.34f),
+                        startAngle = startDeg,
+                        sweepAngle = activeSweep,
+                        useCenter = false,
+                        topLeft = arcTopLeft,
+                        size = arcSize,
+                        style = Stroke(width = stroke, cap = StrokeCap.Round)
+                    )
+                }
             }
 
             val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -1714,7 +1896,6 @@ private fun NeedleSpeedometer(
             val fm = textPaint.fontMetrics
             val textBaselineOffset = -(fm.ascent + fm.descent) / 2f
 
-            // Marcas cada 20 km/h + números visibles sobre el dial
             var mark = 0
             while (mark <= maxSpeedKmh) {
                 val isMajor = mark % labelStep == 0
@@ -1739,7 +1920,6 @@ private fun NeedleSpeedometer(
                 mark += 20
             }
 
-            // Marca del límite configurado
             if (speedLimitKmh in 20 until maxSpeedKmh) {
                 drawLine(
                     color = limitTickColor,
@@ -1750,72 +1930,84 @@ private fun NeedleSpeedometer(
                 )
             }
 
-            // Aguja animada con leve brillo
-            val needleLen = radius - stroke * 0.9f
-            val tip = pointAt(clamped, needleLen)
-            drawLine(
-                color = needleColor.copy(alpha = if (isPaused) 0.10f else 0.28f),
-                start = center,
-                end = tip,
-                strokeWidth = 10.dp.toPx(),
-                cap = StrokeCap.Round
-            )
-            drawLine(
-                color = needleColor,
-                start = center,
-                end = tip,
-                strokeWidth = 4.5.dp.toPx(),
-                cap = StrokeCap.Round
-            )
+            // Aguja visible SOLO con velocidad confiable (nunca finge 0 con GPS débil o perdido)
+            if (clamped != null) {
+                val needleLen = radius - stroke * 0.9f
+                val tip = pointAt(clamped, needleLen)
+                drawLine(
+                    color = needleColor.copy(alpha = if (isPaused) 0.10f else 0.28f),
+                    start = center,
+                    end = tip,
+                    strokeWidth = 10.dp.toPx(),
+                    cap = StrokeCap.Round
+                )
+                drawLine(
+                    color = needleColor,
+                    start = center,
+                    end = tip,
+                    strokeWidth = 4.5.dp.toPx(),
+                    cap = StrokeCap.Round
+                )
+            }
 
-            // Pivote central limpio
             drawCircle(color = pivotBg, radius = 12.dp.toPx(), center = center)
-            drawCircle(color = needleColor, radius = 5.5.dp.toPx(), center = center)
+            drawCircle(color = needleColor.copy(alpha = if (clamped != null) 1f else 0.45f), radius = 5.5.dp.toPx(), center = center)
         }
 
-        // Lectura digital compacta en la abertura inferior del dial
-        Row(
+        Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = (dialDp * 0.08f).coerceAtLeast(10.dp)),
-            verticalAlignment = Alignment.Bottom,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                .padding(bottom = (dialDp * 0.04f).coerceAtLeast(4.dp)),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            Text(
-                text = "${speedKmh.toInt()}",
-                style = MaterialTheme.typography.headlineLarge.copy(
-                    fontSize = readoutSp,
-                    fontWeight = FontWeight.Bold
-                ).tabular(),
-                color = if (isPaused || isIdle) scheme.onSurface else needleColor,
-                maxLines = 1
-            )
-            Text(
-                text = "km/h",
-                style = MaterialTheme.typography.labelLarge,
-                color = scheme.onSurfaceVariant,
-                modifier = Modifier.padding(bottom = 5.dp),
-                maxLines = 1
-            )
+            Row(
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Text(
+                    text = speedKmh?.let { "${it.toInt()}" } ?: "--",
+                    style = MaterialTheme.typography.headlineLarge.copy(
+                        fontSize = readoutSp,
+                        fontWeight = FontWeight.Bold
+                    ).tabular(),
+                    color = if (isPaused || isIdle) scheme.onSurface else needleColor,
+                    maxLines = 1,
+                    modifier = Modifier.testTag("speedometer_value_text")
+                )
+                Text(
+                    text = "km/h",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = scheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 4.dp),
+                    maxLines = 1
+                )
+            }
+            if (gpsStatus.shouldShowBannerInUi && !isPaused) {
+                GpsStatusInlineChip(status = gpsStatus)
+            }
         }
     }
 }
 
 /**
- * Estilo 3 — Digital: número gigante tipo tablero + barra horizontal de progreso limpia.
+ * Estilo 3 — Digital protagonista (Punto 6):
+ * Número gigante ultra-legible de reojo aprovechando el espacio vertical disponible,
+ * barra de contexto limpia con marca de límite y `"--"` + estado GPS cuando la señal no es confiable.
  */
 @Composable
 private fun DigitalSpeedometer(
-    speedKmh: Double,
+    speedKmh: Double?,
     maxSpeedKmh: Int,
     speedLimitKmh: Int,
+    gpsStatus: GpsSignalStatus,
     isPaused: Boolean,
     isIdle: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val scheme = MaterialTheme.colorScheme
     val maxVal = maxSpeedKmh.toDouble().coerceAtLeast(100.0)
-    val frac = (speedKmh / maxVal).toFloat().coerceIn(0f, 1f)
+    val frac = if (speedKmh != null) (speedKmh / maxVal).toFloat().coerceIn(0f, 1f) else 0f
     val limitFrac = (speedLimitKmh.toDouble() / maxVal).toFloat().coerceIn(0.05f, 0.95f)
     val accentColor by animateColorAsState(
         targetValue = speedAccentColor(
@@ -1824,86 +2016,115 @@ private fun DigitalSpeedometer(
             normalColor = scheme.primary,
             pausedColor = scheme.onSurfaceVariant,
             isPaused = isPaused,
-            isIdle = isIdle
+            isIdle = isIdle,
+            gpsStatus = gpsStatus
         ),
         label = "digitalSpeedColor"
     )
 
-    Column(
+    BoxWithConstraints(
         modifier = modifier
-            .padding(horizontal = 8.dp)
+            .padding(horizontal = 4.dp)
             .testTag("speedometer_digital"),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+        contentAlignment = Alignment.Center
     ) {
-        Text(
-            text = "${speedKmh.toInt()}",
-            style = MaterialTheme.typography.displayLarge.copy(
-                fontSize = 104.sp,
-                lineHeight = 106.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = (-3).sp
-            ).tabular(),
-            color = if (isPaused || isIdle) scheme.onSurface else accentColor,
-            maxLines = 1
-        )
-        Text(
-            text = "km/h",
-            style = MaterialTheme.typography.titleMedium,
-            color = scheme.onSurfaceVariant,
-            maxLines = 1
-        )
-        Spacer(Modifier.height(18.dp))
-        // Barra de progreso horizontal limpia con marca discreta del límite
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(10.dp)
-                .clip(CircleShape)
-                .background(scheme.surfaceContainerHigh)
+        val availHeight = maxHeight
+        // Escala el número digital para ser protagonista real sin dejar media pantalla vacía ni desbordar
+        val heroNumberSp = (availHeight.value * 0.46f).coerceIn(104f, 148f).sp
+
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
         ) {
+            Text(
+                text = speedKmh?.let { "${it.toInt()}" } ?: "--",
+                style = MaterialTheme.typography.displayLarge.copy(
+                    fontSize = heroNumberSp,
+                    lineHeight = (heroNumberSp.value * 0.98f).sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-4).sp
+                ).tabular(),
+                color = if (isPaused || isIdle) scheme.onSurface else accentColor,
+                maxLines = 1,
+                modifier = Modifier.testTag("speedometer_value_text")
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "km/h",
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Medium),
+                    color = scheme.onSurfaceVariant,
+                    maxLines = 1
+                )
+                if (gpsStatus.shouldShowBannerInUi && !isPaused) {
+                    GpsStatusInlineChip(status = gpsStatus)
+                }
+            }
+
+            Spacer(Modifier.height((availHeight * 0.08f).coerceIn(10.dp, 24.dp)))
+
+            // Barra de contexto horizontal limpia (vacía si GPS no confiable; nunca finge 0)
             Box(
                 modifier = Modifier
-                    .fillMaxWidth(frac)
+                    .fillMaxWidth()
                     .height(10.dp)
                     .clip(CircleShape)
-                    .background(accentColor)
-            )
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val x = size.width * limitFrac
-                drawLine(
-                    color = SpeedLimitRed.copy(alpha = 0.72f),
-                    start = Offset(x, 0f),
-                    end = Offset(x, size.height),
-                    strokeWidth = 2.dp.toPx()
-                )
+                    .background(scheme.surfaceContainerHigh)
+            ) {
+                if (speedKmh != null && frac > 0f) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(frac)
+                            .height(10.dp)
+                            .clip(CircleShape)
+                            .background(accentColor)
+                    )
+                }
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val x = size.width * limitFrac
+                    drawLine(
+                        color = SpeedLimitRed.copy(alpha = 0.72f),
+                        start = Offset(x, 0f),
+                        end = Offset(x, size.height),
+                        strokeWidth = 2.dp.toPx()
+                    )
+                }
             }
-        }
-        Spacer(Modifier.height(6.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text("0", style = MaterialTheme.typography.labelSmall.tabular(), color = scheme.onSurfaceVariant)
-            Text("${maxSpeedKmh / 2}", style = MaterialTheme.typography.labelSmall.tabular(), color = scheme.onSurfaceVariant)
-            Text("$maxSpeedKmh", style = MaterialTheme.typography.labelSmall.tabular(), color = scheme.onSurfaceVariant)
+            Spacer(Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("0", style = MaterialTheme.typography.labelSmall.tabular(), color = scheme.onSurfaceVariant)
+                Text("Límite $speedLimitKmh", style = MaterialTheme.typography.labelSmall.tabular(), color = scheme.onSurfaceVariant)
+                Text("$maxSpeedKmh km/h", style = MaterialTheme.typography.labelSmall.tabular(), color = scheme.onSurfaceVariant)
+            }
         }
     }
 }
 
 // ---------------------------------------------------------------------------
-// Previews de verificación en 6.1" (360x780 dp) y 6.9" (412x915 dp), fontScale 1.0 y 1.15
+// Previews de verificación 1.9.2 en 6.1" (360x780 dp) y 6.9" (412x915 dp)
 // ---------------------------------------------------------------------------
 
-private fun sampleRecordingState(speed: Double = 64.0) = LiveRecordingState(
+private fun sampleRecordingState(
+    speed: Double = 64.0,
+    gpsStatus: GpsSignalStatus = GpsSignalStatus.GOOD,
+    speedReliable: Boolean = true
+) = LiveRecordingState(
     isRecording = true,
     isPaused = false,
     currentSpeedKmh = speed,
-    distanceKm = 18.4,
+    isSpeedReliable = speedReliable,
+    gpsStatus = gpsStatus,
+    distanceKm = 18.42,
     elapsedSeconds = 1520L
 )
 
-private fun sampleMediaPreview() = RiderMediaPreviewState(
+private fun sampleMediaPreview(connected: Boolean = true) = RiderMediaPreviewState(
     snapshot = MediaPlaybackSnapshot(
         title = "Midnight City",
         artist = "M83",
@@ -1913,76 +2134,94 @@ private fun sampleMediaPreview() = RiderMediaPreviewState(
         durationMs = 243_000L,
         listenerEnabled = true
     ),
-    connectedBtName = "Cardo Packtalk"
+    connectedBtName = if (connected) "Cardo Packtalk" else null,
+    favoriteBtName = "Intercom Casco"
 )
 
-@Preview(name = "Grabando 6.1\" Arco 1.0x", widthDp = 360, heightDp = 780, fontScale = 1.0f, showBackground = true)
+@Preview(name = "Grabando Digital Movimiento 6.1\"", widthDp = 360, heightDp = 780, fontScale = 1.0f, showBackground = true)
 @Composable
-private fun GrabandoPreview_61_Arco_100() {
+private fun GrabandoPreview_Digital_Moving_61() {
     BikerlyTheme(darkTheme = true, dynamicColor = false, oledBlack = true) {
         GrabandoCockpitContent(
-            recordingState = sampleRecordingState(58.0),
-            speedometerStyle = SpeedometerStyle.ARCO,
-            speedometerMaxKmh = 160,
-            speedLimitKmh = 70,
-            onMinimize = {},
-            onTogglePause = {},
-            onRequestFinish = {},
-            mediaPreviewState = sampleMediaPreview()
-        )
-    }
-}
-
-@Preview(name = "Grabando 6.1\" Aguja 1.15x", widthDp = 360, heightDp = 780, fontScale = 1.15f, showBackground = true)
-@Composable
-private fun GrabandoPreview_61_Aguja_115() {
-    BikerlyTheme(darkTheme = true, dynamicColor = false, oledBlack = true) {
-        GrabandoCockpitContent(
-            recordingState = sampleRecordingState(84.0),
-            speedometerStyle = SpeedometerStyle.AGUJA,
-            speedometerMaxKmh = 160,
-            speedLimitKmh = 70,
-            onMinimize = {},
-            onTogglePause = {},
-            onRequestFinish = {},
-            mediaPreviewState = RiderMediaPreviewState(
-                snapshot = MediaPlaybackSnapshot(isPlaying = true, hasActiveSession = true, listenerEnabled = false),
-                favoriteBtName = "Intercom Casco"
-            )
-        )
-    }
-}
-
-@Preview(name = "Grabando 6.9\" Digital 1.0x", widthDp = 412, heightDp = 915, fontScale = 1.0f, showBackground = true)
-@Composable
-private fun GrabandoPreview_69_Digital_100() {
-    BikerlyTheme(darkTheme = true, dynamicColor = false, oledBlack = true) {
-        GrabandoCockpitContent(
-            recordingState = sampleRecordingState(76.0),
+            recordingState = sampleRecordingState(58.0, GpsSignalStatus.GOOD, true),
             speedometerStyle = SpeedometerStyle.DIGITAL,
             speedometerMaxKmh = 160,
             speedLimitKmh = 70,
             onMinimize = {},
             onTogglePause = {},
             onRequestFinish = {},
-            mediaPreviewState = sampleMediaPreview()
+            mediaPreviewState = sampleMediaPreview(connected = true)
         )
     }
 }
 
-@Preview(name = "Grabando 6.9\" Arco 1.15x", widthDp = 412, heightDp = 915, fontScale = 1.15f, showBackground = true)
+@Preview(name = "Grabando Digital GPS Débil 6.1\"", widthDp = 360, heightDp = 780, fontScale = 1.15f, showBackground = true)
 @Composable
-private fun GrabandoPreview_69_Arco_115() {
+private fun GrabandoPreview_Digital_Weak_61() {
     BikerlyTheme(darkTheme = true, dynamicColor = false, oledBlack = true) {
         GrabandoCockpitContent(
-            recordingState = sampleRecordingState(62.0),
+            recordingState = sampleRecordingState(0.0, GpsSignalStatus.WEAK, false),
+            speedometerStyle = SpeedometerStyle.DIGITAL,
+            speedometerMaxKmh = 160,
+            speedLimitKmh = 70,
+            onMinimize = {},
+            onTogglePause = {},
+            onRequestFinish = {},
+            mediaPreviewState = sampleMediaPreview(connected = false)
+        )
+    }
+}
+
+@Preview(name = "Grabando Digital Sin Señal 6.9\"", widthDp = 412, heightDp = 915, fontScale = 1.0f, showBackground = true)
+@Composable
+private fun GrabandoPreview_Digital_NoSignal_69() {
+    BikerlyTheme(darkTheme = true, dynamicColor = false, oledBlack = true) {
+        GrabandoCockpitContent(
+            recordingState = sampleRecordingState(0.0, GpsSignalStatus.NO_SIGNAL, false),
+            speedometerStyle = SpeedometerStyle.DIGITAL,
+            speedometerMaxKmh = 160,
+            speedLimitKmh = 70,
+            onMinimize = {},
+            onTogglePause = {},
+            onRequestFinish = {},
+            mediaPreviewState = RiderMediaPreviewState(
+                snapshot = MediaPlaybackSnapshot(isPlaying = false, hasActiveSession = false, listenerEnabled = false),
+                favoriteBtName = "Intercom Casco"
+            )
+        )
+    }
+}
+
+@Preview(name = "Grabando Arco 6.9\" 1.15x", widthDp = 412, heightDp = 915, fontScale = 1.15f, showBackground = true)
+@Composable
+private fun GrabandoPreview_Arco_69() {
+    BikerlyTheme(darkTheme = true, dynamicColor = false, oledBlack = true) {
+        GrabandoCockpitContent(
+            recordingState = sampleRecordingState(62.0, GpsSignalStatus.GOOD, true),
             speedometerStyle = SpeedometerStyle.ARCO,
             speedometerMaxKmh = 160,
             speedLimitKmh = 70,
             onMinimize = {},
             onTogglePause = {},
             onRequestFinish = {},
-            mediaPreviewState = sampleMediaPreview()
+            mediaPreviewState = sampleMediaPreview(connected = true)
+        )
+    }
+}
+
+@Preview(name = "Grabando Aguja 6.1\" 1.0x", widthDp = 360, heightDp = 780, fontScale = 1.0f, showBackground = true)
+@Composable
+private fun GrabandoPreview_Aguja_61() {
+    BikerlyTheme(darkTheme = true, dynamicColor = false, oledBlack = true) {
+        GrabandoCockpitContent(
+            recordingState = sampleRecordingState(84.0, GpsSignalStatus.GOOD, true),
+            speedometerStyle = SpeedometerStyle.AGUJA,
+            speedometerMaxKmh = 160,
+            speedLimitKmh = 70,
+            onMinimize = {},
+            onTogglePause = {},
+            onRequestFinish = {},
+            mediaPreviewState = sampleMediaPreview(connected = false)
         )
     }
 }

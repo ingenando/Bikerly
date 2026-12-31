@@ -33,6 +33,12 @@ object Formatters {
             maximumFractionDigits = 2
         }
 
+    private val numberFmt2Fixed: NumberFormat
+        get() = NumberFormat.getNumberInstance(esMx).apply {
+            minimumFractionDigits = 2
+            maximumFractionDigits = 2
+        }
+
     private val numberFmt3: NumberFormat
         get() = NumberFormat.getNumberInstance(esMx).apply {
             minimumFractionDigits = 0
@@ -54,6 +60,32 @@ object Formatters {
     fun currencyWhole(amount: Double): String = currencyWholeFmt.format(amount)
 
     fun km(value: Double): String = "${numberFmt1.format(value)} km"
+
+    /** Distancia con dos decimales fijos (ej. `2.13 km`, `27.50 km`). */
+    fun kmPrecise(value: Double): String = "${numberFmt2Fixed.format(value)} km"
+
+    /** Diferencia con signo y dos decimales fijos (ej. `+0.80 km`, `-0.35 km`). */
+    fun signedKmPrecise(value: Double): String {
+        val sign = when {
+            value > 0.004 -> "+"
+            value < -0.004 -> "-"
+            else -> ""
+        }
+        return "$sign${numberFmt2Fixed.format(kotlin.math.abs(value))} km"
+    }
+
+    /** Tiempo de audio compacto `m:ss` (o `h:mm:ss` si excede 1 hora). */
+    fun mediaDuration(millis: Long): String {
+        val totalSec = (millis / 1000L).coerceAtLeast(0L)
+        val h = totalSec / 3600L
+        val m = (totalSec % 3600L) / 60L
+        val s = totalSec % 60L
+        return if (h > 0) {
+            String.format(Locale.US, "%d:%02d:%02d", h, m, s)
+        } else {
+            String.format(Locale.US, "%d:%02d", m, s)
+        }
+    }
 
     fun kmInt(value: Double): String = "${NumberFormat.getIntegerInstance(esMx).format(value.toLong())} km"
 
