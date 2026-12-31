@@ -6,6 +6,7 @@ import java.util.Locale
 import kotlin.math.asin
 import kotlin.math.cos
 import kotlin.math.pow
+import kotlin.math.roundToLong
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -25,8 +26,14 @@ data class AnalyzedTripMetrics(
     val totalTimeSeconds: Long,
     val movingTimeSeconds: Long,
     val stoppedTimeSeconds: Long,
+    val pausedTimeSeconds: Long = 0L,
+    val noReliableGpsSeconds: Long = 0L,
+    val unclassifiedTimeSeconds: Long = 0L,
     val stopCount: Int,
+    /** Velocidad promedio calculada sobre distancia GPS confiable / tiempo en movimiento. */
     val avgSpeedKmh: Double,
+    /** Ritmo global del viaje: distancia GPS confiable / tiempo total. */
+    val overallAvgSpeedKmh: Double = 0.0,
     val maxSpeedKmh: Double,
     val urbanDistanceKm: Double,
     val urbanTimeSeconds: Long,
@@ -39,17 +46,20 @@ data class AnalyzedTripMetrics(
     val rawDistanceKm: Double = distanceKm,
     val discardedDistanceKm: Double = 0.0,
     val discardReasons: Map<String, Int> = emptyMap(),
+    val rejectedPointCount: Int = 0,
+    val acceptedPointCount: Int = 0,
+    val gpsReliable: Boolean = true,
     val originLabel: String,
     val destinationLabel: String
 )
 
 object TripMetricsAnalyzer {
     private const val EARTH_RADIUS_KM = 6371.0
-    private const val STOP_SPEED_THRESHOLD_KMH = 3.5
+    private const val STOP_SPEED_THRESHOLD_KMH = GpsThresholds.STOP_SPEED_THRESHOLD_KMH
     private const val STOP_MIN_DURATION_SEC = 10L
     private const val URBAN_MAX_KMH = 50.0
     private const val HIGHWAY_MAX_KMH = 90.0
-    private const val MAX_CREDIBLE_SPEED_KMH = 220.0
+    private const val MAX_CREDIBLE_SPEED_KMH = GpsThresholds.ABSOLUTE_MAX_CREDIBLE_SPEED_KMH
 
     data class SegmentMetrics(
         val distanceKm: Double,
@@ -57,77 +67,197 @@ object TripMetricsAnalyzer {
         val derivedSpeedKmh: Double,
         val isMoving: Boolean,
         val isCredible: Boolean,
+        val isReliableGps: Boolean = isCredible,
         val reason: String
     )
 
     /**
-     * Time/speed/accuracy-aware segment classification.
-     *
-     * The old fixed "<18 m = drift" rule discarded valid 1-second points at
-     * about 60 km/h (16.7 m/s), zeroing live speed and losing roughly half
-     * the distance. Displacement is now judged against elapsed time, sensor
-     * speed and reported accuracy instead of an absolute distance.
+     * Clasificación de segmento consciente de precisión, velocidad implícita,
+     * aceleración física, huecos de señal y deriva detenido.
      */
-    fun analyzeSegment(prev: TripPoint, curr: TripPoint): SegmentMetrics {
+    fun analyzeSegment(
+        prev: TripPoint,
+        curr: TripPoint,
+        configuredMaxSpeedKmh: Int = 140,
+        prevSpeedKmh: Double? = null
+    ): SegmentMetrics {
         val dtMs = (curr.timestampMillis - prev.timestampMillis).coerceAtLeast(0L)
         val dtSec = dtMs / 1000.0
         val segKm = haversineKm(prev.latitude, prev.longitude, curr.latitude, curr.longitude)
-        if (dtSec <= 0.0) return SegmentMetrics(0.0, 0.0, 0.0, false, false, "intervalo_cero")
-        val derived = segKm / (dtSec / 3600.0)
-        val sensor = listOf(prev.speedKmh, curr.speedKmh)
-            .filter { it in 0.0..MAX_CREDIBLE_SPEED_KMH }
-            .average().takeIf { !it.isNaN() } ?: 0.0
-        if (derived > MAX_CREDIBLE_SPEED_KMH && segKm > 0.30) {
-            return SegmentMetrics(0.0, 0.0, derived, false, false, "salto_gps")
+        if (dtSec <= 0.0) {
+            return SegmentMetrics(0.0, 0.0, 0.0, isMoving = false, isCredible = false, isReliableGps = false, reason = "intervalo_cero")
         }
-        val accuracyM = listOfNotNull(prev.accuracyM, curr.accuracyM).maxOrNull()?.toDouble()
-        // Noise radius grows with poor accuracy, but never becomes the old
-        // blanket 18 m rejection for fast, consistent movement.
-        val noiseKm = ((accuracyM ?: 8.0).coerceIn(3.0, 35.0) * 0.55) / 1000.0
+
+        val speedCap = GpsThresholds.plausibleSpeedCapKmh(configuredMaxSpeedKmh)
+        val derived = segKm / (dtSec / 3600.0)
+
+        // 1. Precisión mala (> 25 m) -> segmento no confiable (no suma distancia ni contamina máxima)
+        val maxAcc = listOfNotNull(prev.accuracyM, curr.accuracyM).maxOrNull()
+        if (maxAcc != null && maxAcc > GpsThresholds.RELIABLE_ACCURACY_MAX_M) {
+            val reason = if (maxAcc > GpsThresholds.HARD_REJECT_ACCURACY_M) "precision_mala" else "precision_debil"
+            return SegmentMetrics(0.0, 0.0, derived, isMoving = false, isCredible = false, isReliableGps = false, reason = reason)
+        }
+
+        // 2. Hueco sin GPS confiable: pausa distancia para nunca inventar tramo recto del hueco.
+        // Para GPX/demo sin accuracyM permitimos muestreo de hasta 30 s.
+        val hasRealAccuracy = prev.accuracyM != null || curr.accuracyM != null
+        val gapLimitMs = if (hasRealAccuracy) GpsThresholds.GAP_PAUSE_DISTANCE_MS else 30_000L
+        if (dtMs > gapLimitMs) {
+            return SegmentMetrics(0.0, 0.0, derived, isMoving = false, isCredible = false, isReliableGps = false, reason = "hueco_gps")
+        }
+
+        // 3. Salto imposible por velocidad implícita (sin el viejo gate de 300 m que dejaba pasar 150.9 km/h)
+        if (derived > speedCap && segKm > 0.025) {
+            return SegmentMetrics(0.0, 0.0, derived, isMoving = false, isCredible = false, isReliableGps = false, reason = "salto_gps")
+        }
+
+        // 4. Salto imposible por aceleración física en moto
+        if (prevSpeedKmh != null && segKm > GpsThresholds.LARGE_JUMP_DISTANCE_KM) {
+            val accel = (derived - prevSpeedKmh) / dtSec
+            if (accel > GpsThresholds.MAX_PLAUSIBLE_ACCEL_KMH_PER_S && derived > prevSpeedKmh + 45.0) {
+                return SegmentMetrics(0.0, 0.0, derived, isMoving = false, isCredible = false, isReliableGps = false, reason = "aceleracion_imposible")
+            }
+        }
+
+        val sensor = listOf(prev.speedKmh, curr.speedKmh)
+            .filter { it in 0.0..speedCap }
+            .average().takeIf { !it.isNaN() } ?: 0.0
+
+        // 5. Sensor indica detenido (0-2 km/h) pero coordenadas saltaron fuerte (> 40 km/h derivados)
+        if (hasRealAccuracy && curr.speedKmh < GpsThresholds.STATIONARY_SENSOR_SPEED_KMH &&
+            prev.speedKmh < GpsThresholds.STATIONARY_SENSOR_SPEED_KMH &&
+            derived > 40.0 && segKm > 0.030
+        ) {
+            return SegmentMetrics(0.0, 0.0, derived, isMoving = false, isCredible = false, isReliableGps = false, reason = "salto_en_reposo")
+        }
+
+        val accuracyM = maxAcc?.toDouble()
+        val noiseKm = ((accuracyM ?: 8.0).coerceIn(3.0, 25.0) * 0.55) / 1000.0
+        val sensorStopped = hasRealAccuracy && sensor < GpsThresholds.STATIONARY_SENSOR_SPEED_KMH
         val sensorMoving = sensor >= 5.0
         val derivedMoving = derived >= STOP_SPEED_THRESHOLD_KMH
-        val slowCredible = segKm >= maxOf(0.008, noiseKm) && derived >= 1.5 && dtSec >= 2.0
-        val isMoving = derivedMoving || (sensorMoving && segKm >= 0.004) || slowCredible
-        val isDrift = !isMoving && segKm <= maxOf(0.010, noiseKm) && sensor < STOP_SPEED_THRESHOLD_KMH
+        val slowCredible = segKm >= maxOf(0.008, noiseKm) && derived >= 1.8 && dtSec >= 2.0
+
+        // Deriva detenido: con buena precisión, si el sensor indica quieto y el movimiento está dentro del ruido, 0 km y 0 km/h
+        val isDrift = (sensorStopped && segKm <= maxOf(GpsThresholds.STATIONARY_DRIFT_MAX_KM, noiseKm * 1.3)) ||
+            (!derivedMoving && !slowCredible && segKm <= maxOf(0.010, noiseKm) && sensor < STOP_SPEED_THRESHOLD_KMH)
+
+        val isMoving = !isDrift && (derivedMoving || (sensorMoving && segKm >= 0.004) || slowCredible)
         val speed = when {
             isDrift -> 0.0
-            derived in STOP_SPEED_THRESHOLD_KMH..MAX_CREDIBLE_SPEED_KMH &&
-                sensor in STOP_SPEED_THRESHOLD_KMH..MAX_CREDIBLE_SPEED_KMH ->
-                // Derived displacement is the distance truth; sensor speed
-                // smooths short-interval jitter without overriding it.
-                derived * 0.72 + sensor * 0.28
-            derived in 0.0..MAX_CREDIBLE_SPEED_KMH && (derivedMoving || slowCredible) -> derived
-            sensor in STOP_SPEED_THRESHOLD_KMH..MAX_CREDIBLE_SPEED_KMH && segKm >= 0.004 -> sensor
+            derived in STOP_SPEED_THRESHOLD_KMH..speedCap &&
+                sensor in STOP_SPEED_THRESHOLD_KMH..speedCap ->
+                derived * 0.65 + sensor * 0.35
+            derived in 0.0..speedCap && (derivedMoving || slowCredible) -> derived
+            sensor in STOP_SPEED_THRESHOLD_KMH..speedCap && segKm >= 0.004 -> sensor
             else -> 0.0
         }
         val countedDistance = when {
             isDrift -> 0.0
             isMoving -> segKm
-            segKm >= maxOf(0.012, noiseKm * 1.4) && derived >= 1.5 -> segKm
             else -> 0.0
         }
         return SegmentMetrics(
             distanceKm = countedDistance,
-            speedKmh = speed.coerceIn(0.0, MAX_CREDIBLE_SPEED_KMH),
+            speedKmh = speed.coerceIn(0.0, speedCap),
             derivedSpeedKmh = derived,
-            isMoving = isMoving || countedDistance > 0.0,
+            isMoving = isMoving,
             isCredible = true,
-            reason = when { isDrift -> "deriva_parado"; countedDistance > 0.0 -> "ok"; segKm > 0.0 -> "segmento_no_contado"; else -> "sin_desplazamiento" }
+            isReliableGps = true,
+            reason = when {
+                isDrift -> "deriva_parado"
+                countedDistance > 0.0 -> "ok"
+                segKm > 0.0 -> "segmento_no_contado"
+                else -> "sin_desplazamiento"
+            }
         )
     }
 
+    /**
+     * Limpia saltos aislados "ida y vuelta" (A -> B -> C donde B se aleja bruscamente y C vuelve cerca de A)
+     * y estabiliza un primer punto errático al iniciar en movimiento.
+     */
+    fun filterOutlierSpikes(
+        sortedPoints: List<TripPoint>,
+        configuredMaxSpeedKmh: Int = 140
+    ): Pair<List<TripPoint>, Int> {
+        if (sortedPoints.size < 3) return sortedPoints to 0
+        val speedCap = GpsThresholds.plausibleSpeedCapKmh(configuredMaxSpeedKmh)
+        val kept = mutableListOf<TripPoint>()
+        var removed = 0
+
+        // Verificar si el primer punto es un salto aislado respecto a los siguientes dos
+        var startIdx = 0
+        if (sortedPoints.size >= 3) {
+            val p0 = sortedPoints[0]
+            val p1 = sortedPoints[1]
+            val p2 = sortedPoints[2]
+            val dt01 = ((p1.timestampMillis - p0.timestampMillis) / 1000.0).coerceAtLeast(0.001)
+            val dt12 = ((p2.timestampMillis - p1.timestampMillis) / 1000.0).coerceAtLeast(0.001)
+            val d01 = haversineKm(p0.latitude, p0.longitude, p1.latitude, p1.longitude)
+            val d12 = haversineKm(p1.latitude, p1.longitude, p2.latitude, p2.longitude)
+            val v01 = d01 / (dt01 / 3600.0)
+            val v12 = d12 / (dt12 / 3600.0)
+            if (v01 > speedCap && v12 <= speedCap && d01 > GpsThresholds.OUT_AND_BACK_MIN_LEG_KM) {
+                startIdx = 1
+                removed++
+            }
+        }
+
+        kept.add(sortedPoints[startIdx])
+        var i = startIdx + 1
+        while (i < sortedPoints.size) {
+            val prev = kept.last()
+            val curr = sortedPoints[i]
+            val next = sortedPoints.getOrNull(i + 1)
+
+            // Descartar puntos con precisión > 50 m cuando hay continuidad
+            if (curr.accuracyM != null && curr.accuracyM > GpsThresholds.HARD_REJECT_ACCURACY_M) {
+                removed++
+                i++
+                continue
+            }
+
+            if (next != null) {
+                val dAB = haversineKm(prev.latitude, prev.longitude, curr.latitude, curr.longitude)
+                val dBC = haversineKm(curr.latitude, curr.longitude, next.latitude, next.longitude)
+                val dAC = haversineKm(prev.latitude, prev.longitude, next.latitude, next.longitude)
+                val dtAB = ((curr.timestampMillis - prev.timestampMillis) / 1000.0).coerceAtLeast(0.001)
+                val dtAC = ((next.timestampMillis - prev.timestampMillis) / 1000.0).coerceAtLeast(0.001)
+                val vAB = dAB / (dtAB / 3600.0)
+                val vAC = dAC / (dtAC / 3600.0)
+
+                val isOutAndBack = dAB > GpsThresholds.OUT_AND_BACK_MIN_LEG_KM &&
+                    (dAB + dBC) > maxOf(dAC * GpsThresholds.OUT_AND_BACK_RATIO, dAC + 0.080) &&
+                    vAC <= speedCap
+                val isIsolatedSpeedSpike = vAB > speedCap && vAC <= speedCap && dAB > 0.025
+
+                if (isOutAndBack || isIsolatedSpeedSpike) {
+                    removed++
+                    i++
+                    continue
+                }
+            }
+            kept.add(curr)
+            i++
+        }
+        return kept to removed
+    }
+
     /** Points normalized with the same segment speeds used by summary/charts. */
-    fun normalizedPoints(rawPoints: List<TripPoint>): List<TripPoint> {
-        val points = rawPoints.sortedBy { it.timestampMillis }
+    fun normalizedPoints(rawPoints: List<TripPoint>, configuredMaxSpeedKmh: Int = 140): List<TripPoint> {
+        val sorted = rawPoints.sortedBy { it.timestampMillis }
+        if (sorted.size < 2) return sorted
+        val (points, _) = filterOutlierSpikes(sorted, configuredMaxSpeedKmh)
         if (points.size < 2) return points
         val speeds = MutableList(points.size) { 0.0 }
+        var prevSpeed: Double? = null
         for (i in 1 until points.size) {
-            val seg = analyzeSegment(points[i - 1], points[i])
+            val seg = analyzeSegment(points[i - 1], points[i], configuredMaxSpeedKmh, prevSpeed)
             speeds[i] = if (seg.isCredible) seg.speedKmh else 0.0
+            if (seg.isCredible) prevSpeed = seg.speedKmh
             if (i == 1) speeds[0] = speeds[i]
         }
-        // Median-smooth altitude over 3 points so summary and chart agree
-        // and single GPS altitude spikes do not become the maximum.
         return points.mapIndexed { idx, point ->
             val window = (idx - 1..idx + 1).mapNotNull { points.getOrNull(it)?.altitudeM }.sorted()
             val alt = if (window.isEmpty()) null else window[window.size / 2]
@@ -149,18 +279,34 @@ object TripMetricsAnalyzer {
         return String.format(Locale.US, "%.4f°%s, %.4f°%s", kotlin.math.abs(lat), ns, kotlin.math.abs(lon), ew)
     }
 
-    fun analyze(rawPoints: List<TripPoint>): AnalyzedTripMetrics {
+    /**
+     * Analiza un viaje con contabilidad exacta de tiempos en milisegundos:
+     * `movingTimeSeconds + stoppedTimeSeconds + pausedTimeSeconds + noReliableGpsSeconds + unclassifiedTimeSeconds == totalTimeSeconds`.
+     */
+    fun analyze(
+        rawPoints: List<TripPoint>,
+        configuredMaxSpeedKmh: Int = 140,
+        totalElapsedOverrideSeconds: Long? = null,
+        pausedSecondsOverride: Long = 0L
+    ): AnalyzedTripMetrics {
         if (rawPoints.isEmpty()) {
             val now = System.currentTimeMillis()
+            val totalSec = (totalElapsedOverrideSeconds ?: 0L).coerceAtLeast(0L)
+            val pausedSec = pausedSecondsOverride.coerceIn(0L, totalSec)
+            val noGpsSec = (totalSec - pausedSec).coerceAtLeast(0L)
             return AnalyzedTripMetrics(
                 startTimeMillis = now,
                 endTimeMillis = now,
                 distanceKm = 0.0,
-                totalTimeSeconds = 0L,
+                totalTimeSeconds = totalSec,
                 movingTimeSeconds = 0L,
                 stoppedTimeSeconds = 0L,
+                pausedTimeSeconds = pausedSec,
+                noReliableGpsSeconds = noGpsSec,
+                unclassifiedTimeSeconds = 0L,
                 stopCount = 0,
                 avgSpeedKmh = 0.0,
+                overallAvgSpeedKmh = 0.0,
                 maxSpeedKmh = 0.0,
                 urbanDistanceKm = 0.0,
                 urbanTimeSeconds = 0L,
@@ -170,87 +316,165 @@ object TripMetricsAnalyzer {
                 expresswayTimeSeconds = 0L,
                 minAltitudeM = null,
                 maxAltitudeM = null,
+                gpsReliable = false,
                 originLabel = "Inicio",
                 destinationLabel = "Destino"
             )
         }
 
-        val points = rawPoints.sortedBy { it.timestampMillis }
-        val startMs = points.first().timestampMillis
-        val endMs = points.last().timestampMillis
-        val totalTimeSec = ((endMs - startMs) / 1000L).coerceAtLeast(0L)
+        val sorted = rawPoints.sortedBy { it.timestampMillis }
+        val startMs = sorted.first().timestampMillis
+        val endMs = sorted.last().timestampMillis
+        val spanTimeSec = ((endMs - startMs) / 1000.0).roundToLong().coerceAtLeast(0L)
+        val totalTimeSec = maxOf(spanTimeSec, (totalElapsedOverrideSeconds ?: 0L).coerceAtLeast(0L))
+        val speedCap = GpsThresholds.plausibleSpeedCapKmh(configuredMaxSpeedKmh)
+
+        val (points, spikesRemoved) = filterOutlierSpikes(sorted, configuredMaxSpeedKmh)
 
         var totalDist = 0.0
         var rawDist = 0.0
         var discardedDist = 0.0
         val discardReasons = mutableMapOf<String, Int>()
-        var movingSec = 0L
-        var stoppedSec = 0L
+        if (spikesRemoved > 0) {
+            discardReasons["salto_descartado"] = spikesRemoved
+        }
+
+        // Acumuladores en milisegundos exactos para evitar pérdida de minutos por truncado
+        var movingMs = 0L
+        var stoppedMs = 0L
+        var noReliableGpsMs = 0L
         var stopCount = 0
-        var currentStopSec = 0L
+        var currentStopMs = 0L
         var inStopEpisode = false
         var maxSpeed = 0.0
+        var prevCredibleSpeed: Double? = null
+        var acceptedCount = 0
+        var rejectedCount = spikesRemoved
 
         var urbanDist = 0.0
-        var urbanSec = 0L
+        var urbanMs = 0L
         var highwayDist = 0.0
-        var highwaySec = 0L
+        var highwayMs = 0L
         var expressDist = 0.0
-        var expressSec = 0L
+        var expressMs = 0L
+
+        // Distancia cruda total sobre todos los puntos ordenados
+        for (i in 1 until sorted.size) {
+            rawDist += haversineKm(
+                sorted[i - 1].latitude, sorted[i - 1].longitude,
+                sorted[i].latitude, sorted[i].longitude
+            )
+        }
 
         for (i in 1 until points.size) {
             val prev = points[i - 1]
             val curr = points[i]
-            val dtSec = ((curr.timestampMillis - prev.timestampMillis) / 1000L).coerceAtLeast(0L)
-            if (dtSec == 0L) continue
+            val dtMs = (curr.timestampMillis - prev.timestampMillis).coerceAtLeast(0L)
+            if (dtMs == 0L) continue
 
-            val segment = analyzeSegment(prev, curr)
+            val segment = analyzeSegment(prev, curr, configuredMaxSpeedKmh, prevCredibleSpeed)
             val segDistKm = segment.distanceKm
-            val rawSegKm = haversineKm(prev.latitude, prev.longitude, curr.latitude, curr.longitude)
-            rawDist += rawSegKm
-            if (rawSegKm > segDistKm) {
-                discardedDist += rawSegKm - segDistKm
+            val stepRawKm = haversineKm(prev.latitude, prev.longitude, curr.latitude, curr.longitude)
+
+            if (!segment.isCredible || !segment.isReliableGps) {
+                rejectedCount++
+                discardedDist += stepRawKm
+                discardReasons[segment.reason] = (discardReasons[segment.reason] ?: 0) + 1
+                noReliableGpsMs += dtMs
+                inStopEpisode = false
+                currentStopMs = 0L
+                continue
+            }
+
+            acceptedCount++
+            if (stepRawKm > segDistKm) {
+                discardedDist += (stepRawKm - segDistKm)
                 discardReasons[segment.reason] = (discardReasons[segment.reason] ?: 0) + 1
             }
-            // La distancia contada se suma siempre: es la misma regla que usa
-            // el servicio en vivo. Antes analyze() la omitía si isMoving era
-            // falso, creando dos verdades para el mismo viaje.
+
             totalDist += segDistKm
             val speedKmh = segment.speedKmh
+            prevCredibleSpeed = speedKmh
 
-            if (speedKmh > maxSpeed) maxSpeed = speedKmh
+            if (segment.isMoving && speedKmh > maxSpeed) {
+                maxSpeed = speedKmh
+            }
 
             if (!segment.isMoving) {
-                stoppedSec += dtSec
-                currentStopSec += dtSec
-                if (!inStopEpisode && currentStopSec >= STOP_MIN_DURATION_SEC) {
+                stoppedMs += dtMs
+                currentStopMs += dtMs
+                if (!inStopEpisode && currentStopMs >= STOP_MIN_DURATION_SEC * 1000L) {
                     inStopEpisode = true
                     stopCount += 1
                 }
             } else {
                 inStopEpisode = false
-                currentStopSec = 0L
-                movingSec += dtSec
+                currentStopMs = 0L
+                movingMs += dtMs
 
                 when {
                     speedKmh < URBAN_MAX_KMH -> {
                         urbanDist += segDistKm
-                        urbanSec += dtSec
+                        urbanMs += dtMs
                     }
                     speedKmh <= HIGHWAY_MAX_KMH -> {
                         highwayDist += segDistKm
-                        highwaySec += dtSec
+                        highwayMs += dtMs
                     }
                     else -> {
                         expressDist += segDistKm
-                        expressSec += dtSec
+                        expressMs += dtMs
                     }
                 }
             }
         }
 
-        val alts = normalizedPoints(points).mapNotNull { it.altitudeM }
-        val avgSpeed = if (movingSec > 0) totalDist / (movingSec / 3600.0) else 0.0
+        // Reconciliación estricta: Total = movimiento + detenido + pausa + sin GPS confiable + otros
+        val pausedSec = pausedSecondsOverride.coerceIn(0L, totalTimeSec)
+        var movingSec = (movingMs / 1000.0).roundToLong().coerceAtLeast(0L)
+        var stoppedSec = (stoppedMs / 1000.0).roundToLong().coerceAtLeast(0L)
+        var noGpsSec = (noReliableGpsMs / 1000.0).roundToLong().coerceAtLeast(0L)
+
+        // Si hubo pausa manual registrada, parte del hueco de puntos corresponde a esa pausa y no a pérdida GPS
+        if (pausedSec > 0L && noGpsSec > 0L) {
+            noGpsSec = (noGpsSec - pausedSec).coerceAtLeast(0L)
+        }
+
+        var unclassifiedSec = 0L
+        val accounted = movingSec + stoppedSec + pausedSec + noGpsSec
+        if (accounted > totalTimeSec) {
+            var excess = accounted - totalTimeSec
+            val trimNoGps = minOf(excess, noGpsSec)
+            noGpsSec -= trimNoGps
+            excess -= trimNoGps
+            val trimStopped = minOf(excess, stoppedSec)
+            stoppedSec -= trimStopped
+            excess -= trimStopped
+            val trimMoving = minOf(excess, movingSec)
+            movingSec -= trimMoving
+        } else if (accounted < totalTimeSec) {
+            val missing = totalTimeSec - accounted
+            if (points.size < 2 || noReliableGpsMs > 0L) {
+                noGpsSec += missing
+            } else {
+                unclassifiedSec = missing
+            }
+        }
+
+        val alts = normalizedPoints(points, configuredMaxSpeedKmh).mapNotNull { it.altitudeM }
+        val avgSpeed = if (movingSec > 0 && totalDist > 0.0) {
+            (totalDist / (movingSec / 3600.0)).coerceAtMost(speedCap)
+        } else 0.0
+        val overallAvgSpeed = if (totalTimeSec > 0 && totalDist > 0.0) {
+            (totalDist / (totalTimeSec / 3600.0)).coerceAtMost(speedCap)
+        } else 0.0
+
+        val totalPointsProcessed = acceptedCount + rejectedCount
+        val weakTimeRatio = if (totalTimeSec > 0) noGpsSec.toDouble() / totalTimeSec.toDouble() else 1.0
+        val rejectedPointRatio = if (totalPointsProcessed > 0) rejectedCount.toDouble() / totalPointsProcessed.toDouble() else 1.0
+        val gpsReliable = points.size >= 2 &&
+            weakTimeRatio <= GpsThresholds.ODOMETER_MAX_WEAK_TIME_RATIO &&
+            rejectedPointRatio <= 0.45
 
         return AnalyzedTripMetrics(
             startTimeMillis = startMs,
@@ -259,27 +483,34 @@ object TripMetricsAnalyzer {
             totalTimeSeconds = totalTimeSec,
             movingTimeSeconds = movingSec,
             stoppedTimeSeconds = stoppedSec,
+            pausedTimeSeconds = pausedSec,
+            noReliableGpsSeconds = noGpsSec,
+            unclassifiedTimeSeconds = unclassifiedSec,
             stopCount = stopCount,
             avgSpeedKmh = avgSpeed,
-            maxSpeedKmh = maxSpeed,
+            overallAvgSpeedKmh = overallAvgSpeed,
+            maxSpeedKmh = maxSpeed.coerceAtMost(speedCap),
             urbanDistanceKm = urbanDist,
-            urbanTimeSeconds = urbanSec,
+            urbanTimeSeconds = (urbanMs / 1000.0).roundToLong(),
             highwayDistanceKm = highwayDist,
-            highwayTimeSeconds = highwaySec,
+            highwayTimeSeconds = (highwayMs / 1000.0).roundToLong(),
             expresswayDistanceKm = expressDist,
-            expresswayTimeSeconds = expressSec,
+            expresswayTimeSeconds = (expressMs / 1000.0).roundToLong(),
             minAltitudeM = alts.minOrNull(),
             maxAltitudeM = alts.maxOrNull(),
             rawDistanceKm = rawDist,
-            discardedDistanceKm = discardedDist,
+            discardedDistanceKm = discardedDist.coerceAtLeast((rawDist - totalDist).coerceAtLeast(0.0)),
             discardReasons = discardReasons,
+            rejectedPointCount = rejectedCount,
+            acceptedPointCount = acceptedCount,
+            gpsReliable = gpsReliable,
             originLabel = "Inicio del viaje",
             destinationLabel = "Meta del viaje"
         )
     }
 
     /**
-     * Compact semicolon-separated encoding: "ts,lat,lon,spd,alt;..."
+     * Compact semicolon-separated encoding: "ts,lat,lon,spd,alt,acc;..."
      * Avoids heavy JSON libraries and keeps Room queries ultra-fast.
      * Preserves up to 6000 points; only very long tracks are sampled.
      */
@@ -333,9 +564,17 @@ object TripMetricsAnalyzer {
         isImportedGpx: Boolean = false,
         isExample: Boolean = false,
         originOverride: String? = null,
-        destinationOverride: String? = null
+        destinationOverride: String? = null,
+        configuredMaxSpeedKmh: Int = 140,
+        totalElapsedOverrideSeconds: Long? = null,
+        pausedSecondsOverride: Long = 0L
     ): TripEntity {
-        val m = analyze(points)
+        val m = analyze(
+            rawPoints = points,
+            configuredMaxSpeedKmh = configuredMaxSpeedKmh,
+            totalElapsedOverrideSeconds = totalElapsedOverrideSeconds,
+            pausedSecondsOverride = pausedSecondsOverride
+        )
         return TripEntity(
             dateMillis = m.startTimeMillis.takeIf { it > 0L } ?: Formatters.todayMillis(),
             origin = originOverride ?: m.originLabel,
@@ -369,22 +608,16 @@ object TripMetricsAnalyzer {
     }
 
     /**
-     * Repara en lectura viajes guardados por la lógica anterior, que sumaba
-     * la corrección del odómetro a la distancia GPS (ej. 76 km / 375 km/h
-     * en lista contra 6.3 km reales en detalle). Si los puntos GPS cuentan
-     * otra historia muy distinta, la distancia/velocidad/costo vuelven a
-     * ser los del GPS y la diferencia queda como ajuste de odómetro aparte.
+     * Repara en lectura viajes guardados con velocidad o saltos físicamente imposibles.
+     * No recorta distancias plausibles.
      */
     fun repairedTrip(trip: TripEntity): TripEntity {
         if (!trip.hasGpsData || trip.pointsJson.isBlank()) return trip
         val points = decodePoints(trip.pointsJson)
         if (points.size < 2) return trip
-        val m = analyze(points)
+        val m = analyze(points, totalElapsedOverrideSeconds = trip.totalTimeSeconds)
         val diff = trip.distanceKm - m.distanceKm
         val impossible = trip.avgSpeedKmh > MAX_CREDIBLE_SPEED_KMH || trip.maxSpeedKmh > MAX_CREDIBLE_SPEED_KMH
-        // No reemplazar una distancia guardada plausible recalculando sobre
-        // puntos que pudieron venir reducidos: eso recortaba ~30% viajes
-        // reales. Solo se repara lo físicamente imposible.
         if (!impossible) return trip
         val cost = if (trip.distanceKm > 0.01) trip.estimatedCost * (m.distanceKm / trip.distanceKm) else trip.estimatedCost
         return trip.copy(
@@ -397,7 +630,6 @@ object TripMetricsAnalyzer {
     }
 
     fun generateDemoRoutePoints(baseTimeMillis: Long): List<TripPoint> {
-        // Completely neutral fictional synthetic loop near (0,0) — no real address or personal location
         val totalPts = 48
         val out = mutableListOf<TripPoint>()
         var t = baseTimeMillis
@@ -406,10 +638,10 @@ object TripMetricsAnalyzer {
             val lat = 0.028 * sin(angle) + 0.008 * sin(angle * 3.0)
             val lon = 0.036 * cos(angle) + 0.006 * sin(angle * 2.0)
             val speed = when {
-                i in 12..14 || i in 30..31 -> 0.5 // simulated stops
-                i in 18..28 -> 78.0 + (i % 5) * 3.5 // carretera
-                i in 36..42 -> 96.0 + (i % 3) * 2.5 // autopista
-                else -> 32.0 + (i % 4) * 4.5 // urbana
+                i in 12..14 || i in 30..31 -> 0.5
+                i in 18..28 -> 78.0 + (i % 5) * 3.5
+                i in 36..42 -> 96.0 + (i % 3) * 2.5
+                else -> 32.0 + (i % 4) * 4.5
             }
             val alt = 100.0 + 38.0 * sin(angle + 0.4) + 10.0 * cos(angle * 2.0)
             out.add(TripPoint(t, lat, lon, speed, alt))

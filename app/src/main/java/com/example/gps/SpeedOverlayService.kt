@@ -32,9 +32,9 @@ import kotlinx.coroutines.launch
  * Velocímetro flotante minimalista sobre Waze / Google Maps.
  * - Ancho mínimo 96 dp, fondo negro OLED `#000000` de alta opacidad y contorno sutil
  *   azul Pixel `#A8C7FA` (ámbar/rojo únicamente si supera el límite configurado).
- * - Arrastrable en pantalla recordando su última posición.
- * - Un toque regresa directo a `Grabando` y oculta el overlay.
- * - Se detiene automáticamente al terminar o descartar la grabación.
+ * - Velocidad honesta: muestra `"--"` cuando el GPS no es confiable (nunca finge 0).
+ * - Muestra estado GPS compacto cuando aplica, sin tapar la velocidad.
+ * - Arrastrable en pantalla recordando su última posición; un toque regresa a `Grabando`.
  */
 class SpeedOverlayService : Service() {
 
@@ -44,6 +44,7 @@ class SpeedOverlayService : Service() {
     private var overlayBackground: GradientDrawable? = null
     private var speedText: TextView? = null
     private var unitText: TextView? = null
+    private var statusText: TextView? = null
     private var strokeWidthPx: Int = 2
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -85,13 +86,13 @@ class SpeedOverlayService : Service() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             minimumWidth = dp(96f)
-            setPadding(dp(16f), dp(10f), dp(16f), dp(10f))
+            setPadding(dp(14f), dp(10f), dp(14f), dp(10f))
             elevation = dp(10f).toFloat()
             background = bgDrawable
         }
 
         val speedView = TextView(this).apply {
-            text = "0"
+            text = "--"
             setTextColor(Color.parseColor(COLOR_PIXEL_BLUE))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 32f)
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
@@ -107,9 +108,20 @@ class SpeedOverlayService : Service() {
             gravity = Gravity.CENTER
             includeFontPadding = false
         }
+        val gpsStatusView = TextView(this).apply {
+            text = ""
+            setTextColor(Color.parseColor("#A4ABBD"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+            visibility = View.GONE
+            setPadding(0, dp(3f), 0, 0)
+        }
 
         container.addView(speedView)
         container.addView(unitView)
+        container.addView(gpsStatusView)
 
         val windowType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -122,7 +134,7 @@ class SpeedOverlayService : Service() {
         val defaultY = dp(136f)
         val savedPos = loadOverlayPosition(this)
         val maxX = (resources.displayMetrics.widthPixels - dp(96f)).coerceAtLeast(0)
-        val maxY = (resources.displayMetrics.heightPixels - dp(72f)).coerceAtLeast(0)
+        val maxY = (resources.displayMetrics.heightPixels - dp(80f)).coerceAtLeast(0)
 
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -182,6 +194,7 @@ class SpeedOverlayService : Service() {
             overlayView = container
             speedText = speedView
             unitText = unitView
+            statusText = gpsStatusView
             AppLog.log("overlay", "velocímetro flotante mostrado x=${params.x} y=${params.y}")
         }.onFailure { err ->
             AppLog.warn("overlay", "no se pudo mostrar overlay tipo=${err.javaClass.simpleName}")
@@ -201,14 +214,36 @@ class SpeedOverlayService : Service() {
                 val limitKmh = SpeedometerDefaults.sanitizeSpeedLimit(
                     prefs.getInt(KEY_SPEED_LIMIT_KMH, SpeedometerDefaults.DEFAULT_SPEED_LIMIT_KMH)
                 )
-                val kmh = state.currentSpeedKmh
-                val accentHex = overlayAccentColorHex(kmh, limitKmh, state.isPaused)
+                val displayedSpeed = state.displayedSpeedKmh
+                val accentHex = overlayAccentColorHex(
+                    kmh = displayedSpeed,
+                    limitKmh = limitKmh,
+                    isPaused = state.isPaused,
+                    gpsStatus = state.gpsStatus
+                )
                 val accentInt = Color.parseColor(accentHex)
 
-                speedText?.text = "${kmh.toInt()}"
+                speedText?.text = displayedSpeed?.let { "${it.toInt()}" } ?: "--"
                 speedText?.setTextColor(accentInt)
                 overlayBackground?.setStroke(strokeWidthPx, accentInt)
                 unitText?.text = if (state.isPaused) "pausa" else "km/h"
+
+                val statusLabel = overlayGpsStatusLabel(state.gpsStatus, state.isPaused)
+                if (statusLabel != null) {
+                    statusText?.text = statusLabel
+                    statusText?.setTextColor(
+                        when (state.gpsStatus) {
+                            GpsSignalStatus.WEAK -> Color.parseColor(COLOR_LIMIT_AMBER)
+                            GpsSignalStatus.NO_SIGNAL, GpsSignalStatus.LOCATION_OFF, GpsSignalStatus.NO_PERMISSION ->
+                                Color.parseColor(COLOR_LIMIT_RED)
+                            GpsSignalStatus.RECOVERED -> Color.parseColor("#8CE6AF")
+                            else -> Color.parseColor("#A4ABBD")
+                        }
+                    )
+                    statusText?.visibility = View.VISIBLE
+                } else {
+                    statusText?.visibility = View.GONE
+                }
             }
         }
     }
@@ -233,6 +268,7 @@ class SpeedOverlayService : Service() {
         overlayBackground = null
         speedText = null
         unitText = null
+        statusText = null
         runCatching { windowManager?.removeView(view) }
     }
 
@@ -257,15 +293,36 @@ class SpeedOverlayService : Service() {
         const val COLOR_LIMIT_RED = "#FF453A"
         const val COLOR_PAUSED = "#A4ABBD"
 
-        fun overlayAccentColorHex(kmh: Double, limitKmh: Int, isPaused: Boolean): String {
+        fun overlayGpsStatusLabel(status: GpsSignalStatus, isPaused: Boolean): String? = when {
+            isPaused -> null
+            status == GpsSignalStatus.GOOD -> null
+            else -> status.label
+        }
+
+        fun overlayAccentColorHex(
+            kmh: Double?,
+            limitKmh: Int,
+            isPaused: Boolean,
+            gpsStatus: GpsSignalStatus = GpsSignalStatus.GOOD
+        ): String {
+            if (isPaused) return COLOR_PAUSED
+            if (kmh == null || !gpsStatus.isReliable) {
+                return when (gpsStatus) {
+                    GpsSignalStatus.NO_SIGNAL, GpsSignalStatus.LOCATION_OFF, GpsSignalStatus.NO_PERMISSION -> COLOR_LIMIT_RED
+                    GpsSignalStatus.WEAK -> COLOR_LIMIT_AMBER
+                    else -> COLOR_PAUSED
+                }
+            }
             val cleanLimit = SpeedometerDefaults.sanitizeSpeedLimit(limitKmh).toDouble()
             return when {
-                isPaused -> COLOR_PAUSED
                 kmh > cleanLimit + 10.0 -> COLOR_LIMIT_RED
                 kmh > cleanLimit -> COLOR_LIMIT_AMBER
                 else -> COLOR_PIXEL_BLUE
             }
         }
+
+        fun overlayAccentColorHex(kmh: Double, limitKmh: Int, isPaused: Boolean): String =
+            overlayAccentColorHex(kmh = kmh, limitKmh = limitKmh, isPaused = isPaused, gpsStatus = GpsSignalStatus.GOOD)
 
         fun saveOverlayPosition(context: Context, x: Int, y: Int) {
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)

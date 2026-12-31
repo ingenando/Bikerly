@@ -154,7 +154,8 @@ private sealed interface FinishTripOverlayStep {
     data class ConfirmOdometer(
         val tripId: Long,
         val suggestedOdometerKm: Double,
-        val gpsDistanceKm: Double
+        val gpsDistanceKm: Double,
+        val gpsReliable: Boolean
     ) : FinishTripOverlayStep
 }
 
@@ -280,7 +281,8 @@ fun BikerlyApp(
             FinishTripOverlayStep.ConfirmOdometer(
                 tripId = recordingState.pendingOdometerTripId!!,
                 suggestedOdometerKm = recordingState.pendingSuggestedOdometerKm!!,
-                gpsDistanceKm = recordingState.pendingGpsDistanceKm
+                gpsDistanceKm = recordingState.pendingGpsDistanceKm,
+                gpsReliable = recordingState.pendingGpsReliable
             )
         else -> null
     }
@@ -760,13 +762,21 @@ fun BikerlyApp(
                                                 textAlign = TextAlign.Center
                                             )
                                             StatusPill(
-                                                label = "Recorriste ${Formatters.km(currentStep.gpsDistanceKm)} por GPS",
+                                                label = if (currentStep.gpsReliable) {
+                                                    "Recorriste ${Formatters.kmPrecise(currentStep.gpsDistanceKm)} por GPS"
+                                                } else {
+                                                    "GPS débil · ${Formatters.kmPrecise(currentStep.gpsDistanceKm)} estimados"
+                                                },
                                                 tint = NxBlue,
                                                 backgroundColor = NxBlueSoft
                                             )
                                         }
                                         Text(
-                                            text = "Confirma el odómetro de tu tablero ahora para mantener tus cálculos al día.",
+                                            text = if (currentStep.gpsReliable) {
+                                                "Confirma el odómetro de tu tablero ahora para mantener tus cálculos al día."
+                                            } else {
+                                                "La señal GPS fue débil en parte de este viaje. Confirma tu tablero para mantener tu odómetro exacto; el ajuste GPS quedará marcado como no confiable."
+                                            },
                                             style = MaterialTheme.typography.bodyLarge,
                                             color = TextSecondary,
                                             textAlign = TextAlign.Center

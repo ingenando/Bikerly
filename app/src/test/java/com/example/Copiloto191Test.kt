@@ -59,6 +59,8 @@ class Copiloto191Test {
             isRecording = true,
             isPaused = false,
             currentSpeedKmh = speedKmh,
+            isSpeedReliable = true,
+            gpsStatus = com.example.gps.GpsSignalStatus.GOOD,
             distanceKm = 18.4,
             elapsedSeconds = 1520L
         )
@@ -120,7 +122,7 @@ class Copiloto191Test {
         composeRule.onNodeWithTag("trip_minimize_overlay_button").assertIsDisplayed()
         composeRule.onNodeWithTag("grabando_speedometer_container").assertIsDisplayed()
         composeRule.onNodeWithTag("rider_media_capsule").assertIsDisplayed()
-        composeRule.onNodeWithTag("rider_bt_output_pill").assertIsDisplayed()
+        composeRule.onNodeWithTag("rider_bt_connected_icon").assertIsDisplayed()
         composeRule.onNodeWithTag("grabando_metrics_row").assertIsDisplayed()
         composeRule.onNodeWithTag("trip_pause_button").assertIsDisplayed()
         composeRule.onNodeWithTag("trip_stop_recording_button").assertIsDisplayed()

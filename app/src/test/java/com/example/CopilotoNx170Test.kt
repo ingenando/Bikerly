@@ -98,7 +98,7 @@ class CopilotoNx170Test {
         assertFalse(sanitized.contains("19.123456"))
         assertFalse(sanitized.contains("secreto"))
         val detailed = AppLog.sanitizeSecretsOnly(raw)
-        assertTrue(detailed.contains("19.123456"))
+        assertFalse(detailed.contains("19.123456"))
         assertFalse(detailed.contains("persona@example.com"))
         assertFalse(detailed.contains("secreto"))
     }

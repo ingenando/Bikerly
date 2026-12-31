@@ -188,6 +188,9 @@ object AppLog {
     }
 
     fun sanitizeSecretsOnly(raw: String): String = raw
+        .replace(Regex("""(?i)\b(lat|lon|lng)\s*=\s*-?\d{1,3}\.\d+"""), "$1=[omitido]")
+        .replace(Regex("""-?\d{1,3}\.\d{4,}\s*,\s*-?\d{1,3}\.\d{4,}"""), "[coordenadas omitidas]")
+        .replace(Regex("""\b\d{1,3}\.\d{4,}°[NSEO]\b"""), "[coordenada omitida]")
         .replace(Regex("""[\w.+-]+@[\w-]+\.[\w.-]+"""), "[correo omitido]")
         .replace(Regex("""(?i)(token|password|contraseña|secret|authorization)\s*[:=]\s*\S+"""), "$1=[omitido]")
         .replace(Regex("""\b[A-Za-z0-9+/=_-]{64,}\b"""), "[valor largo omitido]")

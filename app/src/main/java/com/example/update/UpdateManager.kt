@@ -126,51 +126,63 @@ object UpdateManager {
                 )
             }
             if (code !in 200..299) throw IllegalStateException("GitHub respondió $code")
-            val json = JSONObject(conn.inputStream.bufferedReader().readText())
-            val tag = json.optString("tag_name").removePrefix("v")
-            val releaseTitle = json.optString("name").trim()
-            val releaseBody = json.optString("body").trim()
-            val publishedAt = json.optString("published_at").trim()
-            val htmlUrl = json.optString("html_url").trim()
-            val isPrerelease = json.optBoolean("prerelease", false)
-            val assets = json.optJSONArray("assets")
-            var apkUrl: String? = null
-            var apkSize = 0L
-            if (assets != null) {
-                for (i in 0 until assets.length()) {
-                    val a = assets.getJSONObject(i)
-                    val name = a.optString("name")
-                    if (name.equals("Copiloto-NX.apk", ignoreCase = true)) {
-                        apkUrl = a.optString("browser_download_url")
-                        apkSize = a.optLong("size", 0L)
-                        break
-                    }
-                    if (apkUrl.isNullOrBlank() && name.endsWith(".apk", ignoreCase = true)) {
-                        apkUrl = a.optString("browser_download_url")
-                        apkSize = a.optLong("size", 0L)
-                    }
+            val body = conn.inputStream.bufferedReader().readText()
+            parseLatestReleaseJson(body, BuildConfig.VERSION_NAME)
+        }
+    }
+
+    /**
+     * Parsea la respuesta de GitHub `/releases/latest` comparando primero contra `currentVersion`.
+     * Así se evitan falsos avisos "Release sin APK utilizable" cuando ya estás en la última versión.
+     */
+    internal fun parseLatestReleaseJson(rawJson: String, currentVersion: String): UpdateInfo? {
+        val json = JSONObject(rawJson)
+        val tag = json.optString("tag_name").removePrefix("v").trim()
+        if (tag.isBlank()) return null
+
+        if (!isNewer(tag, currentVersion)) {
+            AppLog.log("actualizaciones", "sin novedad: última=$tag actual=$currentVersion")
+            return null
+        }
+
+        val releaseTitle = json.optString("name").trim()
+        val releaseBody = json.optString("body").trim()
+        val publishedAt = json.optString("published_at").trim()
+        val htmlUrl = json.optString("html_url").trim()
+        val isPrerelease = json.optBoolean("prerelease", false)
+        val assets = json.optJSONArray("assets")
+        var apkUrl: String? = null
+        var apkSize = 0L
+        if (assets != null) {
+            for (i in 0 until assets.length()) {
+                val a = assets.getJSONObject(i)
+                val name = a.optString("name")
+                if (name.equals("Copiloto-NX.apk", ignoreCase = true)) {
+                    apkUrl = a.optString("browser_download_url")
+                    apkSize = a.optLong("size", 0L)
+                    break
+                }
+                if (apkUrl.isNullOrBlank() && name.endsWith(".apk", ignoreCase = true)) {
+                    apkUrl = a.optString("browser_download_url")
+                    apkSize = a.optLong("size", 0L)
                 }
             }
-            if (tag.isBlank() || apkUrl.isNullOrBlank()) {
-                AppLog.warn("actualizaciones", "Release sin APK utilizable")
-                return@runCatching null
-            }
-            if (!isNewer(tag, BuildConfig.VERSION_NAME)) {
-                AppLog.log("actualizaciones", "sin novedad: última=$tag actual=${BuildConfig.VERSION_NAME}")
-                return@runCatching null
-            }
-            AppLog.log("actualizaciones", "nueva versión disponible=$tag")
-            UpdateInfo(
-                version = tag,
-                apkUrl = apkUrl,
-                notes = releaseBody,
-                sizeBytes = apkSize,
-                title = releaseTitle,
-                publishedAt = publishedAt,
-                htmlUrl = htmlUrl,
-                isPrerelease = isPrerelease
-            )
         }
+        if (apkUrl.isNullOrBlank()) {
+            AppLog.log("actualizaciones", "versión nueva=$tag aún preparando APK")
+            return null
+        }
+        AppLog.log("actualizaciones", "nueva versión disponible=$tag")
+        return UpdateInfo(
+            version = tag,
+            apkUrl = apkUrl,
+            notes = releaseBody,
+            sizeBytes = apkSize,
+            title = releaseTitle,
+            publishedAt = publishedAt,
+            htmlUrl = htmlUrl,
+            isPrerelease = isPrerelease
+        )
     }
 
     /**
